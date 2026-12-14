@@ -1,3 +1,4 @@
+import { contactInset } from './contactInset.js'
 import { plateScale } from './swing.js'
 import { groundSpeed } from './physics.js'
 
@@ -24,8 +25,14 @@ export function flightEnd(r){
   catches.set(r,hi)
   return hi
 }
-export const distanceLabel=r=>offWall(r)?'To wall':caught(r)?'Proj. carry':'Carry'
+export const distanceLabel=r=>offWall(r)?'To wall':caught(r)||!r.fair?'Proj. carry':'Carry'
 export const playDistance=r=>offWall(r)?Math.round(r.wallDistance):r.distance
+// In a foul replay, stretch the first 150 ms after contact to 600 ms,
+// then ease the hitter, ball and bounce back to the natural clock together.
+export function foulReplaySeconds(elapsed){
+  const ramp=clamp(elapsed-.6,.32)
+  return .25*elapsed+.75*(ramp*ramp/.64+Math.max(0,elapsed-.92))
+}
 export function flightClock(r,elapsed,replay){
   const end=flightEnd(r)
   // The first 120 ms play at the physics rate. For long live drives,
@@ -47,6 +54,7 @@ export function flightClock(r,elapsed,replay){
 export function sprayLabel(angle){
   const degrees=Math.abs(angle)
   if(degrees<.5)return 'Center'
+  if(degrees>=179.5)return 'Straight back'
   const side=angle<0?'left':'right'
   // Do not print a rounded 45° on a ball that just missed the line.
   if(Math.abs(degrees-45)<.05&&degrees!==45){
@@ -57,39 +65,49 @@ export function sprayLabel(angle){
 const clamp=(x,hi=1)=>Math.min(hi,Math.max(0,x))
 const lerp=(x,y,k)=>x+(y-x)*k
 
-// Combine the catcher's 112-inch perspective with the much wider view of
-// the field. Both reach exactly the same catch, turf or fence point. Use
-// the same depth factor for the height, lateral motion, shadow and pan.
-const flights=new WeakMap()
-const grounder=r=>r.fair&&r.launchAngle<10&&r.distance<160&&!caught(r)
-function perspective(u,range){
-  const camera=112/12
-  return lerp(1.15/(1+.15*u),(range+camera)/(range*u+camera),.37)
-}
-function flightFrame(result){
-  if(flights.has(result))return flights.get(result)
+// A batted ball can leave through either sideline or come straight back.
+// Project nearby deflections by signed depth. Only use the wider field
+// framing for forward drives, where the entire path is in front of us.
+const fields=[new WeakMap(),new WeakMap()]
+export const grounder=r=>r.launchAngle<10&&r.distance<160&&!caught(r)
+const smooth=t=>clamp(t)**2*(3-2*clamp(t))
+function flightFrame(result,behind){
+  const cache=fields[behind?1:0]
+  if(cache.has(result))return cache.get(result)
   const end=result.wallTime??flightEnd(result)
   const start=result.flight(0), finish=result.flight(end)
   const distance=p=>Math.hypot((p.x-start.x)/12,p.z)
   const range=Math.max(.0001,distance(finish))
-  const wallDepth=(result.wallDistance||398)*Math.cos(result.sprayAngle*Math.PI/180)
-  const fieldScale=(1+8/Math.max(wallDepth,200))/(finish.z+8)
-  const depth=finish.z*fieldScale
-  const lateral=(finish.x-start.x)/12*fieldScale
+  const degrees=Math.abs(result.sprayAngle)
+  const angle=result.sprayAngle*Math.PI/180
+  const wallDepth=(result.wallDistance??330)*Math.cos(angle)
+  const camera=behind?112/12:4.5
   const startFt=(start.y+30)/12, endFt=(finish.y+30)/12
-  // Relative to the chord, genuine curvature comes from the simulated
-  // height at each distance. Fit the whole arc once so no pixels are
-  // clipped or flattened over the apex, even on a towering pop-up.
-  function rise(high,u){
-    return (high-lerp(startFt,endFt,u))*perspective(u,range)
+  const low=grounder(result)
+  const close=low?1:smooth((degrees-48)/30)
+  const direct=low?1:smooth((degrees-70)/16)
+  const depth=lerp(8,camera,close)
+  const fieldScale=(1+depth/Math.max(wallDepth,200))/(Math.max(0,finish.z)+depth)
+  // The same perspective drives the ball, its shadow and the pan. The
+  // normalization cancels out for a side shot, even at exactly 90°.
+  function lens(u,z){
+    const wide=lerp(1.15/(1+.15*u),(range+112/12)/(range*u+112/12),.37)
+    const local=(Math.max(0,finish.z)+camera)/Math.max(.08*camera,camera+z)
+    return lerp(wide,local,close)
   }
+  // Fit a forward arc using the simulated height above its chord.
+  // A pop-up over the plate needs a different scale from a distant fly.
   let peak=0
-  for(let i=1;i<40;i++){
+  if(direct<1)for(let i=1;i<40;i++){
     const p=result.flight(i*end/40)
-    peak=Math.max(peak,rise((p.y+30)/12,distance(p)/range))
+    const u=distance(p)/range
+    peak=Math.max(peak,((p.y+30)/12-lerp(startFt,endFt,u))*lens(u,p.z))
   }
-  const frame={range,depth,lateral,endFt,peak,rise,finish}
-  flights.set(result,frame)
+  const dt=Math.min(.012,end)
+  const fallSpeed=low?(result.flight(end-dt).y-finish.y)/(12*dt):0
+  const frame={range,fieldScale,startFt,endFt,peak,lens,finish,close,direct,low,camera,
+    across:Math.sin(angle),along:Math.cos(angle),rebound:Math.min(7,fallSpeed*.32)}
+  cache.set(result,frame)
   return frame
 }
 
@@ -97,51 +115,58 @@ export function flightPoint(view, pitch, result, t){
   const end=flightEnd(result)
   const p=result.flight(Math.min(t,end))
   const {w,h,scale,center}=view
-  const sideways=(p.x-pitch.target.x)/12
-  const low=grounder(result)
+  const {range,fieldScale,startFt,endFt,peak,lens,finish,close,direct,low,camera,
+    across,along,rebound}=flightFrame(result,view.behind)
+  // Keep moving after a chop. Carry still ends at the first bounce.
   const roll=low?clamp(t-end,.46):0
-  const d=Math.hypot(sideways,p.z)+(roll?roll*groundSpeed(result.exitMph,result.launchAngle):0)
-  const high=Math.max(0,(p.y+30)/12)
-  const {range,depth,lateral,endFt,peak,rise,finish}=flightFrame(result)
+  const run=roll?roll*(groundSpeed(result.exitMph,result.launchAngle)-3*roll):0
+  const high=roll?roll*Math.max(0,rebound-16.087*roll):Math.max(0,(p.y+30)/12)
+  const sideways=(p.x-pitch.target.x)/12+run*across
+  const z=p.z+run*along
+  const d=Math.hypot(sideways,z)
   const u=d/range
-  // Continue a chopper along the same ground plane after first contact
-  // with the dirt. Its measured carry still ends at the first bounce.
-  const k=low?u*(finish.z+8)/(u*finish.z+8):u*perspective(u,range)
-  const crop=w/h<.95?.094:0
-  const plate=h*(.987-crop)
+  const plate=h*(w/h<.95?.893:.987)
   const span=Math.max(w,h*1.58)
-  const groundEnd=plate-h*.482*depth
-  const ground=lerp(plate,groundEnd,k)
-  // Narrow screens crop the sides of the park. Track part of the spray
-  // from the outset so an opposite-field fly remains visible. Applying
-  // the same progress to the camera and ball avoids a mid-flight kink.
-  const follow=low?1:clamp(end/1.2)
-  const pan=(span-w)*Math.max(-.5,Math.min(.5,.566*lateral*k))*follow
-  // A roller may travel well beyond its first bounce. Its initial
-  // offset from center decays with depth and never reverses sign.
-  const offset=low?8/(u*finish.z+8):1-k
-  const x=center.x+scale*pitch.target.x*offset+span*.566*lateral*k-pan
   const startY=center.y-scale*pitch.target.y
-  const wallScale=h*.025/8
-  const endY=groundEnd-endFt*wallScale
-  const clearance=Math.min(startY,endY)-h*.15
-  const arcScale=Math.min(wallScale,Math.max(0,clearance)/Math.max(1,peak))
-  let y=lerp(startY,endY,k)-rise(high,u)*arcScale
-  // A 2.9-inch ball recedes quickly at first. Keep a small visibility
-  // floor for long shots without a jump in size at impact.
+  const zoom=camera/Math.max(.08*camera,camera+z)
+  // Use one projection for both axes and the ball's ground shadow. The
+  // chalk stays at 45 degrees. A shot past the camera never wraps around.
+  const perspective=lens(u,z)
+  const k=u*perspective
+  const factor=fieldScale*perspective
+  const depth=z*factor
+  const ground=plate-h*.482*depth
+  // The actual chalk meets the batter's box at (274,568) and the left
+  // border at (0,405) on the 1280×720 park. Blend from the contact lens
+  // to that line by the time a roller leaves the box. The shadow and
+  // the ball share this correction on both sides of the diamond.
+  const track=low?smooth(depth/.39):0
+  const halfWidth=.5-(.987-.482*depth-.563)/1.055
+  const lateral=sideways*factor*lerp(.566,halfWidth/Math.max(depth,.001),track)
+  const follow=low?1:clamp(end/1.2)
+  const pan=(span-w)*Math.max(-.5,Math.min(.5,lateral))*follow
+  const x=center.x+scale*pitch.target.x*lerp(1-k,zoom,close)*(1-track)+span*lateral-pan
+
   const start=plateScale(view)*1.45
   const minimum=Math.min(start,Math.max(2.2,h*.0035))
-  const r=Math.hypot(minimum,Math.sqrt(start**2-minimum**2)/(1+d/(view.behind?112/12:4.5)))
-  if(roll){
-    // Estimate the rebound from the incoming vertical speed. Keep a
-    // shallow skip low, then let gravity bring it back to the turf.
-    const dt=Math.min(.012,end)
-    const fallSpeed=(result.flight(end-dt).y-finish.y)/(12*dt)
-    const rebound=Math.min(7,fallSpeed*.32)
-    const hop=roll*Math.max(0,rebound-16.087*roll)
-    y=ground-r-hop*scale*12/(1+d/9)
-  }else if(low)y-=k*r
-  return {x,y,r,d,high,ground,pan}
+  const size=lerp(camera/(camera+d),zoom,close)
+  const r=Math.hypot(minimum,Math.sqrt(start**2-minimum**2)*size)
+  // Project the contact height and the dirt at the same depth. This keeps
+  // the first frame on the barrel and the bottom of the ball on the dirt.
+  const local=ground-r-(plate-startY-start)*zoom*high/startFt
+  let y=local
+  if(direct<1){
+    const wallScale=h*.025/8
+    const groundEnd=plate-h*.482*finish.z*fieldScale
+    const endY=groundEnd-endFt*wallScale
+    const clearance=Math.min(startY,endY)-h*.15
+    const vertical=Math.max(wallScale,(plate-startY)/startFt*camera/(camera+finish.z))
+    const arcScale=Math.min(vertical,Math.max(0,clearance)/Math.max(1,peak))
+    const rise=(high-lerp(startFt,endFt,u))*perspective
+    const field=lerp(startY,endY,k)-rise*arcScale
+    y=lerp(field,local,direct)
+  }
+  return {x,y,r,d,high,ground,pan,seconds:Math.min(t,end)+roll,behindCamera:z<=-.92*camera}
 }
 
 function displayTime(game){
@@ -159,8 +184,8 @@ export function fieldPan(view,game){
   return frame.pan*(1-reset*reset*(3-2*reset))
 }
 
-function tracer(c,point,elapsed,trail){
-  const duration=Math.min(elapsed,.32)
+function tracer(c,point,elapsed,trail,fair){
+  const duration=Math.min(elapsed,fair?.29:.15)
   if(duration<=0)return
   const head=point(elapsed)
   c.save()
@@ -178,23 +203,30 @@ function tracer(c,point,elapsed,trail){
     c.moveTo(before.x,before.y);c.lineTo(head.x,head.y);c.stroke()
   }
   if(trail){
-    let prev=point(elapsed-duration)
-    for(let j=1;j<=26;j++){
-      const next=point(elapsed-duration*(1-j/26))
+    // Limit the tail in screen space too. A nick coming toward the lens
+    // should not draw a stripe all the way across the field.
+    let prev=head,length=0
+    const limit=Math.max(90,head.r*6)
+    for(let j=1;j<=24;j++){
+      const next=point(elapsed-duration*j/24)
+      length+=Math.hypot(next.x-prev.x,next.y-prev.y)
+      if(length>=limit)break
+      const fade=(1-j/25)*(1-length/limit)
       c.beginPath()
       c.moveTo(prev.x,prev.y);c.lineTo(next.x,next.y)
-      c.globalAlpha=(j/26)**1.6*clamp(elapsed*10)
-      c.strokeStyle='#11221169';c.lineWidth=4;c.stroke()
-      c.strokeStyle='#d9ff6e';c.lineWidth=1+j/15;c.stroke()
+      c.globalAlpha=fade*clamp(elapsed*14)
+      c.strokeStyle='#12213188';c.lineWidth=4;c.stroke()
+      c.strokeStyle=fair?'#dbfca0':'#ffda9d';c.lineWidth=1+fade*2;c.stroke()
       prev=next
     }
+    // The ring only helps once the ball has receded into the field.
+    c.globalAlpha=clamp((elapsed-.09)*5)*clamp((7-head.r)/3)
+    c.beginPath()
+    c.arc(head.x,head.y,head.r+4,0,Math.PI*2)
+    c.lineWidth=1.6
+    c.shadowColor='#071004';c.shadowBlur=4
+    c.strokeStyle=fair?'#ccff41':'#ffc16d';c.stroke()
   }
-  c.globalAlpha=trail?clamp((elapsed-.09)*5):0
-  c.beginPath()
-  c.arc(head.x,head.y,head.r+4,0,Math.PI*2)
-  c.lineWidth=2
-  c.shadowColor='#071004';c.shadowBlur=4
-  c.strokeStyle='#ccff41';c.stroke()
   c.restore()
 }
 
@@ -292,30 +324,72 @@ function inset(c,view,result,elapsed,point,opacity){
   c.restore()
 }
 
+// A chopped ball kicks up loose dirt at the first bounce, with the
+// particles anchored to the turf rather than following the ball.
+function kickDirt(c,impact,age,side){
+  const size=impact.r
+  c.save()
+  c.translate(impact.x,impact.ground)
+  c.scale(size,size)
+  const fade=clamp(age/.024)*(1-age/.26)**2
+  const haze=c.createRadialGradient(0,0,0,0,0,2+age*14)
+  haze.addColorStop(0,'#deb0828a');haze.addColorStop(1,'#d2915600')
+  c.globalAlpha=fade
+  c.save()
+  c.translate(side*age*10,-age*4)
+  c.scale(1,.48)
+  c.fillStyle=haze;c.fillRect(-6,-6,12,12)
+  c.restore()
+  for(let i=1;i<=16;i++){
+    const y=age*(12+11*Math.sin(i*7)-124*age)
+    if(y<=0)continue
+    const x=age*(side*13+22*Math.sin(i*2.4))
+    c.fillStyle=i%3?'#6a331f':'#f2bb81'
+    c.fillRect(x,-y,.15+(i%4)*.04,.18)
+  }
+  c.restore()
+}
+
 export function drawFlight(c,view,game){
   const {result,pitch,flightTime,settings}=game
   const point=t=>flightPoint(view,pitch,result,t)
-  const t=clamp(flightTime,flightEnd(result))
-  const visualTime=displayTime(game)
-  const p=point(visualTime)
-  if(t>0){
-    const beyond=result.clearsWall&&t>result.wallTime
-    if(!beyond){
-      c.save()
-      c.globalAlpha=.4*clamp(t*9)
-      c.beginPath()
-      c.ellipse(p.x,p.ground,p.r*1.7,p.r*.42,0,0,Math.PI*2)
-      c.fillStyle='#08090c';c.fill()
-      c.restore()
-      tracer(c,point,visualTime,settings.trail)
-    }
-    // Leave the feet and follow-through visible before bringing up the chart.
-    // Short grounders still get the whole chart by the end of the play.
-    const elapsed=game.t-pitch.duration
-    const progress=t/flightEnd(result)
-    const opacity=clamp(Math.max((elapsed-.26)/.14,(progress-.44)/.34))
-    if(opacity>0)inset(c,view,result,t,point,opacity)
-    if(beyond)return null
+  const seconds=displayTime(game)
+  const p=point(seconds)
+  if(flightTime===0)return p
+  if((result.clearsWall&&flightTime>result.wallTime)||p.behindCamera)return null
+  const age=seconds-flightEnd(result)
+  if(grounder(result)&&age>0&&age<.26&&result.distance<9){
+    kickDirt(c,point(flightEnd(result)),age,Math.sign(result.sprayAngle))
   }
+  const pad=p.r+16
+  if(p.x < -pad||p.x>view.w+pad||p.y < -pad||p.y>view.h+pad)return null
+  c.save()
+  c.globalAlpha=clamp(flightTime*26)*(.14+.72/(1+p.high*.82))
+  if(p.high<4){
+    c.shadowColor='#180e0caa'
+    c.shadowBlur=p.r*(.55+.35*p.high)
+  }
+  c.beginPath()
+  c.ellipse(p.x,p.ground,p.r*1.55,p.r*.50,0,0,Math.PI*2)
+  c.fillStyle='#08090c';c.fill()
+  c.restore()
+  tracer(c,point,seconds,settings.trail,result.fair)
   return p
+}
+
+export function drawFlightChart(c,view,game){
+  const {result,pitch,flightTime}=game
+  if(flightTime<=0)return
+  const point=t=>flightPoint(view,pitch,result,t)
+  const elapsed=game.t-pitch.duration
+  const end=flightEnd(result)
+  if(!result.fair||grounder(result)){
+    const opacity=clamp((elapsed-.16)/.13)
+    if(opacity>0)contactInset(c,view,result,displayTime(game),point,
+      end+(grounder(result)?.46:0),opacity,sprayLabel(result.sprayAngle))
+    return
+  }
+  const t=clamp(flightTime,end)
+  const opacity=clamp(Math.max((elapsed-.26)/.14,(t/end-.44)/.34))
+  if(opacity>0)inset(c,view,result,t,point,opacity)
 }

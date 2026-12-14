@@ -232,6 +232,20 @@ export class BallparkAudio {
     this.sound(t + .004, .097, level * .86, 201, 92, { pan })
   }
 
+  dirtBounce({ distance, sprayAngle, flight, flightTime }) {
+    if (!this.audible) return
+    // Use the normal speed at first ground contact. A steep chop gives
+    // the dirt a harder thump than a faster ball just skimming the surface.
+    const dt = Math.min(.012, flightTime)
+    const speed = (flight(flightTime - dt).y - flight(flightTime).y) / (12 * dt)
+    const level = (.25 + .75 * clamp(speed / 45)) / (1 + distance / 32)
+    const pan = .78 * Math.sin(sprayAngle * Math.PI / 180)
+    const t = this.context.currentTime + distance / 1125
+    this.sound(t, .074, .16 * level, 151, 70, { pan })
+    this.sound(t, .054, .28 * level, 960, 340, { noiseQ: .74, pan })
+    this.sound(t + .008, .062, .092 * level, 3150, 1470, { noiseQ: 1.2, pan })
+  }
+
   async umpire(call) {
     if (!this.audible || !this.calls?.has(call)) return
     const c = this.context
@@ -248,23 +262,27 @@ export class BallparkAudio {
     voice.start(Math.max(when, c.currentTime + .01))
   }
 
-  contact({ exitMph, quality } = {}) {
+  contact({ exitMph, quality, fair, sprayAngle = 0 } = {}) {
     if (!this.audible) return
     this.stopPitch()
     const t = this.context.currentTime
     const power = clamp((exitMph || 0) / 110)
     const volume = 0.55 + 0.67 * power
     const pitch = random(0.96, 1.04) * (1.25 - 0.28 * clamp(quality || 0))
-    this.sound(t, 0.036, 0.69 * volume, 3800, 1650, { noiseQ: 0.74, attack: 0.00035 })
-    this.sound(t + 0.005, 0.088, 0.44 * volume, 1380, 870, { noiseQ: 1.2 })
+    // A grazed pitch can still travel fast toward the catcher. Shorten
+    // the maple resonance as the deflection approaches straight back.
+    const graze = fair === false ? clamp((Math.abs(sprayAngle) - 45) / 70) : 0
+    const body = volume * (1 - .84 * graze)
+    this.sound(t, .036 - .018 * graze, .69 * volume, 3800 + 1200 * graze, 1650 + 900 * graze, { noiseQ: .74, attack: .00035 })
+    this.sound(t + .005, .088, .44 * body, 1380, 870, { noiseQ: 1.2 })
     for (const [hz, gain, decay] of [[172, 0.21, 0.15], [525, 0.2, 0.11], [1230, 0.145, 0.078], [2250, 0.075, 0.055]]) {
-      this.sound(t, decay, gain * volume, hz * pitch, hz * pitch * 0.98)
+      this.sound(t, decay * (1 - .48 * graze), gain * body, hz * pitch, hz * pitch * .98)
     }
 
     const swell = this.crowd.gain
     swell.cancelScheduledValues(t)
     swell.setValueAtTime(swell.value, t)
-    swell.linearRampToValueAtTime(1 + power, t + 0.35)
+    swell.linearRampToValueAtTime(1 + power * (1 - .65 * graze), t + 0.35)
     swell.setTargetAtTime(1, t + 0.65, 0.64)
   }
 

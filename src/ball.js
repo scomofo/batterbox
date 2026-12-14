@@ -113,11 +113,26 @@ function seams(ctx, radius, basis, blur) {
   }
 }
 
-export function drawBaseball(c, pos, pitch, t, marker = false, exposure = .001) {
+// Keep the leather orientation at the instant of contact. The outgoing
+// ball spins about the axis perpendicular to its own launch plane.
+function afterContact(basis,spray,angle){
+  const x=Math.cos(spray), z=Math.sin(spray)
+  const c=Math.cos(angle), s=Math.sin(angle)
+  return basis.map(([i,j,k])=>{
+    const along=(1-c)*(x*i+z*k)
+    return [c*i-s*z*j+x*along,c*j+s*(z*i-x*k),c*k+s*x*j+z*along]
+  })
+}
+
+export function drawBaseball(c, pos, pitch, t, marker = false, exposure = .001, hit = null) {
   const {x, y, r} = pos
   if (!(r > 0)) return
-  const speed = pitch.rpm * TAU / 60
-  const angle = speed * (marker ? pitch.duration : t)
+  const speed = (hit ? hit.spin : pitch.rpm) * TAU / 60
+  const angle = speed * (hit ? pos.seconds : marker ? pitch.duration : t)
+  const contact = hit && rotation(pitch, pitch.rpm * TAU / 60 * pitch.duration)
+  const orientation = theta => hit
+    ? afterContact(contact,hit.sprayAngle*Math.PI/180,theta)
+    : rotation(pitch,theta)
   c.save()
   c.translate(x, y)
   c.beginPath()
@@ -147,14 +162,14 @@ export function drawBaseball(c, pos, pitch, t, marker = false, exposure = .001) 
   c.clip()
   c.lineCap = c.lineJoin = 'round'
 
-  const basis = rotation(pitch, angle)
+  const basis = orientation(angle)
   if (r >= 12) grain(c, r, basis)
 
   // A short exposure softens fast spin without blurring the silhouette.
-  if (!marker && speed*exposure > .05 && r >= 4) {
+  if (!marker && Math.abs(speed)*exposure > .05 && r >= 4) {
     const offset = speed * exposure * .4
-    seams(c, r, rotation(pitch, angle - offset), true)
-    seams(c, r, rotation(pitch, angle + offset), true)
+    seams(c, r, orientation(angle - offset), true)
+    seams(c, r, orientation(angle + offset), true)
   }
   seams(c, r, basis, false)
 

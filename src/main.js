@@ -11,7 +11,7 @@ import { Panels } from './panels.js'
 import { $, byId, icon, number } from './icons.js'
 import { Controller } from './controller.js'
 import { PitchRecorder, CONTACT_HOLD_MS } from './recorder.js'
-import { caught, distanceLabel, flightClock, offWall, playDistance } from './flight.js'
+import { caught, distanceLabel, flightClock, foulReplaySeconds, grounder, offWall, playDistance } from './flight.js'
 
 const practice=new Practice()
 const session=new Session()
@@ -299,17 +299,20 @@ function advanceFlight(now){
     if(now-impactAt<CONTACT_HOLD_MS||recorder.holdingImpact(now))return
     flightStarted=now
   }
-  const elapsed=(now-flightStarted)/1000
+  const real=(now-flightStarted)/1000
+  const elapsed=replay&&!r.fair?foulReplaySeconds(real):real
   const clock=flightClock(r,elapsed,!!replay)
   game.t=pitch.duration+elapsed
   game.flightTime=clock.time
   if(!clock.finished)return
   // Show even short, low drives at their last valid point before calling them.
   if(landedAt==null){
-    landedAt=now
+    landedAt=elapsed
     if(caught(r))audio.fieldCatch(r)
+    else if(grounder(r)&&r.distance<35)audio.dirtBounce(r)
   }
-  if(now-landedAt<(offWall(r)?650:r.distance>=35?320:460))return
+  if(elapsed-landedAt<(offWall(r)?.65:r.distance>=35?.32:.46))return
+  flightStarted=now-elapsed*1000
   game.resetAt=game.t
   complete()
 }
@@ -329,7 +332,7 @@ function complete(){
   const callText=ruling==='strike-three'?'Strike three':ruling==='ball-four'?'Ball four':
     ruling?(r.swung?'Strike · ':'')+'Count '+count.balls+'–'+count.strikes:''
   const timing=r.swung?(r.timing+' · '+Math.abs(r.timingMs)+' ms'+(r.timingMs===0||Math.abs(r.timingMs)>35?'':r.timingMs<0?' early':' late')):r.description
-  const detail=r.swung&&!r.contact?r.description:''
+  const detail=r.swung&&!r.fair?r.description:''
   const wall=r.heightAtWall!=null
     ?(r.clearsWall?`Cleared the ${Math.round(r.wallDistance)} ft fence by ${(r.heightAtWall-r.wallHeight).toFixed(1)} ft`
       :`Hit the ${Math.round(r.wallDistance)} ft fence at ${r.heightAtWall.toFixed(1)} ft`):''

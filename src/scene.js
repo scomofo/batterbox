@@ -4,7 +4,7 @@ import { drawPitcher } from './pitcher.js'
 import { makeBat, renderBat } from './maple.js'
 import { drawBaseball } from './ball.js'
 import { swingPose, plateScale } from './swing.js'
-import { drawFlight, fieldPan } from './flight.js'
+import { drawFlight, drawFlightChart, fieldPan } from './flight.js'
 import { grip, gripPose } from './grip.js'
 
 const clamp = (n, a=0, b=1) => Math.max(a, Math.min(b,n))
@@ -143,7 +143,7 @@ export class Scene {
       if(this.park)this.park.style.backgroundPositionX=pan?`calc(50% - ${pan}px)`:''
     }
     const active=pitch||pitchOptions
-    const tracking=result?.contact&&result.distance>90?{
+    const tracking=result?.fair&&result.distance>90?{
       side:result.sprayAngle<0?1:-1,
       since:t-pitch.duration,
       returning:game.resetAt!=null?t-game.resetAt:0
@@ -155,7 +155,11 @@ export class Scene {
     const reticle=track?{x:mix(0,swing.x,track),y:mix(0,swing.y,track)}:aim
     const tilt=settings.mode==='Hard'?(settings.batter==='R'?-1:1)*(swing?(swing.attack-8)/27:game.path)*.47:0
     this.zone(reticle,settings.zone&&!follow,tilt,settings.aim&&!follow)
-    if(this.behind&&settings.bat&&this.bat)drawHitter(c,this,game,now,this.bat)
+    // A ball that has passed the hitter can disappear behind the body.
+    // Deflections back toward the camera stay in front of the silhouette.
+    const hitter=this.behind&&settings.bat&&this.bat
+    const beyondHitter=hitter&&follow&&!contact&&result.flight(game.flightTime).z>1.5
+    if(hitter&&!beyondHitter)drawHitter(c,this,game,now,this.bat)
     let hitBall
     if(pitch && t>=0){
       if(!result && t<pitch.duration+.044){
@@ -248,7 +252,9 @@ export class Scene {
     }
     // The ball is visible on the front of the barrel in the impact frame.
     if(hitBall){
-      drawBaseball(c,hitBall,pitch,t,contact)
+      drawBaseball(c,hitBall,pitch,t,contact,.004,result)
     }
+    if(beyondHitter)drawHitter(c,this,game,now,this.bat)
+    if(follow)drawFlightChart(c,this,game)
   }
 }

@@ -248,7 +248,7 @@ export class Panels {
       (r.contact?statGrid([['Exit velo',r.exitMph+' mph'],['Launch',r.launchAngle+'°'],[distanceLabel(r),playDistance(r)+' ft'],['Spray',esc(sprayLabel(r.sprayAngle))]]):'')+
       statGrid([['Spin rate',number(p.rpm)],['Arm slot',p.armSlot+'°'],['Horizontal',signed(p.breakX)+'″'],['Vertical',signed(p.breakY)+'″']])+
       desc(pitchCue(p,r))+
-      action('replay','Replay with slow-motion contact','primary')+
+      action('replay',r.contact&&!r.fair?'Replay foul · ¼ speed off the bat':'Replay with slow-motion contact','primary')+
       (this.canRecord?.()?action('save','Record replay & save video'):'')+
       link('guide',icon('book')+' Read the '+pitchNames[p.id])+
       link('log','All pitches')

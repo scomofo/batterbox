@@ -85,7 +85,7 @@ export function makePitch(options = {}) {
   const seed = options.seed ?? Math.random()
   // Only saved deliveries have a duration. Keep previously recorded swings
   // on their original contact model so an old replay matches its scorecard.
-  const contactModel = options.contactModel ?? (options.duration == null ? 2 : 1)
+  const contactModel = options.contactModel ?? (options.duration == null ? 3 : 1)
   const flutter = preset.id === 'knuckleball' ? 0.12 * Math.exp(-rpm / 350) : 0
   const xDir = Math.sin(effectiveAxis * RAD), yDir = Math.cos(effectiveAxis * RAD)
   let slopeX = (target.x - release.x) / (12 * release.z)
@@ -192,7 +192,7 @@ function ballFlight(origin, exitMph, launchAngle, sprayAngle, legacy) {
     samples.push({ x: origin.x + 12 * s * dx, y: 12 * h - ZONE_HEIGHT, z: s * dz, t })
   }
   const flight = seconds => interpolate(samples, clamp(seconds, 0, t), dt)
-  return { flight, flightTime: t, distance: Math.round(s), wallDistance, wallHeight, wallTime, heightAtWall, clearsWall }
+  return { flight, spin, flightTime: t, distance: Math.round(s), wallDistance, wallHeight, wallTime, heightAtWall, clearsWall }
 }
 
 // Approximate defensive coverage from standard fielder depths and angles.
@@ -289,6 +289,28 @@ function collision(pitch, batMph, attack, dy, seconds, quality) {
   }
 }
 
+// At the edge of the contact window only a fraction of the barrel's
+// impulse reaches the ball. Resolve it in three dimensions: the residual
+// incoming velocity can carry a nick sideways or back behind the catcher.
+// Blend continuously outside the lines. The 45° ruling stays unchanged.
+function glancingContact(pitch, contact, sprayAngle, timing) {
+  const edge = clamp((Math.abs(timing) - .8) / .2, 0, 1)
+  const foul = clamp((Math.abs(sprayAngle) - 45) / 7, 0, 1)
+  const residual = .82 * edge ** 2 * foul
+  if (!residual) return { ...contact, sprayAngle }
+  const azimuth = sprayAngle * RAD, elevation = contact.launchAngle * RAD
+  const impulse = contact.exitMph * (1 - residual)
+  const incoming = pitch.plateMph * residual
+  const side = impulse * Math.cos(elevation) * Math.sin(azimuth)
+  const forward = impulse * Math.cos(elevation) * Math.cos(azimuth) - incoming * Math.cos(pitch.approachAngle * RAD)
+  const up = impulse * Math.sin(elevation) - incoming * Math.sin(pitch.approachAngle * RAD)
+  return {
+    sprayAngle: Math.atan2(side, forward) / RAD,
+    launchAngle: Math.atan2(up, Math.hypot(side, forward)) / RAD,
+    exitMph: Math.hypot(side, forward, up),
+  }
+}
+
 // Tracking in Hard mode only needs the contact test. Integrate the
 // outgoing flight once, after the player has finished steering the bat.
 function contactError(pitch, swing) {
@@ -336,13 +358,20 @@ export function evaluateSwing(pitch, swing) {
   const batMph = clamp(swing.batMph ?? 74, 45, 90)
   const attack = clamp(swing.attack ?? 8, -19, 35)
   const legacy = (pitch.contactModel ?? 1) === 1
-  const { exitMph, launchAngle } = legacy ? {
+  // The normal component of the timing error falls off as the barrel
+  // sweeps across the ball. Applying all of it vertically was driving
+  // early grazes into the ground and late ones to the 87° launch cap.
+  const spray = clamp((swing.batter === 'L' ? -1 : 1) * 66 * timing + 0.65 * x + dx, -89, 89)
+  const graze = pitch.contactModel >= 3 ? clamp((Math.abs(spray) - 45) / 16, 0, 1) : 0
+  const slip = (swing.time - pitch.duration) * (1 - .82 * graze ** 2 * (3 - 2 * graze))
+  const contact = legacy ? {
     exitMph: tenth((1.2 * batMph + 0.21 * pitch.plateMph) * (0.15 + 0.85 * quality)),
     launchAngle: tenth(clamp(25 + (attack - 8) * 0.86 + dy * 10 + timing * 5, -55, 87)),
-  } : collision(pitch, batMph, attack, dy, swing.time - pitch.duration, quality)
+  } : collision(pitch, batMph, attack, dy, slip, quality)
   // Avoid moving a ball across a foul line by rounding to the displayed tenth.
-  const spray = clamp((swing.batter === 'L' ? -1 : 1) * 66 * timing + 0.65 * x + dx, -89, 89)
-  const sprayAngle = legacy ? tenth(spray) : Math.round(spray * 1e9) / 1e9
+  const angle = legacy ? tenth(spray) : Math.round(spray * 1e9) / 1e9
+  const { exitMph, launchAngle, sprayAngle } = pitch.contactModel >= 3 && Math.abs(angle) > 45
+    ? glancingContact(pitch, contact, angle, timing) : { ...contact, sprayAngle: angle }
   const battedType = launchAngle < 10 ? 'Ground ball' : launchAngle < 25 ? 'Line drive'
     : launchAngle < 55 ? 'Fly ball' : 'Pop-up'
   const path = ballFlight(pitch.target, exitMph, launchAngle, sprayAngle, legacy)
@@ -354,6 +383,9 @@ export function evaluateSwing(pitch, swing) {
     ...result, outcome, contact: true, fair, strike: !fair, hit: bases > 0, bases,
     quality, exitMph: tenth(exitMph), launchAngle: tenth(launchAngle), sprayAngle, battedType,
     ...path,
-    description: fair ? battedType + ' to ' + field : 'Foul down the ' + field + ' side',
+    description: fair ? battedType + ' to ' + field
+      : Math.abs(sprayAngle) >= 160 ? 'Fouled straight back'
+      : Math.abs(sprayAngle) > 90 ? 'Fouled back to the ' + field
+      : 'Foul down the ' + field + ' side',
   }
 }

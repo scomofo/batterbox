@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { swingPose, plateScale } from '../src/swing.js'
 import { gripPose } from '../src/grip.js'
-import { flightClock, flightEnd, flightPoint, playDistance } from '../src/flight.js'
+import { flightClock, flightEnd, flightPoint, grounder, playDistance } from '../src/flight.js'
 import { evaluateSwing, makePitch } from '../src/physics.js'
 import { trajectory } from '../src/trajectory.js'
 
@@ -171,7 +171,20 @@ test('third-base line corresponds to 45 degrees and foul balls stay outside it',
     close(result.sprayAngle,angle)
     assert.equal(result.fair,Math.abs(angle)<=45)
     for(const fraction of [.2,.6,1]){
-      const p=flightPoint(view,pitch,result,fraction*result.flightTime)
+      const t=fraction*result.flightTime
+      const world=result.flight(t)
+      close(Math.atan2(world.x/12,world.z)*180/Math.PI,angle)
+      if(grounder(result)){
+        // For a chop, follow the ground shadow through the painted part
+        // of the line, beyond the batter's box. Measure against the park
+        // image itself: at x=10, 120, 250 the chalk is at y=412,476,555.
+        const pt=flightPoint(view,pitch,result,result.flightTime+.15*fraction)
+        const delta=pt.ground-(405.5+.596*pt.x)
+        if(angle===-45)close(delta,0,2)
+        else assert.equal(delta<0,result.fair)
+        continue
+      }
+      const p=flightPoint(view,pitch,result,t)
       const chalk=(.987-p.ground/view.h)*view.w*.566/.482
       const lateral=Math.abs(p.x-view.w/2)
       if(Math.abs(angle)===45)close(lateral,chalk)
