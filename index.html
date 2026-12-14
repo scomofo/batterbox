@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#111820">
+  <link rel="icon" href="./src/baseball.svg?inline">
+  <title>BatterBox • Batting Simulator</title>
+</head>
+<body>
+  <main id="game">
+    <div class="stadium"></div>
+    <div class="shade"></div>
+    <canvas id="field" aria-label="Batter's view. Aim with the left stick or move your pointer over the strike zone. Press the right trigger or Space to swing."></canvas>
+    <header>
+      <div class="brand">
+      <h1 title="BatterBox">
+        <svg class="logo" aria-hidden="true" viewBox="0 0 62 40" fill="currentColor">
+          <defs><mask id="mask"><rect width="62" height="40" fill="white"/>
+            <g stroke="black" fill="none" transform="rotate(33 41 20)">
+              <path d="M28 3 Q48 20 28 37M54 3 Q34 20 54 37" stroke-width="1.8"/>
+              <path d="M28 3 Q48 20 28 37M54 3 Q34 20 54 37" stroke-width="5.5" stroke-dasharray="1.9 2.6"/>
+            </g>
+          </mask></defs>
+          <path d="M6 7H34L28 14H0L20 10.5ZM4 19H32L29 24H8L17 21.5ZM11 30H33L34 34H19L23 32Z"/>
+          <circle cx="41" cy="20" r="18.8" mask="url(#mask)"/>
+        </svg>
+        <span>BATTER<span class="accent">BOX</span></span>
+      </h1>
+      <div class="difficulty" role="group" aria-label="Swing mode">
+        <button id="simple" title="Auto aim. Time the swing. (LT or D)">Simple</button>
+        <button id="hard" title="Control the barrel and swing path. (LT or D)">Hard</button>
+      </div>
+      </div>
+      <button class="score" id="count" title="Count and session stats" aria-label="Balls, strikes, outs"></button>
+      <nav>
+        <button class="hud-tool controls" id="controls" title="Controls (C)" aria-label="Controls"><i data-icon="gamepad"></i><span>Controls</span><b class="status"></b></button>
+        <button class="hud-tool" id="sound" title="Mute (M)" aria-label="Mute"><i data-icon="sound"></i></button>
+        <button class="hud-tool" id="settings" title="Practice settings" aria-label="Practice settings"><i data-icon="settings"></i></button>
+        <button class="hud-tool" id="fullscreen" title="Enter fullscreen (F)" aria-label="Enter fullscreen"><i data-icon="fullscreen"></i></button>
+      </nav>
+    </header>
+    <div id="result" aria-live="polite" hidden></div>
+    <button id="read" hidden></button>
+    <div class="hud">
+      <section class="glass setup-card">
+        <div class="modes">
+          <button class="hud-tool" id="roster" title="Choose pitcher profile (R)"><i data-icon="shirt"></i><span id="profileName">Custom RHP</span><i data-icon="down"></i></button>
+          <button class="hud-tool mix" id="mix" aria-pressed="false" title="Hide a randomized pitch sequence (B)"><i data-icon="shuffle"></i>Blind Mix<span class="switch"></span></button>
+        </div>
+        <div class="card-title">
+          <button class="title-button" id="selectPitch" title="Choose pitch type">
+            <img src="./src/baseball.svg" alt="" class="baseball">
+            <span id="pitchName">4-Seam Fastball</span><i data-icon="down"></i>
+          </button>
+          <button class="squared" id="tune" title="Pitch settings (P)" aria-label="Pitch settings"><i data-icon="sliders"></i></button>
+        </div>
+        <button class="metrics" id="attributes" title="Adjust pitch settings" aria-label="Adjust velocity, spin rate and arm slot">
+          <span><small>Velocity</small><b id="mph">95</b> <em>mph</em></span>
+          <span><small>Spin rate</small><b id="rpm">2,350</b> <em>rpm</em></span>
+          <span><small>Arm slot</small><b id="armSlot">55°</b></span>
+        </button>
+      </section>
+      <div class="play">
+        <button id="action" class="primary"><span class="a-key">A</span><span id="actionText">Start Pitch</span></button>
+        <div class="hints">
+          <span id="aimHint"></span>
+          <span><kbd class="trigger">RT</kbd> Swing</span>
+        </div>
+      </div>
+      <section class="glass stats-card">
+        <div class="card-title">
+          <button class="title-button" id="session"><i data-icon="stats"></i>Session Stats</button>
+          <button class="squared" id="log" title="Pitch history (H)" aria-label="Pitch history"><i data-icon="history"></i></button>
+        </div>
+        <button class="metrics" id="counts" title="View session stats" aria-label="View session stats">
+          <span><small>Pitches</small><b id="pitches">0</b></span>
+          <span><small>Swings</small><b id="swings">0</b></span>
+          <span><small>Hits</small><b id="hits">0</b></span>
+          <span><small>HR</small><b id="hr">0</b></span>
+        </button>
+      </section>
+    </div>
+    <button class="stop-auto" id="stopAuto" hidden><i data-icon="pause"></i> Stop auto pitch</button>
+    <div class="notification" role="status" hidden></div>
+  </main>
+  <dialog id="panel" aria-labelledby="panelTitle"></dialog>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

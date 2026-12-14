@@ -1,0 +1,273 @@
+import { $, icon, esc, signed, number } from './icons.js'
+import { PITCHES, makePitch, evaluateSwing } from './physics.js'
+import { ROSTER, AA } from './roster.js'
+import { TIPS } from './tips.js'
+import { trajectory } from './trajectory.js'
+import { locations, pitchNames, profileSize } from './practice.js'
+import baseball from './baseball.svg'
+import './panels.css'
+
+const names={
+  pitches:['Choose pitch','target'],tune:['Pitch settings','sliders'],settings:['Practice settings','settings'],
+  roster:['Pitcher profiles','shirt'],aa:['Pitcher profiles','shirt'],controls:['Controls','gamepad'],
+  stats:['Session stats','stats'],log:['Pitch history','history'],progress:['Progress','trend'],
+  guide:['Pitch recognition','book'],record:['Pitch review','pulse'],new:['New session','reset'],
+}
+const action=(key,text,cls='secondary')=>`<button data-action="${key}" class="${cls}">${text}</button>`
+const link=(to,txt,i='right')=>action(to,txt+icon(i),'panel-link')
+const desc=text=>`<p class="note">${text}</p>`
+const tabs=(view,items)=>`<div class="tabs">${Object.entries(items).map(([id,text])=>action(id,text,view===id?'active':'')).join('')}</div>`
+const check=on=>on?icon('check'):icon('right')
+const toggle=(k,v,label)=>`<button data-toggle="${k}" class="row" aria-pressed="${v}">${label}<span class="switch"></span></button>`
+const statGrid=values=>`<div class="stat-grid">${values.map(([label,value])=>`<div><small>${label}</small><b>${value}</b></div>`).join('')}</div>`
+function range(key,value,label,unit,min,max,step=1){
+  return `<label class="slider"><span>${label}<output>${number(value)}${unit}</output></span>
+    <input type="range" data-key="${key}" data-unit="${unit}" min="${min}" max="${max}" step="${step}" value="${value}" aria-label="${label}" style="--pct:${100*(value-min)/(max-min)}%"></label>`
+}
+function select(key,label,value,items){
+  return `<label class="row">${label}<select data-key="${key}" aria-label="${label}">${items.map(item=>{
+    const [id,text]=Array.isArray(item)?item:[item,item]
+    return `<option value="${id}" ${value===id?'selected':''}>${text}</option>`
+  }).join('')}</select></label>`
+}
+const hands=[['R','Right'],['L','Left']]
+const timing=r=>r.swung?(r.timingMs===0?'On time':Math.abs(r.timingMs)+' ms '+(r.timingMs>0?'late':'early')):'Take'
+const statTabs=view=>tabs(view,{stats:'Session',log:'Pitch history',progress:'Progress'})
+const guideRow=(p,i)=>`<div class="guide-row" tabindex="0"><span class="code">${p.abbr}</span><div><b>${pitchNames[p.id]}</b> <small>${p.mph} mph</small>${desc(TIPS[p.id])}</div></div>`
+
+export class Panels {
+  constructor(practice,session,refresh,clear,setVolume){
+    this.p=practice
+    this.s=session
+    this.refresh=refresh
+    this.clear=clear
+    this.setVolume=setVolume
+    this.el=$('#panel')
+    this.el.oninput=e=>this.oninput(e.target)
+    this.el.onclick=e=>this.click(e)
+    this.el.onclose=()=>{this.refresh();document.activeElement?.blur()}
+    this.el.addEventListener('pointermove',()=>this.el.querySelector('.pad-focus')?.classList.remove('pad-focus'))
+  }
+  show(view){
+    this.view=view
+    const [title,ico]=names[view]
+    const back=view==='record'?'log':view==='new'?'stats':null
+    const p=this.p
+    let content
+    switch(view){
+      case 'pitches':content=this.pitches();break
+      case 'roster':case 'aa':content=this.roster(view);break
+      case 'tune':content=this.tune();break
+      case 'settings':content=this.settings();break
+      case 'guide':content=this.guide();break
+      case 'stats':content=this.stats();break
+      case 'log':content=this.log();break
+      case 'progress':content=this.progress();break
+      case 'record':content=this.review();break
+      case 'new':content=desc('Save your current totals in Progress and start with a fresh count. Individual pitch replays will be cleared.')+action('reset','Save and start fresh','primary')+action('stats','Keep practicing');break
+      case 'controls':content=this.controls();break
+    }
+    this.el.dataset.view=view
+    this.el.innerHTML=`<div class="panel-top">${back?action(back,icon('back'),'squared'):icon(ico)}<h2 id="panelTitle">${title}</h2><button data-action="close" class="squared" aria-label="Close">${icon('x')}</button></div>
+      <div class="panel-body">${content}</div>
+      ${['tune','settings'].includes(view)?'<div class="panel-bottom">'+action('close','Done','primary')+'</div>':''}`
+    if(!this.el.open)this.el.showModal()
+    this.el.querySelector('.panel-body').scrollTop=0
+    if(view==='tune')this.breaks()
+    if(this.padMode)this.focus(this.el.querySelector('.panel-body button,.panel-body input,.panel-body [tabindex]'))
+  }
+  close(){
+    this.padMode=false
+    this.el.close()
+  }
+  roster(view){
+    const isAA=view==='aa'
+    const roster=isAA?AA:ROSTER
+    return tabs(view,{roster:'Hall of Fame',aa:'Double-A'})+
+      desc(isAA?'Fictional Double-A pitchers vary in command, speed and spin on every pitch.':'Historical repertoires with estimated speeds, spin and usage. A generic pitcher throws each mix. Choose a profile to start Blind Mix.')+
+      action('custom',icon('sliders')+' Custom pitcher · All 17 pitches '+check(!this.p.profile),'row custom')+
+      roster.map(p=>`<button class="profile ${p.id===this.p.profile?.id?'chosen':''}" data-profile="${p.id}">
+        <span class="code">${p.hand}HP</span><div><b>${p.name}</b><small>${profileSize(p)} · ${p.armSlot}°</small>
+        ${desc(p.note)}<span class="arsenal">${p.pitches.map(s=>`<em>${pitchNames[s.id]} · ${s.mph}</em>`).join('')}</span></div>
+        ${check(p.id===this.p.profile?.id)}</button>`).join('')
+  }
+  pitches(){
+    const p=this.p
+    return link('tune',icon('sliders')+' Adjust pitch settings')+
+      toggle('blind',p.blind,icon('shuffle')+' Blind Mix')+
+      desc('Blind Mix plans 24 pitches at a time and reveals each after it reaches the plate. Choose a pitch below to repeat it.')+
+      (p.profile?link('roster',p.profile.name+' repertoire · Change pitcher'):'')+
+      p.repertoire.map(preset=>{
+        const opt=p.options(preset.id)
+        const on=!p.blind&&p.id===opt.id
+        return `<button data-pitch="${opt.id}" class="row choice ${on?'chosen':''}"><span class="code">${opt.abbr}</span>
+          <span>${pitchNames[opt.id]}</span><small>${opt.mph} mph</small>${check(on)}</button>`
+      }).join('')+link('guide',icon('book')+' Pitch recognition tips')
+  }
+  tune(){
+    const p=this.p, opt=p.pitchOptions
+    return `<button data-action="pitches" class="row choose"><img src="${baseball}" class="baseball" alt="">${pitchNames[opt.id]}${icon('down')}</button>`+
+      (p.blind?desc('Blind Mix is on. These are settings for a pitch in the mix. Selecting a pitch switches to repeat practice.'):'')+
+      range('mph',opt.mph,'Velocity',' mph',45,105)+
+      range('rpm',opt.rpm,'Spin rate',' rpm',0,4000,5)+
+      range('axis',opt.axis,'Base spin axis','°',0,359)+
+      range('armSlot',opt.armSlot,'Arm slot','°',-30,90)+
+      `<div id="breaks" class="stat-grid"></div>`+
+      desc('Movement is relative to gravity alone. Axis starts at vertical and turns clockwise for a righty at 55°. Lower the arm slot to tilt the break, or switch hands to mirror it.')+
+      select('hand','Pitching hand',p.hand,hands)+
+      select('size','Pitcher height',p.size,['Short','Regular','Tall'])+
+      select('target','Pitch location',p.target,locations.map((v,i)=>[i,v]))+
+      link('roster',icon('shirt')+(p.profile?.name||'Choose pitcher profile'))+
+      link('guide',icon('book')+' Pitch recognition tips')+
+      action('restore',icon('reset')+' Restore pitch defaults')
+  }
+  breaks(){
+    const d=makePitch({...this.p.pitchOptions,seed:.5})
+    $('#breaks').innerHTML=[['Horizontal',signed(d.breakX)+'″'],['Vertical',signed(d.breakY)+'″'],['Axis',d.effectiveAxis+'°'],['Flight',Math.round(d.duration*1000)+' ms']].map(([l,n])=>`<div><small>${l}</small><b>${n}</b></div>`).join('')
+  }
+  settings(){
+    const s=this.p.settings
+    return select('mode','Swing mode',s.mode,['Simple','Hard'])+
+      select('batter','Batting side',s.batter,hands)+
+      select('hand','Pitching hand',this.p.hand,hands)+
+      select('speed','Pitch playback speed',s.speed,[[1,'Real time'],[.75,'75%'],[.5,'50%'],[.25,'25%']])+
+      range('batMph',s.batMph,'Bat speed',' mph',45,90)+
+      range('volume',s.volume,'Volume','%',0,100)+
+      [['auto','Auto pitch every 3.5 seconds'],['tips','Pitch recognition tips'],['vibration','Controller vibration'],['bat','Show bat'],['zone','Strike zone'],['aim','Aim reticle'],['trail','Ball trail']].map(([k,l])=>toggle(k,s[k],l)).join('')+
+      link('tune',icon('sliders')+' Pitch settings')+link('roster',icon('shirt')+' Pitcher profiles')+link('guide',icon('book')+' Pitch recognition tips')
+  }
+  guide(){
+    return desc('Pick up the ball at release. Compare its speed and movement with the fastball. A righty’s arm side is your left. Reverse that for a lefty. These cues describe typical pitches at their preset speeds.')+
+      PITCHES.map(guideRow).join('')+link('pitches','Choose pitch')
+  }
+  stats(){
+    const {totals:t,count:c,records}=this.s
+    const data=[['Pitches',t.pitches],['Swings',t.swings],['Contact',t.swings?t.contactPct+'%':'—'],['AVG',t.avg],
+      ['At-bats',t.atBats],['Hits',t.hits],['Home runs',t.hr],['Best EV',t.bestExit?t.bestExit+' mph':'—'],
+      ['Balls',t.balls],['Strikes',t.strikes],['Walks',t.walks],['Strikeouts',t.strikeouts]]
+    return statTabs('stats')+`<h3>Inning ${c.inning} · ${c.balls}–${c.strikes} count · ${c.outs} out${c.outs===1?'':'s'}</h3>`+statGrid(data)+
+      (records.length?link('last','Review last pitch')+desc('Contact includes foul balls. Batting average counts hits per completed at-bat. Fielding and carry are estimates for a generic park.'):desc('Take a pitch or swing to begin. Stats and progress are saved in this browser.'))+
+      (t.pitches?action('new',icon('reset')+' New session'):'')
+  }
+  log(){
+    const recs=this.s.records
+    return statTabs('log')+(!recs.length?desc('Your pitch history will appear here. Choose any past pitch to review it.'):
+      recs.map(({pitch,result:r,call},i)=>`<button class="row log" data-review="${i}"><span class="code">${i+1}</span><span><b class="${r.hit?'accent':''}">${esc(call||r.outcome)}</b><small>${pitchNames[pitch.id]} · ${pitch.mph} mph</small></span><small>${timing(r)}</small>${icon('right')}</button>`).reverse().join(''))
+  }
+  progress(){
+    const {history,totals,records}=this.s
+    const rows=[{totals,date:null},...history]
+    const recent=records.filter(r=>r.result.swung).slice(-20)
+    return statTabs('progress')+`<h3>Timing · Last 20 swings</h3>`+
+      (recent.length?`<div class="timing-bars">${recent.map(r=>`<span><b style="--off:${Math.min(100,Math.max(0,50+r.result.timingMs/2))}%;--color:${r.result.contact?'var(--accent)':'#f8a67d'}" title="${timing(r.result)}"></b></span>`).join('')}</div>`+desc('Above the line is late. Below it is early. Green dots show contact.'):desc('Swing at a pitch to see your timing chart.'))+
+      `<h3>Session history</h3><div class="progress-line caps"><span>Session</span><span>Pitches</span><span>Hits</span><span>Contact</span><span>AVG</span></div>`+
+      rows.map(({totals:t,date})=>`<div class="progress-line" tabindex="0"><span>${date?new Date(date).toLocaleDateString(undefined,{month:'short',day:'numeric'}):'Current'}</span><span>${t.pitches}</span><span>${t.hits}</span><span>${t.contactPct}%</span><span>${t.avg}</span></div>`).join('')+
+      desc('Start a new session to archive these totals for comparison. History stays in this browser.')+(totals.pitches?action('new',icon('reset')+' New session'):'')
+  }
+  review(){
+    const record=this.s.records[this.index]
+    const p=makePitch(record.pitch)
+    const r=evaluateSwing(p,record.swing)
+    return `<h3>#${this.index+1} · ${pitchNames[p.id]} · ${p.mph} mph</h3>
+      <div class="verdict">${record.call||r.outcome}</div>`+
+      desc(esc(record.pitch.profile)+' · '+p.hand+'HP · '+esc(record.pitch.mode??'Hard')+' · '+timing(r)+' · '+r.description)+
+      trajectory(p,r)+
+      (r.contact?statGrid([['Exit velo',r.exitMph+' mph'],['Launch',r.launchAngle+'°'],['Carry',r.distance+' ft'],['Spray',signed(r.sprayAngle)+'°']]):'')+
+      statGrid([['Spin rate',number(p.rpm)],['Arm slot',p.armSlot+'°'],['Horizontal',signed(p.breakX)+'″'],['Vertical',signed(p.breakY)+'″']])+
+      desc(TIPS[p.id])+
+      action('replay','Replay at half speed','primary')+
+      (this.canRecord?.()?action('save','Record replay & save video'):'')+
+      link('log','All pitches')
+  }
+  controls(){
+    const combos=[
+      ['Start pitch','A / ✕','Enter'],['Swing','RT / R2','Space / click'],['Simple / Hard','LT / L2','D'],['Aim (Hard)','Left stick','Mouse / arrows'],['Path (Hard)','Right stick ↕','W / S'],
+      ['Blind Mix','B / ○','B'],['Pitch settings','X / □','P'],['Session stats','Y / △','H (history)'],
+      ['Pitcher profiles','D-pad ↑','R'],['Pitch guide','D-pad ↓','G'],['Change pitch','LB / RB','Pitch menu'],
+      ['Settings','Start','Gear icon'],['Controls','View','C'],['Navigate','D-pad','Tab / arrows'],['Select or back','A / B','Enter / Esc']]
+    return `<div class="device">${icon('gamepad')}${this.connected?'Controller connected':'Press any button on your controller to connect'}</div>`+
+      desc('In Simple mode, time your swing and the bat tracks the ball. In Hard mode, aim the barrel through contact and tilt the right stick up to lift the ball or down for a flatter swing.')+
+      desc('Start your swing about 120 ms before the ball arrives, or let it pass. On a touch screen, drag to aim and tap Swing.')+
+      `<div class="controls-list">${[['Action','Gamepad','Keyboard'],...combos].map(row=>`<div>${row.map(item=>`<span>${item}</span>`).join('')}</div>`).join('')}</div>`+
+      desc('Use a standard Xbox or PlayStation controller in a compatible browser. Click once to allow audio. In menus, press up or down to move and left or right to adjust.')+
+      link('guide',icon('book')+' Learn to read pitches')
+  }
+  oninput(el){
+    const key=el.dataset.key
+    if(!key)return
+    const p=this.p
+    const v=['hand','size','batter','mode'].includes(key)?el.value:Number(el.value)
+    if(key in p.settings) p.settings[key]=v
+    else if(key in p)p[key]=v
+    else (p.tuning[p.id]??={})[key]=v
+    if(el.type==='range'){
+      el.previousElementSibling.querySelector('output').textContent=number(v)+el.dataset.unit
+      el.style.setProperty('--pct',(v-el.min)*100/(el.max-el.min)+'%')
+    }
+    if(this.view==='tune')this.breaks()
+    if(!['volume','batMph','speed'].includes(key)){p.prepare();this.clear()}
+    this.refresh()
+  }
+  click(e){
+    if(e.target===this.el){
+      const r=this.el.getBoundingClientRect()
+      if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)this.close()
+      return
+    }
+    const el=e.target.closest('button')
+    if(!el)return
+    const {action:a,toggle,pitch,profile,review}=el.dataset
+    const p=this.p
+    if(toggle){
+      if(toggle==='blind'){p.toggleBlind();this.clear();this.close()}
+      else p.settings[toggle]=!p.settings[toggle]
+      el.setAttribute('aria-pressed',String(p.settings[toggle]??p.blind))
+      this.refresh()
+    }else if(pitch||profile||a==='custom'){
+      if(pitch)p.pickPitch(pitch)
+      else p.useProfile(profile)
+      this.clear();this.refresh();this.close()
+    }else if(a==='restore'){
+      delete p.tuning[p.id]
+      p.armSlot=p.profile?.armSlot??55
+      p.size=profileSize(p.profile)
+      p.hand=p.profile?.hand||'R'
+      p.prepare();this.clear();this.refresh();this.show('tune')
+    }else if(review!=null||a==='last'){
+      this.index=Number(review??this.s.records.length-1)
+      this.show('record')
+    }else if(a==='replay'||a==='save'){
+      this.close()
+      this.replay(this.s.records[this.index],a==='save')
+    }else if(a==='reset'){
+      this.s.reset();this.clear();this.refresh();this.close()
+    }else if(a==='close')this.close()
+    else if(a)this.show(a)
+  }
+  focus(el){
+    this.el.querySelector('.pad-focus')?.classList.remove('pad-focus')
+    if(el){
+      el.focus({preventScroll:true});el.classList.add('pad-focus')
+      el.scrollIntoView({block:'nearest'})
+    }
+  }
+  input(code){
+    this.padMode=true
+    if(code===1||code===9){this.close();return}
+    const all=[...this.el.querySelectorAll('button,select,input,[tabindex="0"]')]
+    let el=this.el.querySelector('.pad-focus')
+    if(!el){
+      el=all[1]||all[0];this.focus(el)
+      if(code!==0)return
+    }
+    const dir=code===12||code===14?-1:1
+    if(code===0&&el.tagName==='BUTTON')el.click()
+    else if((code===14||code===15||code===0)&&['SELECT','INPUT'].includes(el.tagName)){
+      if(el.type==='range') {
+        const delta=el.dataset.key==='rpm'?25:el.dataset.key==='volume'?5:1
+        el.value=Number(el.value)+dir*delta
+      } else el.selectedIndex=(el.selectedIndex+dir+el.options.length)%el.options.length
+      this.oninput(el)
+    }else if(code>=12&&code<=15)this.focus(all[(all.indexOf(el)+dir+all.length)%all.length])
+  }
+}

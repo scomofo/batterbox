@@ -1,0 +1,120 @@
+import { PITCHES, makePitch } from './physics.js'
+import { ROSTER, AA } from './roster.js'
+
+export const defaults = {
+  batter:'R', batMph:74, speed:1, auto:false, volume:80,
+  zone:true, aim:true, trail:true, bat:true, tips:true, vibration:true, mode:'Simple',
+}
+export const heights = { Short:.92, Regular:1, Tall:1.10 }
+export const profileSize=p=>p?.size||({'pedro-martinez':'Short','randy-johnson':'Tall','roy-halladay':'Tall'})[p?.id]||'Regular'
+export const pitchNames = Object.fromEntries(PITCHES.map(p=>[p.id,p.name.replace(/\b\w/g, s=>s.toUpperCase())]))
+pitchNames['four-seam']='4-Seam Fastball'
+pitchNames['two-seam']='2-Seam Fastball'
+export const locations = ['Center','In zone','Mixed','High','Low','Left edge','Right edge','High left','High right','Low left','Low right','Above zone','Below zone','Wide left','Wide right']
+const fixedTargets = [[0,0], null, null, [0,9],[0,-9],[-7,0],[7,0],[-6,8],[6,8],[-6,-8],[6,-8],[0,16],[0,-16],[-13,0],[13,0]]
+const between = n=>(Math.random()*2-1)*n
+
+// The swing passes through its chosen point 120 ms after the trigger.
+// In Simple mode the batter tracks the pitch up to a realistic reach limit.
+export function barrel(pitch,mode,aim,path=0){
+  if(mode==='Simple')return {
+    x:Math.max(-10,Math.min(10,pitch.target.x)),
+    y:Math.max(-13,Math.min(13,pitch.target.y)), attack:8
+  }
+  return {x:aim.x,y:aim.y,attack:Math.round(8+path*27)}
+}
+
+function location(index) {
+  if (index === 1 || (index === 2 && Math.random()<.68)) return {x:between(8.5),y:between(12)}
+  if (index === 2) {
+    const edge = Math.random()>.5?1:-1
+    return Math.random()>.5 ? {x:edge*(11+Math.random()*3),y:between(12)} : {x:between(8.5),y:edge*(14+Math.random()*3)}
+  }
+  const [x,y]=fixedTargets[index]||[0,0]
+  return {x,y}
+}
+
+// Blind mode commits to a batch before the windup. Its next pitch never enters
+// the pre-pitch UI. Sliders and preview analytics always use a manual selection.
+export class Practice {
+  constructor(){
+    this.profile=null
+    this.blind=false
+    this.hand='R'
+    this.armSlot=55
+    this.size='Regular'
+    this.target=0
+    this.id=PITCHES[0].id
+    this.tuning={}
+    this.sequence=[]
+    this.settings={...defaults}
+    try {
+      const saved=JSON.parse(localStorage.getItem('batterbox.options')||'{}')
+      for (const key of Object.keys(defaults)){
+        if (typeof saved[key]===typeof defaults[key]) this.settings[key]=saved[key]
+      }
+    } catch {}
+  }
+  save(){
+    try{localStorage.setItem('batterbox.options',JSON.stringify(this.settings))}catch{}
+  }
+  useProfile(id){
+    const profile=[...ROSTER,...AA].find(p=>p.id===id)??null
+    this.profile=profile
+    this.hand=profile?.hand||'R'
+    this.armSlot=profile?.armSlot??55
+    this.size=profileSize(profile)
+    this.id=profile?.pitches[0].id||PITCHES[0].id
+    this.tuning={}
+    this.blind=!!profile
+    this.target=profile?2:0
+    this.prepare()
+  }
+  pickPitch(id){
+    if(!this.repertoire.some(p=>p.id===id)) return
+    this.id=id
+    this.blind=false
+    this.sequence=[]
+  }
+  get repertoire(){return this.profile?.pitches??PITCHES}
+  get pitchOptions(){return this.options(this.id)}
+  options(id){
+    return {...PITCHES.find(p=>p.id===id),...this.repertoire.find(p=>p.id===id),
+      ...this.tuning[id],armSlot:this.armSlot,hand:this.hand,stature:heights[this.size]}
+  }
+  prepare(){
+    this.sequence=[]
+    if(!this.blind)return
+    const pitches=this.repertoire
+    const total=pitches.reduce((sum,p)=>sum+(p.weight??1),0)
+    for(let i=0;i<24;i++){
+      let k=Math.random()*total
+      const choice=pitches.find(p=> (k-=p.weight??1)<0) || pitches[0]
+      this.sequence.push(this.plan(choice.id))
+    }
+  }
+  toggleBlind(){
+    this.blind=!this.blind
+    if(this.blind&&this.target===0) this.target=2
+    this.prepare()
+  }
+  plan(id){
+    const options={...this.options(id),target:location(this.target),seed:Math.random()}
+    const scatter=this.profile?.scatter
+    if(scatter){
+      const drift=()=>between(scatter)+between(scatter)
+      options.target.x=Math.max(-15,Math.min(15,options.target.x+drift()))
+      options.target.y=Math.max(-18,Math.min(18,options.target.y+drift()))
+      options.mph=Math.round(options.mph+between(2))
+      options.rpm=Math.round(options.rpm*(1+between(.1)))
+      options.axis+=Math.round(between(14))
+    }
+    return options
+  }
+  next(){
+    if(this.blind&&!this.sequence.length)this.prepare()
+    const pitch=makePitch(this.blind?this.sequence.shift():this.plan(this.id))
+    pitch.profile=this.profile?.name||'Custom'
+    return pitch
+  }
+}
