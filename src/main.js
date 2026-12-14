@@ -4,13 +4,13 @@ import { Practice, pitchNames, barrel } from './practice.js'
 import { BP_COACH } from './roster.js'
 import { evaluateSwing, makePitch, makesContact } from './physics.js'
 import { TIPS } from './tips.js'
-import { Session } from './stats.js'
+import { Session, umpireCall } from './stats.js'
 import { BallparkAudio } from './audio.js'
 import { Panels } from './panels.js'
 import { $, byId, icon, number } from './icons.js'
 import { Controller } from './controller.js'
 import { PitchRecorder, CONTACT_HOLD_MS } from './recorder.js'
-import { flightClock, offWall, playDistance } from './flight.js'
+import { caught, distanceLabel, flightClock, offWall, playDistance } from './flight.js'
 
 const practice=new Practice()
 const session=new Session()
@@ -300,7 +300,10 @@ function advanceFlight(now){
   game.flightTime=clock.time
   if(!clock.finished)return
   // Show even short, low drives at their last valid point before calling them.
-  landedAt??=now
+  if(landedAt==null){
+    landedAt=now
+    if(caught(r))audio.fieldCatch(r)
+  }
   if(now-landedAt<(offWall(r)?650:r.distance>=35?320:460))return
   game.resetAt=game.t
   complete()
@@ -311,19 +314,24 @@ function complete(){
   if(r.contact)audio.crowdReaction(r)
   root.classList.remove('in-play')
   const record=replay||session.add(pitch,r,swing)
-  const {call}=record
+  const {call,count}=record
+  const ruling=umpireCall(record)
+  if(ruling && settings.umpire)audio.umpire(ruling)
   game.result.call=call
   score()
   const verdict=call||r.outcome
+  const callText=ruling==='strike-three'?'Strike three':ruling==='ball-four'?'Ball four':
+    ruling?(r.swung?'Strike · ':'')+'Count '+count.balls+'–'+count.strikes:''
   const timing=r.swung?(r.timing+' · '+Math.abs(r.timingMs)+' ms'+(r.timingMs===0||Math.abs(r.timingMs)>35?'':r.timingMs<0?' early':' late')):r.description
-  const detail=r.swung&&!r.contact?r.description:call?r.outcome:''
+  const detail=r.swung&&!r.contact?r.description:''
   const wall=r.heightAtWall!=null
     ?(r.clearsWall?`Cleared the ${Math.round(r.wallDistance)} ft fence by ${(r.heightAtWall-r.wallHeight).toFixed(1)} ft`
       :`Hit the ${Math.round(r.wallDistance)} ft fence at ${r.heightAtWall.toFixed(1)} ft`):''
   const metric=(label,val)=>`<span><small>${label}</small><b>${val}</b></span>`
   banner.innerHTML=`<strong class="${r.hit||verdict==='Walk'?'accent':''}">${verdict}</strong>
+    ${ruling?`<p class="ruling ${r.strike?'strike':'ball'}">${callText}</p>`:''}
     <p>${timing}${detail?' · '+detail:''}</p>
-    ${r.contact?`<div class="contact">${metric('Exit velo',r.exitMph+' mph')}${metric('Launch',r.launchAngle+'°')}${metric(offWall(r)?'To wall':'Carry',playDistance(r)+' ft')}</div>`:''}
+    ${r.contact?`<div class="contact">${metric('Exit velo',r.exitMph+' mph')}${metric('Launch',r.launchAngle+'°')}${metric(distanceLabel(r),playDistance(r)+' ft')}</div>`:''}
     ${wall?`<p class="wall-read">${wall}</p>`:''}
     <p class="reveal">${pitchNames[pitch.id]} · ${pitch.mph} mph · ${number(pitch.rpm)} rpm</p>
     <button id="review">${icon('pulse')} Flight &amp; replay ${icon('right')}</button>`
@@ -381,7 +389,7 @@ function frame(now){
     }
   }
   scene.render(game,now)
-  if(recorder.active)recorder.frame(game,{showScore:game.resolved,impact:game.result?.contact&&game.flightTime===0})
+  if(recorder.active)recorder.frame(game,{showScore:game.resolved,impact:game.result?.contact&&game.flightTime===0,pan:scene.pan/scene.w})
   if(replay&&replayUntil&&now>=replayUntil)endReplay()
   requestAnimationFrame(frame)
 }

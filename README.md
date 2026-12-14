@@ -37,6 +37,12 @@ Open **Choose pitcher** with **R** or **D-pad ↑**. Select **BP Coach** to prac
 
 Hall of Fame and Double-A pitchers start in Blind Mix. The simulator prepares a hidden batch of 24 pitches and identifies each after delivery. Select a pitch to repeat it. Choose **Custom pitcher** for all 17 pitches. Use the sliders beside the pitch name to adjust speed, RPM, spin axis, arm slot, throwing hand, body size, and location. The mixed location setting includes pitches outside the strike zone.
 
+After a catch, the umpire calls balls and strikes, including ball four and strike three. The result shows the count, and a green or yellow ring marks the pitch location. A swing and miss counts as a strike even outside the zone. Use **O → Umpire voice** to silence the [synthesized calls](src/calls/README.md) while keeping the other sounds. Replays use the original call and count.
+
+The batter’s hands stay together on the handle through contact. A joint model fixes the lengths of both upper arms and forearms. Use **O → Show batting gloves and arms** to hide them while keeping the bat visible.
+
+The ball trail follows the simulated height and distance. The camera fits the arc between contact and the catch, landing point or fence. On a caught ball, the chart shows the catch location and the projected carry to the ground. On narrow displays it pans toward the hit and returns to home plate.
+
 ## Review and save
 
 After each delivery, open **Flight & replay**. The chart shows the pitch or batted ball, with a strike-zone or spray view. The overhead diamond shows direction relative to both foul lines. Old replays keep the scoring model used when they were saved. Use **Record replay & save video** in a browser that supports canvas recording. The export uses game audio when enabled. It never records a microphone, camera or desktop. Replays are rebuilt from the stored pitch and swing parameters, so the score stays unchanged.
@@ -55,6 +61,6 @@ The current pitch log, running count, totals and previous session summaries use 
 
 Use Node.js 22.12 or later. Run `npm ci`, then `npm run dev` for development. Run `npm run pages` to refresh `docs/index.html` for publishing. Run `npm test` for unit tests, `npm run build` to rebuild the standalone file, and `npm run preview` for the production preview. Both servers use port 3000.
 
-For a browser smoke test after building, run `node checks/play.mjs` with a Playwright Chromium installation, or set `CHROMIUM_PATH` to a local Chromium executable. This test uses simulated controller events on a nested project URL. Run `node checks/keyboard.mjs`, `node checks/profiles.mjs` and `node checks/pages.mjs` with `PAGES_URL` set to the served build to test keyboard play, pitcher selection, and desktop and touch layouts.
+For a browser smoke test after building, run `node checks/play.mjs` with a Playwright Chromium installation, or set `CHROMIUM_PATH` to a local Chromium executable. This test uses simulated controller events on a nested project URL. Run `node checks/keyboard.mjs`, `node checks/profiles.mjs` `node checks/pages.mjs` and `node checks/umpire.mjs` with `PAGES_URL` set to the served build to test keyboard play, pitcher selection, layouts, spoken calls and replay counts.
 
 The build embeds font and icon license notices in the page. The stadium artwork is included in the source package.

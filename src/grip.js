@@ -1,6 +1,154 @@
-// Glove details are drawn at 22 design units per inch. The arm tapers from
-// the near sleeve into the projected wrist, independent of barrel length.
-const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n))
+import { gripCenters } from './swing.js'
+
+// The origin is between the eyes. Axes are right, down, towards the mound.
+// Solve in inches once for a right-handed hitter and mirror at projection.
+const clamp=(n,lo=0,hi=1)=>Math.max(lo,Math.min(hi,n))
+const dot=(a,b)=>a.x*b.x+a.y*b.y+a.z*b.z
+const sub=(a,b)=>({x:a.x-b.x,y:a.y-b.y,z:a.z-b.z})
+const add=(a,b,t=1)=>({x:a.x+b.x*t,y:a.y+b.y*t,z:a.z+b.z*t})
+const length=v=>Math.hypot(v.x,v.y,v.z)
+const unit=v=>add({x:0,y:0,z:0},v,1/length(v))
+const upper=12.75, fore=11
+
+// Back-project each wrist along an eye ray. Both hands share one grip
+// depth, limited by the reach of whichever shoulder is farther away.
+function constraint(eye,arm,drive,roll,depth){
+  const sign=arm.trail?1:-1
+  const rotation=.32-.58*drive-.52*roll
+  const shoulder={x:sign*7.5*Math.cos(rotation),y:arm.trail?13:11.4,z:-sign*7.5*Math.sin(rotation)}
+  const ray={x:(arm.x-eye.x)/eye.f,y:(arm.y-eye.y)/eye.f,z:1}
+  const b=dot(shoulder,ray), a=dot(ray,ray)
+  const reach=upper+fore-(arm.trail?2.4:.7)-(1-drive)*2-roll*1.4
+  const offset=sign*depth*(gripCenters[1]-gripCenters[0])*.5
+  const limit=(b+Math.sqrt(b*b+a*(reach*reach-dot(shoulder,shoulder))))/a
+  return {shoulder,ray,offset,limit:limit-offset}
+}
+
+// Intersect the upper-arm and forearm spheres. The elbow bends down from
+// the eye and slightly outwards. Neither bone length depends on the display.
+function solve({ray,shoulder,offset},depth,trail){
+  const z=depth+offset
+  const wrist={x:ray.x*z,y:ray.y*z,z}
+  const span=sub(wrist,shoulder)
+  const target=length(span)
+  const axis=unit(span)
+  const pole={x:trail?-.04:-.12,y:1,z:.06}
+  const bend=unit(add(pole,axis,-dot(axis,pole)))
+  const along=(upper*upper-fore*fore+target*target)/(2*target)
+  const elbow=add(add(shoulder,axis,along),bend,Math.sqrt(upper*upper-along*along))
+  return {shoulder,elbow,wrist}
+}
+
+function project(eye,p){
+  const scale=eye.f/Math.max(.6,p.z)
+  return {x:eye.x+p.x*scale,y:eye.y+p.y*scale}
+}
+
+export function gripPose(pose,w,h,side){
+  const {x,y,a,len}=pose
+  // A portrait viewport crops the sides of the same view. Basing the focal
+  // length on width alone would pull the elbows up into the phone picture.
+  const eye={x:w*.5,f:Math.min(h*.69,Math.max(h*.53,w*.47))}
+  eye.y=h*(w/h<.95?.545:.653)-eye.f*.55
+  const hands=pose.hands??gripCenters.map(d=>({
+    x:x+Math.sin(a)*d*len/33,y:y-Math.cos(a)*d*len/33,units:len/33
+  }))
+  const span=Math.hypot(hands[1].x-hands[0].x,hands[1].y-hands[0].y)
+  const spacing=(gripCenters[1]-gripCenters[0])*(hands[0].units+hands[1].units)*.5
+  const squeeze=clamp(span/spacing,0,1.28)
+  const turn=pose.wristRoll??0
+  const angle=Math.atan2(-Math.cos(a),-side*Math.sin(a))
+  const cos=Math.cos(angle),sin=Math.sin(angle)
+  const arms=hands.map((hand,i)=>{
+    const trail=i===1,palm=trail?-1:1
+    const centerX=side<0?hand.x:w-hand.x,centerY=hand.y
+    const units=hand.units
+    const along=(trail?.1:-.74)*units*squeeze
+    const normal=-palm*units*(.65+.2*(1-squeeze))*Math.cos(turn*1.4)
+    const px=centerX+cos*along-sin*normal,py=centerY+sin*along+cos*normal
+    return {x:px,y:py,centerX,centerY,trail,palm,units,s:units/22,
+      hand:(side<0)===trail?'R':'L'}
+  })
+  const bounds=arms.map(arm=>constraint(eye,arm,pose.drive??0,turn,(pose.depth??0)/33))
+  const depth=Math.min(...bounds.map(b=>b.limit))
+  for(const [i,arm] of arms.entries()){
+    arm.joints=solve(bounds[i],depth,arm.trail)
+    arm.elbow=project(eye,arm.joints.elbow)
+    arm.shoulder=project(eye,arm.joints.shoulder)
+    arm.theta=Math.atan2(arm.elbow.y-arm.y,arm.x-arm.elbow.x)
+  }
+  return {arms,eye,angle,turn,squeeze,knobInFront:pose.depth>19}
+}
+
+function gradient(c,x0,y0,x1,y1,stops){
+  const g=c.createLinearGradient(x0,y0,x1,y1)
+  for(const [at,color] of stops)g.addColorStop(at,color)
+  return g
+}
+const fabric=[[0,'#d5a878'],[.035,'#576885'],[.14,'#354662'],[.47,'#182741'],[.86,'#0c1529'],[1,'#060f21']]
+const gloveWhite=[[0,'#ffde9b'],[.09,'#fff7e0'],[.28,'#efeee8'],[.65,'#c6cdd5'],[.88,'#7b8594'],[1,'#273143']]
+const strap=[[0,'#a9b9c7'],[.06,'#374665'],[.37,'#213150'],[.76,'#101c32'],[1,'#070f1d']]
+
+// Sweep a tapered sleeve along the two bones. A cross section grows
+// towards the lens; the canvas clips it naturally as it passes the eye.
+function sleeve(c,arm,eye){
+  const {wrist,elbow,shoulder}=arm.joints
+  const point=(t,r)=>{
+    const p=t<=1?add(wrist,sub(elbow,wrist),t):add(elbow,sub(shoulder,elbow),t-1)
+    return {...project(eye,p),r:arm.units*r*wrist.z/Math.max(.6,p.z)}
+  }
+  const path=[[0,1.22],[.14,1.32],[.25,1.42],[.34,1.52],[.49,1.83],[.66,2.08],[.78,2.15],[.93,2.01],[1,1.92],[1.10,1.98],[1.26,2.38],[1.5,2.69],[1.8,2.84],[2,2.93]]
+  const rings=[]
+  for(const [t,r] of path){
+    const p=point(t,r)
+    if(t>1 && (t-1)*(elbow.z-shoulder.z)>elbow.z-.8)break
+    rings.push(p)
+    if(p.y-p.r>c.canvas.height || p.r>arm.units*12)break
+  }
+  const norm=(a,b)=>{
+    const x=a.y-b.y,y=b.x-a.x
+    const k=1/Math.max(.001,Math.hypot(x,y))
+    return {x:x*k,y:y*k}
+  }
+  const edge=(i,k)=>{
+    const a=rings[i], n=norm(rings[Math.max(0,i-1)],rings[Math.min(i+1,rings.length-1)])
+    return {x:a.x+k*a.r*n.x,y:a.y+k*a.r*n.y}
+  }
+  const colors=(i,stops)=>{
+    const a=edge(i,1),b=edge(i,-1)
+    return gradient(c,a.x,a.y,b.x,b.y,stops)
+  }
+  const ribbon=(from,to,start,end,fill)=>{
+    c.beginPath()
+    for(let i=from;i<=to;i++){
+      const p=edge(i,start); c.lineTo(p.x,p.y)
+    }
+    for(let i=to;i>=from;i--){
+      const p=edge(i,end); c.lineTo(p.x,p.y)
+    }
+    c.closePath(); c.fillStyle=fill;c.fill()
+  }
+  const end=rings.length-1
+  if(end<1)return
+  c.save()
+  for(let i=end-1;i>=0;i--){
+    const top=rings[i],bot=rings[i+1]
+    c.save()
+    c.translate(bot.x,bot.y)
+    c.scale(1.002,1.002)
+    c.translate(-bot.x,-bot.y)
+    const tone=colors(i,fabric)
+    ribbon(i,i+1,1,-1,tone)
+    c.strokeStyle=tone;c.lineWidth=1.4;c.stroke()
+    c.restore()
+    if(top.r<1)break
+  }
+  ribbon(0,end,.69,.73,'#0108186b')
+  ribbon(0,end,.76,.77,'#91a9cf6b')
+  const last=rings[end]
+  ribbon(0,end,1,-1,gradient(c,arm.x,arm.y,last.x,last.y,[[0,'#06091495'],[.12,'#05091300'],[1,'#040714b0']]))
+  c.restore()
+}
 const paths = new Map()
 function paint(c, d, fill, stroke, width = 1) {
   if (!paths.has(d)) paths.set(d, new Path2D(d))
@@ -14,212 +162,94 @@ function shade(c, y0, y1, colors) {
   return gradient
 }
 
-const fabric = [[0,'#050a17'],[.13,'#0b172e'],[.47,'#1c2e4b'],[.79,'#344d73'],
-  [.91,'#566783'],[.965,'#33425c'],[1,'#ffc17d']]
-const leather = [[0,'#fff3d1'],[.21,'#f9f9fa'],[.55,'#a8b7cf'],[.85,'#71839d'],[1,'#394663']]
-const navy = [[0,'#596f94'],[.24,'#263f60'],[.75,'#15253c'],[1,'#0a1226']]
-const outline = '#0d1524'
-
-// The upper arm turns at the elbow. Its visible length ends just beyond the
-// nearest edge of the view, so a high follow-through still has a bent arm.
-function sleeve(c, arm, height) {
-  const { x, y, theta, reach, s, trail } = arm
-  const ex = x - reach * Math.cos(theta)
-  const ey = y + reach * Math.sin(theta)
-  const bend = theta + (trail ? -0.37 : 0.34)
-  const radius = Math.max(s * 64, reach * 0.18)
-  const length = Math.max(radius * 2.6, Math.min(
-    (ex + radius * 3) / Math.cos(bend), (height - ey + radius * 3) / Math.sin(bend)
-  ))
-
+// Grain-side leather cuffs follow the actual forearm, independent of the
+// rotation of the bat. The strap closes around the outside of each wrist.
+function wrist(c,arm){
   c.save()
-  c.translate(ex, ey)
-  c.rotate(Math.PI - bend)
-  c.scale(length / 300, radius / 100)
-  paint(c, 'M-42 -40 Q-51 -99 11 -105 C112 -122 201 -224 300 -228 L300 198 C165 196 43 120 5 95 Q-53 69 -42 -40Z',
-    shade(c, -199, 177, fabric))
-  paint(c, 'M-19 19 Q67 104 246 68 Q125 126 29 96Z M27 -42 Q110 -127 221 -113 Q129 -165 72 -94Z', '#050b1d44')
-  paint(c, 'M0 93 C103 127 162 184 300 191', null, '#ffbd7475', 4)
-  paint(c, 'M0 82 C130 120 221 106 300 131 M27 -84 Q158 -134 262 -197', null, '#9caecc44', 3)
-  paint(c, 'M46 6 Q56 87 98 126 Q57 105 46 6 M65 26 Q102 101 152 123 Q89 102 65 26 M73 -117 Q114 -75 180 -44 Q111 -51 73 -117', '#060c1e5a')
-  paint(c, 'M55 25 Q85 95 106 103 M79 43 Q99 70 122 84', null, '#c4d8fe31', 4)
-  c.restore()
-
-  c.save()
-  c.translate(x, y)
-  c.rotate(Math.PI - theta)
-  // Distinct wrist and extensor muscle widths. Widen toward the eye.
-  const wrist = 30 * s
-  const upper = radius * 1.12
-  c.beginPath()
-  c.moveTo(0, -wrist)
-  c.bezierCurveTo(reach*.39, -wrist*.96, reach*.53, -upper*1.19, reach*.95, -upper*.89)
-  c.bezierCurveTo(reach*1.13, -upper*.8, reach*1.21, upper*.64, reach*.96, upper*.85)
-  c.bezierCurveTo(reach*.71, upper*1.18, reach*.48, wrist*1.31, 0, wrist)
-  c.closePath()
-  c.fillStyle = shade(c, -upper, upper, fabric)
-  c.fill()
-  const rim = c.createLinearGradient(0,0,reach,0)
-  rim.addColorStop(0,'#e9dbbb21')
-  rim.addColorStop(.65,'#ffbc7f96')
-  rim.addColorStop(.91,'#d6dbf01d')
-  rim.addColorStop(1,'#171a3000')
-  c.lineWidth = Math.max(.9, s*2.5)
-  c.strokeStyle = rim
-  c.stroke()
-  c.clip()
-  c.scale(reach / 440, upper / 100)
-  const cast = c.createLinearGradient(46,0,194,0)
-  cast.addColorStop(0,'#0b142aac')
-  cast.addColorStop(1,'#07162700')
-  c.fillStyle = cast
-  c.fillRect(0,-100,200,200)
-  paint(c, 'M51 -44 Q151 2 248 -43 Q214 -69 166 -63 Q295 -119 370 -27 Q410 -79 445 -75 L487 -137 H46Z', '#03091b65')
-  paint(c, 'M36 38 Q146 29 278 68 Q199 16 36 38 M186 38 Q255 36 387 75 Q307 25 186 38', '#c1d7ff1f')
-  // A turned flatlock seam, bunching where fabric meets the wrist and elbow.
-  paint(c, 'M53 -11 C170 -19 322 -99 465 -56', null, '#0c182dcc', 4)
-  paint(c, 'M55 -9 C170 -17 322 -97 465 -54', null, '#8aa6c74a', 1.7)
-  paint(c, 'M333 -92 Q386 -73 412 20 Q374 -59 333 -92 M371 -80 Q434 -63 465 -10 Q422 -39 371 -80 M378 89 Q418 37 454 27 Q408 58 380 96', '#060c21a1')
-  paint(c, 'M332 -88 Q386 -50 400 4 M379 84 Q404 52 438 39 M378 -80 Q415 -49 427 -48', null, '#acd0ff4d', 3)
-  paint(c, 'M46 40 C211 41 272 118 438 81', null, '#ffc47b91', 5)
-  c.restore()
-
-  c.save()
-  c.translate(ex, ey)
-  c.rotate(Math.PI - theta)
-  c.scale(radius, radius)
-  const joint = c.createRadialGradient(0, 0, .15, 0, 0, .96)
-  joint.addColorStop(0, '#162640')
-  joint.addColorStop(1, '#1f325400')
-  c.fillStyle = joint
-  c.fillRect(-1,-1,2,2)
-  paint(c, 'M-.16 .84 Q.31 .61 .65 -.22 Q.56 .49 -.16 .84 M-.16 .46 Q.39 -.15 .32 -.64 Q.42 .1 -.16 .46', '#101c3480')
-  paint(c, 'M-.12 .84 Q.32 .61 .64 -.13 M-.22 .43 Q.26 .06 .28 -.32', null, '#b7c5de53', .039)
+  c.translate(arm.x,arm.y)
+  c.rotate(Math.PI-arm.theta)
+  c.scale(arm.s,arm.s)
+  const leather=shade(c,32,-32,gloveWhite),navy=shade(c,32,-32,strap)
+  paint(c,'M-16 -23 C12 -31 35 -27 57 -32 L70 -32 Q78 -1 69 33 L57 34 Q33 29 -5 25Z',leather,'#192533',1.7)
+  paint(c,'M31 -28 Q53 -29 64 -32 Q74 -9 65 32 L30 29 Q37 0 31 -28Z',navy)
+  paint(c,'M53 -31 Q63 -5 55 32 M59 -32 Q67 -7 61 33',null,'#acbbcc',1.15)
+  paint(c,'M9 -23 Q25 -2 16 23 L28 23 Q34 1 9 -23', '#09132255')
+  paint(c,'M23 -17 Q37 -11 44 -16 L48 13 Q30 19 21 13Z',leather,'#475568',1)
+  paint(c,'M27 -11 L41 -9 L41 10 L24 8Z',navy)
+  paint(c,'M29 -7 L33 -6 L37 6 L33 5Z','#ecf2fd')
+  c.setLineDash([2,2.4])
+  paint(c,'M69 -30 Q76 -4 68 32 M19 -21 Q27 0 21 23',null,'#303c4f',1.3)
   c.restore()
 }
 
-function wrist(c, arm) {
+// Knuckles wrap over the far side of the handle on the lead glove. The
+// back hand cups the underside, so its curled finger pads face the eye.
+function glove(c,arm,{angle,squeeze,turn}){
+  const {centerX,centerY,trail,s}=arm
   c.save()
-  c.translate(arm.x, arm.y)
-  c.rotate(Math.PI - arm.theta)
-  c.scale(arm.s, arm.s)
-  const wrap = shade(c, 41, -39, leather)
-  // Soft gauntlet: the tab wraps around the heel of the hand.
-  paint(c,'M8 -27 Q30 -24 67 -34 L80 -30 Q94 0 77 35 Q57 31 23 34 L-1 17Z',wrap,outline,2)
-  paint(c,'M69 -33 Q82 -12 71 33 L30 29 L20 -22Z',shade(c, 33, -33, navy))
-  paint(c,'M58 -30 Q74 -21 69 3 L63 23 Q46 31 22 27 L28 -14Z',wrap)
-  paint(c,'M53 -24 L63 -18 L58 15 L47 20Z M34 19 L42 -16 L48 -19 L43 17Z','#203c60')
-  paint(c,'M79 -29 Q89 -3 77 34 M67 -27 Q76 -6 69 13',null,'#e3eeff99',2)
-  paint(c,'M78 -34 Q90 -21 104 2 Q98 -20 78 -34 M88 36 Q110 23 119 3 Q101 24 88 36','#07101e9e')
-  paint(c,'M86 30 Q96 21 99 13 M99 29 Q112 24 119 8',null,'#9bb5d563',2)
-  c.restore()
-}
-
-// Positive local X always runs from the knob toward the barrel. The palm
-// normal determines which side of the shaft the fingertips curl around.
-// The two wrists stay opposed through contact, even on a steep swing.
-export function gripPose(pose, w, h, side) {
-  const { x, y, a, len } = pose
-  const units = pose.handScale ? pose.handScale * 23 : len / 33
-  const hands = pose.hands ?? [2.5, 6.4].map(d => ({
-    x: x + Math.sin(a) * d * len / 33,
-    y: y - Math.cos(a) * d * len / 33,
-    units
-  }))
-  const span = Math.hypot(hands[1].x - hands[0].x, hands[1].y - hands[0].y)
-  const squeeze = clamp(span / (1.95 * (hands[0].units + hands[1].units)), 0, 1)
-  const turn = pose.wristRoll ?? 0
-  const angle = Math.atan2(-Math.cos(a), -side * Math.sin(a))
-  const cos = Math.cos(angle), sin = Math.sin(angle)
-  const arms = hands.map((hand, i) => {
-    const trail = i === 1
-    const palm = trail ? -1 : 1
-    const s = hand.units / 22
-    const centerX = side < 0 ? hand.x : w - hand.x
-    const centerY = hand.y
-    // Forearms run to the heel of each glove, not the shaft center.
-    // At extension the hands rotate as a pair about the handle.
-    const along = s * (-17 + 7*turn) * squeeze
-    const normal = -palm * s * (23 + 8*(1-squeeze)) * Math.cos(turn*1.44)
-    const px = centerX + cos*along - sin*normal
-    const py = centerY + sin*along + cos*normal
-    const room = Math.max(0, Math.min(px, h - py))
-    return {
-      x:px, y:py, centerX, centerY, s, trail, palm,
-      hand: (side < 0) === trail ? 'R' : 'L',
-      theta:trail ? 1.01 - turn*.39 : .20 + turn*.62,
-      reach:hand.units * 11.4 + room*(trail ? .22 : .24)
-    }
-  })
-  return { arms, angle, squeeze, turn, knobInFront:pose.depth>19 }
-}
-
-// Dorsal glove padding is above the lead hand. The four bent fingertips
-// reappear below the handle, shortest at the pinky beside the knob.
-function glove(c, arm, {angle, squeeze, turn}) {
-  const {s,palm,trail} = arm
-  c.save()
-  c.translate(arm.centerX,arm.centerY)
+  c.translate(centerX,centerY)
   c.rotate(angle)
-  c.scale(s*(.54+.46*squeeze),s*palm)
-  const exposure = (trail ? 1 : -1) * (.25 - .53*turn)
-  const fold = 7*exposure
-  const tone = (low,high,shades) => shade(c,trail ? high : low,trail ? low : high,shades)
-  const hide = tone(-41,37,[[0,'#ffdda3'],[.09,'#fff8e7'],[.31,'#ececec'],
-    [.48,'#c6d1df'],[.73,'#8798ac'],[.93,'#48596f'],[1,'#1b2540']])
-  const pads = tone(-38,8,[[0,'#f8d59f'],[.05,'#8597ac'],[.28,'#33496a'],[.65,'#15263f'],[1,'#0b1121']])
-  // The web between index finger and thumb cups the barrel. Anchor the
-  // heel under the gauntlet even when perspective foreshortens the shaft.
-  c.translate(0,-7*(1-squeeze))
-  paint(c,'M-41 -4 Q-51 -27 -30 -43 Q-9 -50 18 -43 Q39 -40 43 -23 Q49 -13 41 10 C27 23 -30 28 -41 -4Z',hide,outline,2.1)
-  const fingers = [
-    [-32, -4, .87, .14], [-12, 2, 1, .06], [10, 4, 1.05, -.025], [32, 1, 1, -.11]
-  ]
-  for (const [at,extra,size,tilt] of fingers) {
-    c.save()
-    c.translate(at,extra-fold)
-    c.rotate(tilt)
-    c.scale(size,1+exposure*.55)
-    const pad=tone(-9,34,[[0,'#49546a'],[.18,'#939caf'],[.52,'#e6e9e9'],
-      [.70,'#f1f1e8'],[.86,'#a3abb4'],[1,'#47546b']])
-    paint(c,'M-10 0 Q-8 -8 2 -8 Q10 -7 11 2 L11 17 Q13 30 5 33 Q-3 36 -9 29 Q-13 23 -10 0Z',pad,'#1f2c42',1.6)
-    paint(c,'M-10 12 Q-2 17 10 11 L10 16 Q1 22 -10 16Z','#414e658f')
-    paint(c,'M-8 19 Q-2 24 7 19 M-7 27 Q-3 31 5 28',null,'#fffaf1b8',1.2)
-    paint(c,'M-10 18 Q-6 28 -10 29 M7 1 Q13 17 8 25 L6 10Z','#13284a60')
-    c.restore()
+  c.scale(s*(.56+.44*squeeze),s)
+  const outline='#273142'
+  const leather=shade(c,-38,35,gloveWhite)
+  const trim=shade(c,-35,30,strap)
+  if(!trail){
+    c.translate(-2,-4+6*turn)
+    // Taper from the little finger by the knob up to the index knuckle.
+    paint(c,'M-44 -10 Q-47 -24 -35 -30 Q-29 -36 -18 -33 Q-11 -42 5 -37 Q15 -43 25 -36 Q41 -38 44 -23 L42 5 Q39 20 22 23 L-28 19 Q-44 13 -44 -10Z',leather,outline,2)
+    for(let i=0;i<4;i++){
+      c.save()
+      c.translate(-31+20*i,[0,4,6,3][i])
+      c.rotate(-.08+i*.065)
+      const joint=gradient(c,-10,8,10,9,[[0,'#4b5462'],[.17,'#a7b0b5'],[.54,'#f1efe8'],[.83,'#babec0'],[1,'#49505f']])
+      paint(c,'M-10 -4 L-8 21 Q-7 30 2 30 Q11 30 11 20 L9 -7Z',joint,outline,1.25)
+      paint(c,'M-7 17 Q1 20 9 16 M-7 20 Q1 23 9 19',null,'#5d6a7e9c',1)
+      c.restore()
+    }
+    paint(c,'M-42 -15 Q-42 -29 -26 -31 L-4 -35 Q13 -39 32 -32 L41 -24 Q38 -4 23 0 Q3 10 -18 11 Q-36 9 -44 3Z',leather)
+    paint(c,'M-43 -20 Q-29 -28 -12 -29 L12 -31 Q32 -34 36 -19 L25 -13 Q3 -21 -17 -9 Q-34 0 -43 -6Z',trim)
+    paint(c,'M-42 -15 Q-30 -11 -15 -20 Q2 -28 27 -25 L23 -22 Q7 -23 -11 -15 Q-28 -5 -42 -9Z','#dbe1e5')
+    paint(c,'M-33 -3 L-25 8 M-15 -8 L-9 7 M4 -11 L10 3 M22 -14 L27 -7',null,'#717f8c',1.45)
+    paint(c,'M-39 2 Q-32 17 -15 12 L24 0 Q0 18 -31 16Z','#27344a66')
+    paint(c,'M20 -31 Q41 -39 46 -21 Q52 -1 39 16 L24 27 Q12 33 6 24 Q1 17 14 12 Q25 6 28 -4 Q31 -21 20 -31Z',leather,outline,1.5)
+    paint(c,'M31 -25 Q44 -22 41 -9 Q42 10 18 20 L17 15 Q38 7 31 -25Z',trim)
+    paint(c,'M16 13 L22 23 M29 5 L34 10',null,'#5a6572',1.45)
+    c.setLineDash([1.3,2.5])
+    paint(c,'M-35 -5 Q-6 -13 11 -14 M-31 5 Q-10 9 18 -2',null,'#465362',1.35)
+  }else{
+    c.translate(0,3-6*turn)
+    paint(c,'M-44 3 C-44 -9 -33 -22 -21 -23 L28 -21 Q47 -15 41 11 Q35 38 12 40 L-17 35 Q-39 32 -44 3Z',leather,outline,1.8)
+    paint(c,'M-40 7 Q-15 16 15 10 Q34 6 40 -5 L39 10 Q26 28 4 35 L-18 28 Q-36 25 -40 7Z',trim)
+    paint(c,'M-29 19 Q-10 25 15 20 M-24 24 Q-12 30 8 26',null,'#95a3b899',1.4)
+    for(const [i,y] of [-13,-19,-23,-19].entries()){
+      c.save()
+      c.translate(-31+20*i,y)
+      c.rotate(-.16+i*.09)
+      c.scale(1,.83)
+      const finger=gradient(c,-11,0,11,1,[[0,'#5f6a7a'],[.12,'#b1b7c3'],[.38,'#f1f0e9'],[.75,'#d2d4d3'],[1,'#658099']])
+      paint(c,'M-9 6 C-9 -5 9 -7 10 6 L11 24 Q12 38 2 40 Q-8 40 -10 31Z',finger,'#293447',1.45)
+      paint(c,'M-8 12 Q-1 16 9 10 L10 15 Q1 19 -8 17Z','#152744')
+      paint(c,'M-9 18 Q0 20 9 16 M-7 26 Q1 30 9 24',null,'#778192',1.2)
+      paint(c,'M-7 6 Q-2 -3 6 3 M-7 21 L-6 24',null,'#fff9e6',1.8)
+      c.restore()
+    }
+    // Thumb lies across the index pad and the side of the middle finger.
+    paint(c,'M32 22 Q49 9 42 -5 C38 -19 15 -20 2 -19 Q-14 -19 -17 -9 Q-18 0 -7 2 Q16 2 16 20Z','#0a142981')
+    paint(c,'M24 33 Q46 28 44 7 C43 -9 26 -18 5 -21 C-9 -24 -15 -18 -14 -10 Q-13 -3 1 -2 Q19 0 17 17Z',leather,outline,1.7)
+    paint(c,'M21 29 Q38 21 37 8 Q35 -2 14 -8 Q30 6 21 29Z',trim)
+    paint(c,'M3 -20 Q-3 -14 -1 -4 M12 -17 Q9 -14 8 -4 M29 29 Q44 16 41 7',null,'#65758a',1.5)
+    c.setLineDash([1.3,2.3])
+    paint(c,'M-32 16 Q-6 25 15 16 M24 26 Q40 15 30 2',null,'#dbe0dc',1.15)
   }
-  // Light from the sky follows the top of the bat, not the glove flip.
-  c.save()
-  c.translate(0,-fold)
-  paint(c,'M-43 -7 Q-44 -36 -25 -41 Q-6 -48 23 -40 Q39 -34 43 -18 Q39 -9 25 -6 L-12 2 Q-36 3 -43 -7Z',hide)
-  paint(c,'M-40 -17 Q-39 -35 -18 -41 L-7 -40 Q13 -45 34 -29 L26 -17 Q10 -7 -18 -4 Q-31 -2 -40 -17Z',pads,'#233452',1.1)
-  paint(c,'M-37 -23 Q-25 -40 4 -39 L20 -35 Q-7 -39 -37 -23Z M-28 -10 Q0 -9 20 -23 Q1 -7 -28 -10Z','#e0edff66')
-  paint(c,'M-20 -15 L-8 -30 L2 -30 L-10 -16Z M-5 -17 L6 -31 L15 -30 L4 -18Z','#f6f6ed')
-  paint(c,'M-43 -5 Q-31 7 -11 4 L6 -1 Q0 7 -22 12 Q-37 12 -43 -5Z','#2a3b52aa')
-  c.setLineDash([1.5,3])
-  paint(c,'M-40 -12 Q-27 5 9 -9 M-35 -29 Q-11 -47 19 -36',null,'#faf5e5c9',1.2)
-  c.setLineDash([])
-  c.restore()
-
-  // The thumb crosses the near-side index and middle fingers. Its root
-  // stays on the barrel end of each glove, including for lefties.
-  c.save()
-  c.translate(0,fold*.7)
-  c.rotate(.18*turn)
-  paint(c,'M38 -21 Q53 -4 39 12 Q29 22 12 25 Q-5 29 -6 17 Q-5 11 4 7Z','#0a142c80')
-  const thumb=tone(-21,23,[[0,'#62768f'],[.27,'#b4bfd1'],[.47,'#f9f7ea'],[.65,'#d4dae1'],[.92,'#697991'],[1,'#35435d']])
-  paint(c,'M25 -26 Q38 -29 44 -17 Q51 0 34 12 Q26 17 9 21 Q-6 22 -7 12 Q-8 4 5 0 L17 -4 Q29 -12 25 -26Z',thumb,'#23314b',1.9)
-  paint(c,'M30 -22 Q42 -21 42 -6 C40 4 25 11 14 14 L11 7 Q33 1 30 -22Z',pads)
-  paint(c,'M11 2 Q17 8 16 17 M21 -3 Q24 0 25 6',null,'#495773cb',1.5)
-  paint(c,'M-3 10 Q-1 5 8 4 M29 -24 Q38 -24 41 -17 M20 -5 L24 -10',null,'#fff4d9',2)
-  c.restore()
   c.restore()
 }
 
 export function grip(c, frame, w, h, side, front) {
   const {arms} = frame
-  if (arms.every(arm => arm.centerX < -62*arm.s || arm.centerY > h+62*arm.s)) return
+  const visible=Math.max(...arms.map(a=>clamp(1+a.centerX/(6*a.units))*clamp(1+(h-a.centerY)/(3*a.units))))
+  if(!visible)return
   c.save()
+  c.globalAlpha*=visible
   if (side > 0) { c.translate(w,0); c.scale(-1,1) }
   c.lineJoin = c.lineCap = 'round'
   if (front) {
@@ -228,7 +258,7 @@ export function grip(c, frame, w, h, side, front) {
     for (const arm of frame.knobInFront ? [arms[1], arms[0]] : arms) glove(c,arm,frame)
   } else {
     for (const arm of arms) {
-      sleeve(c,arm,h)
+      sleeve(c,arm,frame.eye)
       wrist(c,arm)
     }
   }

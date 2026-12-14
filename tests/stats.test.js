@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { makePitch, evaluateSwing } from '../src/physics.js'
-import { Session } from '../src/stats.js'
+import { Session, umpireCall } from '../src/stats.js'
 
 function setStorage(descriptor) {
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, ...descriptor })
@@ -27,6 +27,16 @@ const foul = s => play(s, center, { time: center.duration + 0.07 })
 const miss = s => play(s, center, { time: center.duration + 0.15 })
 const homer = s => play(s, center, { time: center.duration, y: -1 })
 const groundout = s => play(s, center, { time: center.duration, y: 4 })
+
+test('umpire calls use the scored pitch, even after the count resets or a replay loads', () => {
+  const session = new Session()
+  const calls = [takeBall, takeStrike, foul, foul, miss, takeStrike, takeStrike,
+    takeStrike, takeBall, takeBall, takeBall, takeBall, groundout, homer]
+  const expected = ['ball','strike',null,null,'strike-three','strike','strike',
+    'strike-three','ball','ball','ball','ball-four',null,null]
+  assert.deepEqual(calls.map(play => umpireCall(play(session))), expected)
+  assert.deepEqual(new Session().records.map(umpireCall), expected)
+})
 
 test('two-strike fouls preserve the count, then a miss strikes out', () => {
   const s = new Session()

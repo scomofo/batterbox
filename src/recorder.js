@@ -1,4 +1,4 @@
-import { offWall, playDistance } from './flight.js'
+import { distanceLabel, playDistance } from './flight.js'
 // Record only the game. No screen capture, device permissions or network uploads.
 const lime = '#c0fa37'
 const muted = '#c0cad7'
@@ -15,20 +15,24 @@ function surface(width, height, alpha = false) {
 // Cache the static park so capturing each frame only requires compositing it
 // with the transparent playfield. Match the responsive crop used by Scene.
 function backdrop(park, width, height, portrait) {
-  const c = surface(width, height)
-  const span = Math.max(width, 1.58 * height)
+  const span = Math.max(width, Math.ceil(1.58 * height))
+  const c = surface(span, height)
   const top = portrait ? -0.094 * height : 0
   c.fillStyle = '#141c2a'
-  c.fillRect(0, 0, width, height)
-  c.drawImage(park, (width - span) / 2, top, span, height)
+  c.fillRect(0, 0, span, height)
+  c.drawImage(park, 0, top, span, height)
   const shade = c.createLinearGradient(0, 0, 0, height)
   shade.addColorStop(0, '#020a1d85')
   shade.addColorStop(0.22, 'transparent')
   shade.addColorStop(portrait ? 0.65 : 0.72, 'transparent')
   shade.addColorStop(portrait ? 0.92 : 1, portrait ? '#0c111e' : '#050911bc')
   c.fillStyle = shade
-  c.fillRect(0, 0, width, height)
+  c.fillRect(0, 0, span, height)
+  return c.canvas
+}
 
+function wordmark(c,width,height) {
+  c.save()
   const size = Math.min(height * 0.04, width * 0.056)
   c.font = 'italic 900 ' + size + 'px Barlow, sans-serif'
   c.shadowColor = '#08122599'
@@ -37,7 +41,7 @@ function backdrop(park, width, height, portrait) {
   c.fillText('BATTER', size, size * 1.75)
   c.fillStyle = lime
   c.fillText('BOX', size + c.measureText('BATTER').width, size * 1.75)
-  return c.canvas
+  c.restore()
 }
 
 function scoreboard(pitch, result) {
@@ -66,7 +70,7 @@ function scoreboard(pitch, result) {
     : 'Take'
   const columns = result.contact
     ? [['TIMING', timing], ['EXIT VELO', result.exitMph + ' mph'],
-      ['LAUNCH', result.launchAngle + '°'], [offWall(result) ? 'TO WALL' : 'CARRY', playDistance(result) + ' ft']]
+      ['LAUNCH', result.launchAngle + '°'], [distanceLabel(result).toUpperCase(), playDistance(result) + ' ft']]
     : [['TIMING', timing], ['PITCH LOCATION', result.inZone ? 'In zone' : 'Outside zone'],
       ['READ', result.description]]
   if (result.contact && Number.isFinite(result.heightAtWall) && Number.isFinite(result.wallHeight)) {
@@ -155,7 +159,7 @@ export class PitchRecorder {
     return clip.impactFrames < 3 || now - clip.impactStart < CONTACT_HOLD_MS
   }
 
-  frame(game, { showScore, impact = false } = {}) {
+  frame(game, { showScore, impact = false, pan = 0 } = {}) {
     const clip = this.active
     if (!clip || !game.pitch || clip.error) return
     const { c } = clip
@@ -170,6 +174,7 @@ export class PitchRecorder {
       const w = Math.round(Math.min(width, height * ratio))
       const h = Math.round(Math.min(height, width / ratio))
       clip.park = backdrop(this.park, w, h, ratio < 0.95)
+      clip.w=w
       clip.x = Math.floor((width - w) / 2)
       clip.y = Math.floor((height - h) / 2)
       c.fillStyle = '#0a1221'
@@ -180,9 +185,14 @@ export class PitchRecorder {
       clip.impactFrames++
     }
     if (impact || Math.abs(game.t - game.pitch.duration) <= 0.16) clip.video.requestFrame?.()
-    const { park, x, y } = clip
-    c.drawImage(park, x, y)
-    c.drawImage(field, x, y, park.width, park.height)
+    const { park, x, y, w } = clip
+    const start=Math.max(0,Math.min(park.width-w,(park.width-w)/2+pan*w))
+    c.save()
+    c.translate(x,y)
+    c.drawImage(park,start,0,w,park.height,0,0,w,park.height)
+    wordmark(c,w,park.height)
+    c.drawImage(field,0,0,w,park.height)
+    c.restore()
     if (game.result && !impact && showScore) {
       clip.board ??= scoreboard(game.pitch, game.result)
       const size = Math.min(width * 0.94, height * 0.9)

@@ -1,4 +1,4 @@
-import { flightEnd, playDistance, sprayLabel } from './flight.js'
+import { caught, flightEnd, playDistance, sprayLabel } from './flight.js'
 import { ZONE } from './physics.js'
 
 const lime = '#c0fa37', muted = '#b7c2d0', bg = '#101822'
@@ -65,6 +65,7 @@ function inspect(points, seconds) {
 /** Project a reconstructed play into a side view and a small overhead or plate view. */
 export function trajectory(pitch, result) {
   const hit = result.contact
+  const isCatch = caught(result)
   const duration = hit ? flightEnd(result) : pitch.duration
   const sample = hit ? result.flight : pitch.position
   const points = Array.from({ length: 81 }, (_, i) => {
@@ -77,7 +78,7 @@ export function trajectory(pitch, result) {
   const peak = points.reduce((best, p) => p.height > best.height ? p : best)
   const wall = result.wallDistance
   const showWall = result.fair && end.distance >= wall - 20
-  const range = showWall ? Math.max(wall, end.distance) : end.distance
+  const range = Math.max(end.distance, showWall ? wall : 0, isCatch ? playDistance(result) : 0)
   const scale = 70 / Math.max(peak.height, hit ? 1 : 6)
   const project = d => round(18 + 314 * d / range)
   for (const p of points) {
@@ -87,9 +88,13 @@ export function trajectory(pitch, result) {
   const ticks = [0, .25, .5, .75, 1].map(r => project(r * range))
   const path = points.map(p => p.x + ' ' + p.y).join(' ')
   const apex = (peak.height >= 10 ? Math.round(peak.height) : round(peak.height)) + ' ft'
-  const carry = (hit && result.distance >= 10 ? playDistance(result) : round(end.distance)) + ' ft'
-  const heading = hit ? 'Ball flight' : 'Pitch flight'
+  const carry = (isCatch || (hit && result.distance >= 10) ? playDistance(result) : round(end.distance)) + ' ft'
+  const heading = isCatch ? 'Caught at ' + round(end.distance) + ' ft  ·  ' + round(end.height) + ' ft high'
+    : hit ? 'Ball flight' : 'Pitch flight'
   const time = duration.toFixed(2) + ' s'
+  const description = isCatch
+    ? `Fielder catches a ball with a projected carry of ${carry} in ${time}, ${round(end.distance)} ft from home and ${round(end.height)} ft high`
+    : `${heading} of ${carry} in ${time}`
   // SMIL parses hyphens in event references as negative time offsets.
   const id = 'batterboxFlight' + ++sequence
   const wallX = project(wall), wallY = round(130 - result.wallHeight * scale)
@@ -97,7 +102,7 @@ export function trajectory(pitch, result) {
 
   return `<svg id="${id}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 166"
     style="display:block;width:100%;height:auto;font:14px Inter,sans-serif;letter-spacing:0;text-transform:none;font-variant-numeric:tabular-nums"
-    role="img" aria-label="${heading} of ${carry} in ${time}, peak height ${apex}">
+    role="img" aria-label="${description}, peak height ${apex}">
     <defs>
       <linearGradient id="${id}-fade" x1="0" y1="0" x2="0" y2="1">
         <stop stop-color="${lime}" stop-opacity=".2"/><stop offset="1" stop-color="${lime}" stop-opacity=".02"/>
@@ -120,8 +125,8 @@ export function trajectory(pitch, result) {
       <path d="M${wallX} 130V${wallY}" stroke="#ffcf4b" stroke-width="4"/>
       ${text(334, 46, Math.round(wall) + ' ft wall', 'end', '#ffcf4b')}` : ''}
     ${text(18, 153, hit ? 'Home' : 'Release', 'start')}
-    ${text(175, 153, round(range / 2) + ' ft')}
-    ${text(334, 153, carry, 'end', lime, 700)}
+    ${isCatch ? '' : text(175, 153, round(range / 2) + ' ft')}
+    ${text(334, 153, isCatch ? 'Projected carry ' + carry : carry, 'end', lime, 700)}
     ${text(Math.max(59, Math.min(showWall ? 207 : 291, peak.x)), peak.y - 12, 'Peak ' + apex, 'middle', '#eff5fc')}
     <circle cx="${peak.x}" cy="${peak.y}" r="3.5" fill="${bg}" stroke="${lime}" stroke-width="2"/>
     ${dot(end.x, end.y)}

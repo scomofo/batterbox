@@ -1,7 +1,21 @@
+import ball from './calls/ball.mp3?inline'
+import strike from './calls/strike.mp3?inline'
+import ballFour from './calls/ball-four.mp3?inline'
+import strikeThree from './calls/strike-three.mp3?inline'
+
 // Short, inharmonic resonances give leather and maple different impact sounds.
 // All timing is on the audio clock, independent of the display frame rate.
 const random = (lo, hi) => lo + Math.random() * (hi - lo)
 const clamp = n => Math.min(1, Math.max(0, n))
+const calls = { ball, strike, 'ball-four': ballFour, 'strike-three': strikeThree }
+
+// Vite embeds the clips directly in the standalone game. Decode once on the
+// first input so the mitt and voice can share the same audio clock.
+async function decodeCall(context, url) {
+  const raw = atob(url.slice(url.indexOf(',') + 1))
+  const bytes = Uint8Array.from(raw, c => c.charCodeAt(0))
+  return context.decodeAudioData(bytes.buffer)
+}
 
 function gainNode(context, destination, volume = 1) {
   const gain = context.createGain()
@@ -53,6 +67,8 @@ export class BallparkAudio {
         this.master = gainNode(c, c.destination, 0)
         this.effects = gainNode(c, this.master)
         this.effects.connect(stadium(c, this.master))
+        this.calls = new Map(Object.entries(calls).map(([name, url]) =>
+          [name, decodeCall(c, url).catch(() => null)]))
         this.noise = c.createBuffer(1, Math.floor(c.sampleRate * 3.7), c.sampleRate)
         const samples = this.noise.getChannelData(0)
         for (let i = 0; i < samples.length; i++) samples[i] = random(-1, 1)
@@ -199,6 +215,29 @@ export class BallparkAudio {
     this.sound(t + 0.023, 0.094, 0.15 * v, 2900, 1610, { noiseQ: 1.2 })
   }
 
+  fieldCatch({distance, sprayAngle}) {
+    if (!this.audible) return
+    // A softer glove pop travels back from the fielder at the speed of sound.
+    const t = this.context.currentTime + distance / 1125
+    const level = .22 / (1 + distance / 125)
+    const pan = Math.sin(sprayAngle * Math.PI / 180)
+    this.sound(t, .072, level, 2200, 540, { noiseQ: .72, pan })
+    this.sound(t + .004, .097, level * .86, 201, 92, { pan })
+  }
+
+  async umpire(call) {
+    if (!this.audible || !this.calls?.has(call)) return
+    const c = this.context
+    const when = c.currentTime + 0.16 // leave room for the clip's short consonant lead-in
+    const buffer = await this.calls.get(call)
+    if (!buffer || !this.audible || c !== this.context || c.currentTime > when + 0.15) return
+    const voice = c.createBufferSource()
+    voice.buffer = buffer
+    voice.playbackRate.value = random(0.98, 1.02)
+    voice.connect(gainNode(c, this.effects, call.startsWith('strike') ? 0.34 : 0.24))
+    voice.start(when)
+  }
+
   contact({ exitMph, quality } = {}) {
     if (!this.audible) return
     this.stopPitch()
@@ -238,6 +277,7 @@ export class BallparkAudio {
 
   destroy() {
     this.closed = true
+    this.calls?.clear()
     this.context?.close?.()?.catch(() => {})
     this.context = this.master = this.crowd = this.effects = this.noise = this.incoming = null
   }

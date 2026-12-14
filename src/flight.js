@@ -3,7 +3,27 @@ import { plateScale } from './swing.js'
 // Samples from the same physics integration are used for the sky, inset and
 // scoring. In particular, do not project a non-clearing ball through the wall.
 export const offWall=r=>r.wallTime!=null&&!r.clearsWall
-export const flightEnd=r=>offWall(r)?r.wallTime:r.flightTime
+export const caught=r=>r.wallTime==null && (r.outcome==='Flyout'||r.outcome==='Lineout'||r.outcome==='Popout')
+// The scoring model measures projected carry to the turf. Only the visible
+// flight ends at the fielder's glove, on the descending side of the arc.
+const catches=new WeakMap()
+export function flightEnd(r){
+  if(offWall(r))return r.wallTime
+  if(!caught(r))return r.flightTime
+  if(catches.has(r))return catches.get(r)
+  let lo=r.flightTime/2, hi=r.flightTime
+  const height=t=>(r.flight(t).y+30)/12
+  // Field low liners below chest level if they never climb that high.
+  const glove=Math.min(r.outcome==='Lineout'?4:5.5,height(lo)*.9)
+  for(let i=0;i<24;i++){
+    const mid=(lo+hi)/2
+    if(height(mid)>glove)lo=mid
+    else hi=mid
+  }
+  catches.set(r,hi)
+  return hi
+}
+export const distanceLabel=r=>offWall(r)?'To wall':caught(r)?'Proj. carry':'Carry'
 export const playDistance=r=>offWall(r)?Math.round(r.wallDistance):r.distance
 export function flightClock(r,elapsed,replay){
   const end=flightEnd(r)
@@ -29,35 +49,77 @@ export function sprayLabel(angle){
 const clamp=(x,hi=1)=>Math.min(hi,Math.max(0,x))
 const lerp=(x,y,k)=>x+(y-x)*k
 
+// Match the photographed field at contact and at the catch, landing spot
+// or fence. Use one perspective transform along the line of flight between
+// those anchors. A near-eye lens applied to the entire park spends almost
+// all the lateral travel in the first few feet, then drops the ball vertically.
+const flights=new WeakMap()
+const perspective=.36
+function flightFrame(result){
+  if(flights.has(result))return flights.get(result)
+  const end=result.wallTime??flightEnd(result)
+  const start=result.flight(0), finish=result.flight(end)
+  const distance=p=>Math.hypot((p.x-start.x)/12,p.z)
+  const range=Math.max(.0001,distance(finish))
+  const wallDepth=(result.wallDistance||398)*Math.cos(result.sprayAngle*Math.PI/180)
+  const fieldScale=(1+8/Math.max(wallDepth,200))/(finish.z+8)
+  const depth=finish.z*fieldScale
+  const lateral=(finish.x-start.x)/12*fieldScale
+  const startFt=(start.y+30)/12, endFt=(finish.y+30)/12
+  // Relative to the chord, genuine curvature comes from the simulated
+  // height at each distance. Fit the whole arc once so no pixels are
+  // clipped or flattened over the apex, even on a towering pop-up.
+  function rise(high,u){
+    return (high-lerp(startFt,endFt,u))*(1+perspective)/(1+perspective*u)
+  }
+  let peak=0
+  for(let i=1;i<40;i++){
+    const p=result.flight(i*end/40)
+    peak=Math.max(peak,rise((p.y+30)/12,distance(p)/range))
+  }
+  const frame={range,depth,lateral,endFt,peak,rise}
+  flights.set(result,frame)
+  return frame
+}
+
 export function flightPoint(view, pitch, result, t){
-  const p=result.flight(t)
+  const end=flightEnd(result)
+  const p=result.flight(Math.min(t,end))
   const {w,h,scale,center}=view
   const sideways=(p.x-pitch.target.x)/12
   const d=Math.hypot(sideways,p.z)
   const high=Math.max(0,(p.y+30)/12)
-  // The chalk lines in the stadium meet at the point of home plate.
-  // Project from forward depth, not radial distance. A foul past third
-  // must run out of frame rather than bending back in toward shortstop.
+  const {range,depth,lateral,endFt,peak,rise}=flightFrame(result)
+  const u=d/range
+  const k=u*(1+perspective)/(1+perspective*u)
   const crop=w/h<.95?.094:0
-  const base=h*(.505-crop)
   const plate=h*(.987-crop)
   const span=Math.max(w,h*1.58)
-  const wall=(result.wallDistance||398)*Math.cos(result.sprayAngle*Math.PI/180)
-  const k=p.z/(p.z+8)*(1+8/Math.max(wall,200))
-  const ground=lerp(plate,base,k)
-  const shift=scale*pitch.target.x*Math.exp(-d/4)
-  const x=center.x+shift+sideways/(p.z+8)*span*.566*(1+8/Math.max(wall,200))
-  // The same plate and wall anchors apply for all aspect ratios. The
-  // soft cap keeps the peak of a high fly visible under the header.
-  const drop=plate-center.y
-  const initial=drop/2.5
-  const atWall=h*.025/8
-  const scaleY=initial/(1+d/(result.wallDistance||398)*(initial/atWall-1))
-  const dy=high*scaleY+(scale*30-drop)*pitch.target.y/30*Math.exp(-d/4)
-  const cap=ground-h*.15
-  const y=ground-(dy<=cap*.76?dy:cap*(.76+.24*Math.tanh((dy-cap*.76)/(.24*cap))))
-  const r=lerp(plateScale(view)*1.45,Math.max(3.4,h*.005),d/(d+8))
-  return {x,y,r,d,high,ground}
+  const groundEnd=plate-h*.482*depth
+  const ground=lerp(plate,groundEnd,k)
+  // Narrow screens crop the sides of the park. Track part of the spray
+  // from the outset so an opposite-field fly remains visible. Applying
+  // the same progress to the camera and ball avoids a mid-flight kink.
+  const follow=clamp(end/1.2)
+  const pan=(span-w)*Math.max(-.5,Math.min(.5,.566*lateral))*Math.min(k,1)*follow
+  const x=center.x+lerp(scale*pitch.target.x,span*.566*lateral,k)-pan
+  const startY=center.y-scale*pitch.target.y
+  const wallScale=h*.025/8
+  const endY=groundEnd-endFt*wallScale
+  const clearance=Math.min(startY,endY)-h*.15
+  const arcScale=Math.min(wallScale,Math.max(0,clearance)/Math.max(1,peak))
+  const y=lerp(startY,endY,k)-rise(high,u)*arcScale
+  const r=lerp(plateScale(view)*1.45,Math.max(3.4,h*.005),d/(d+16))
+  return {x,y,r,d,high,ground,pan}
+}
+
+export function fieldPan(view,game){
+  const {pitch,result,resetAt,t,flightTime}=game
+  if(!result?.contact || view.w>=view.h*1.58)return 0
+  const reset=resetAt==null?0:clamp((t-resetAt)/.42)
+  if(reset===1)return 0
+  const frame=flightPoint(view,pitch,result,Math.min(flightTime,result.wallTime??Infinity))
+  return frame.pan*(1-reset*reset*(3-2*reset))
 }
 
 function tracer(c,point,elapsed,trail){
@@ -142,7 +204,8 @@ function inset(c,view,result,elapsed,point){
   c.textAlign='left'
   c.font='700 13px Inter, sans-serif'
   const reached=result.wallTime!=null&&elapsed>=result.wallTime-1e-8
-  const label=reached?(result.clearsWall?'OVER THE FENCE':'OFF THE WALL')
+  const label=caught(result)&&elapsed>=end?'CAUGHT   ·   Projected carry '+playDistance(result)+' ft'
+    :reached?(result.clearsWall?'OVER THE FENCE':'OFF THE WALL')
     :result.fair?'BALL FLIGHT':'FOUL TERRITORY'
   c.fillStyle=result.fair?'#c0fa37':'#ffbd62'
   c.fillText(label,19,24)

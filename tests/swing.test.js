@@ -79,6 +79,15 @@ test('lead hand stays at the knob and the palms oppose each other through contac
           const normal=arm=>(arm.y-arm.centerY)*Math.cos(frame.angle)-(arm.x-arm.centerX)*Math.sin(frame.angle)
           if(delta===0){
             assert.ok(normal(lead)<0 && normal(trail)>0)
+            // In the local camera frame the elbows come from below and
+            // bracket the grip. Both sleeves used to point the same way.
+            for(const arm of [lead,trail]){
+              assert.ok(arm.shoulder.y>view.h)
+              assert.ok(arm.elbow.y>arm.y)
+            }
+            assert.ok(lead.elbow.x<lead.x && trail.elbow.x>trail.x)
+            assert.ok(trail.shoulder.x>lead.shoulder.x)
+            if(x===0)assert.ok(lead.centerX>0 && trail.centerX<view.w/2)
             const knobX=batter==='R'?pose.x:view.w-pose.x
             const distance=arm=>Math.hypot(arm.centerX-knobX,arm.centerY-pose.y)
             assert.ok(distance(lead)<distance(trail))
@@ -89,9 +98,68 @@ test('lead hand stays at the knob and the palms oppose each other through contac
         for(const i of [0,1]){
           close(frames[0].arms[i].x,frames[1].arms[i].x)
           close(frames[0].arms[i].y,frames[1].arms[i].y)
+          for(const joint of ['elbow','shoulder']){
+            close(frames[0].arms[i][joint].x,frames[1].arms[i][joint].x)
+            close(frames[0].arms[i][joint].y,frames[1].arms[i][joint].y)
+          }
         }
       }
     }
+  }
+})
+
+test('the shoulders stay under the viewer and neither arm stretches on a hit or miss',()=>{
+  const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)
+  for(const view of [viewport(),viewport(1680,1050),viewport(2520,1080),viewport(1024,768)]){
+    for(const batter of ['R','L']){
+      const side=batter==='R'?-1:1
+      for(const [x,y,attack] of [[-10,12,35],[0,0,8],[10,-13,-19],[15,18,35],[-15,-18,-19]]){
+        const aim={x:x*side,y}
+        const pitch=makePitch({target:Math.abs(x)>10?{x:0,y:0}:aim})
+        const swing={time:pitch.duration,...aim,attack,batter}
+        const result=evaluateSwing(pitch,swing)
+        assert.equal(result.contact,Math.abs(x)<=10)
+        for(let ms=-124;ms<=300;ms+=4){
+          const t=pitch.duration+ms/1000
+          const pose=swingPose(view,{pitch,swing,result,t,settings:{batter}},1000+ms)
+          const {arms}=gripPose(pose,view.w,view.h,side)
+          assert.ok(arms[0].joints.shoulder.x<0 && arms[1].joints.shoulder.x>0)
+          for(const arm of arms){
+            const {shoulder,elbow,wrist}=arm.joints
+            close(distance(shoulder,elbow),12.75)
+            close(distance(elbow,wrist),11)
+            assert.ok(Number.isFinite(arm.theta) && wrist.z>0)
+          }
+          if(ms===0 && x===0){
+            const y=(arms[0].centerY+arms[1].centerY)/2
+            assert.ok(y>view.h*.82 && y<view.h)
+            assert.ok(arms.every(arm=>arm.elbow.y>view.h))
+          }
+        }
+      }
+    }
+  }
+})
+
+test('the grip stays stacked and leads a low extension before the barrel wraps',()=>{
+  const view=viewport(1920,1080)
+  const pitch=makePitch()
+  for(const batter of ['R','L']){
+    const swing={time:pitch.duration,x:0,y:0,attack:8,batter}
+    const poseAt=ms=>swingPose(view,{pitch,swing,connects:true,t:pitch.duration+ms/1000,settings:{batter}},0)
+    const impact=poseAt(0), extension=poseAt(65)
+    for(let ms=-120;ms<=150;ms++){
+      const pose=poseAt(ms)
+      const [a,b]=pose.hands
+      assert.ok(Math.hypot(a.x-b.x,a.y-b.y)<2*(a.units+b.units))
+      if(ms<42)close(pose.wristRoll,0)
+    }
+    const direction=batter==='R'?1:-1
+    assert.ok(direction*(extension.tip.x-extension.x)<0)
+    assert.ok(direction*(extension.x-impact.x)>0)
+    assert.ok(Math.abs(extension.tip.y-impact.tip.y)<view.h*.06)
+    assert.ok(extension.len<impact.len*.65)
+    assert.ok(poseAt(115).tip.y<extension.tip.y)
   }
 })
 

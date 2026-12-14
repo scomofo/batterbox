@@ -1,4 +1,4 @@
-import { offWall, playDistance, sprayLabel } from './flight.js'
+import { distanceLabel, playDistance, sprayLabel } from './flight.js'
 import { $, icon, esc, signed, number } from './icons.js'
 import { PITCHES, makePitch, evaluateSwing } from './physics.js'
 import { ROSTER, AA, BP_COACH } from './roster.js'
@@ -165,7 +165,8 @@ export class Panels {
       select('speed','Pitch playback speed',s.speed,[[1,'Real time'],[.75,'75%'],[.5,'50%'],[.25,'25%']])+
       range('batMph',s.batMph,'Bat speed',' mph',45,90)+
       range('volume',s.volume,'Volume','%',0,100)+
-      [['auto','Auto pitch every 3.5 seconds'],['tips','Pitch recognition tips'],['vibration','Controller vibration'],['bat','Show bat'],['zone','Strike zone'],['aim','Aim reticle'],['trail','Ball trail']].map(([k,l])=>toggle(k,s[k],l)).join('')+
+      toggle('umpire',s.umpire,'Umpire voice')+
+      [['auto','Auto pitch every 3.5 seconds'],['tips','Pitch recognition tips'],['vibration','Controller vibration'],['bat','Show bat'],['gloves','Show batting gloves and arms'],['zone','Strike zone'],['aim','Aim reticle'],['trail','Ball trail']].map(([k,l])=>toggle(k,s[k],l)).join('')+
       link('tune',icon('sliders')+' Pitch settings')+link('roster',icon('shirt')+' Pitcher profiles')+link('guide',icon('book')+' Pitch recognition tips')
   }
   guide(){
@@ -205,7 +206,7 @@ export class Panels {
       desc(esc(record.pitch.profile)+' · '+p.hand+'HP · '+esc(record.pitch.mode??'Hard')+' · '+timing(r)+' · '+r.description)+
       trajectory(p,r)+
       (r.heightAtWall!=null?desc(`At the ${Math.round(r.wallDistance)} ft fence, the ball was ${r.heightAtWall.toFixed(1)} ft high. The fence is ${r.wallHeight} ft high.`):'')+
-      (r.contact?statGrid([['Exit velo',r.exitMph+' mph'],['Launch',r.launchAngle+'°'],[offWall(r)?'To wall':'Carry',playDistance(r)+' ft'],['Spray',esc(sprayLabel(r.sprayAngle))]]):'')+
+      (r.contact?statGrid([['Exit velo',r.exitMph+' mph'],['Launch',r.launchAngle+'°'],[distanceLabel(r),playDistance(r)+' ft'],['Spray',esc(sprayLabel(r.sprayAngle))]]):'')+
       statGrid([['Spin rate',number(p.rpm)],['Arm slot',p.armSlot+'°'],['Horizontal',signed(p.breakX)+'″'],['Vertical',signed(p.breakY)+'″']])+
       desc(TIPS[p.id])+
       action('replay','Replay with slow-motion contact','primary')+

@@ -120,6 +120,9 @@ kbd { display:inline-grid; place-content:center; height:1.58rem; min-width:1.58r
 #result { text-align:center; padding:1.06rem 2rem; min-width:18rem; animation:enter .22s ease-out; pointer-events:none; }
 #result strong { display:block; font:italic 900 2.3rem/1 Barlow,sans-serif; letter-spacing:-.027em; text-transform:uppercase; }
 #result p { margin:.55rem 0 0; font-size:.93rem; color:#eef0f6; font-weight:550; }
+#result .ruling { font-weight:750; font-variant-numeric:tabular-nums; }
+#result .ruling.strike { color:#ffcf4b; }
+#result .ruling.ball { color:var(--accent); }
 #result .contact { border-top:1px solid var(--line); margin-top:.9rem; padding-top:.65rem; display:flex; gap:1.2rem; justify-content:center; }
 .contact small { display:block; margin-bottom:.3rem; color:var(--muted); font-size:.68rem; letter-spacing:.07em; text-transform:uppercase; font-weight:600; }
 .contact b { font:600 1.45rem/1 'Barlow Condensed',sans-serif; }

@@ -1,5 +1,14 @@
 const STORAGE_KEY = 'batterbox.session.v1'
 
+// Use the scored pitch, including its original count on a replay. A foul
+// can add a strike to the count without getting a spoken strike call.
+export function umpireCall({result,call}) {
+  if (result.contact) return null
+  if (call === 'Strikeout') return 'strike-three'
+  if (call === 'Walk') return 'ball-four'
+  return result.strike ? 'strike' : 'ball'
+}
+
 function nextCount(before, result) {
   let { balls, strikes, outs, inning } = before
   let call = ''

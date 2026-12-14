@@ -3,7 +3,7 @@ import { drawPitcher, releasePoint } from './pitcher.js'
 import { makeBat, renderBat } from './maple.js'
 import { drawBaseball } from './ball.js'
 import { swingPose, plateScale } from './swing.js'
-import { drawFlight } from './flight.js'
+import { drawFlight, fieldPan } from './flight.js'
 import { grip, gripPose } from './grip.js'
 
 const clamp = (n, a=0, b=1) => Math.max(a, Math.min(b,n))
@@ -13,6 +13,8 @@ const lime = '#c2ff32'
 export class Scene {
   constructor(canvas) {
     this.canvas=canvas
+    this.park=canvas.parentElement?.querySelector('.stadium')
+    this.pan=0
     this.ctx=canvas.getContext('2d')
     // Wait for the lettering before baking the resting bat.
     Promise.resolve(document.fonts?.load?.('italic 900 80px Barlow')).catch(()=>{}).then(()=>{
@@ -124,13 +126,18 @@ export class Scene {
     if(!w||!h)return
     const {pitch,pitchOptions,t,swing,result,settings,aim}=game
     c.clearRect(0,0,w,h)
+    const pan=fieldPan(this,game)
+    if(pan!==this.pan){
+      this.pan=pan
+      if(this.park)this.park.style.backgroundPositionX=pan?`calc(50% - ${pan}px)`:''
+    }
     const active=pitch||pitchOptions
     const tracking=result?.contact&&result.distance>90?{
       side:result.sprayAngle<0?1:-1,
       since:t-pitch.duration,
       returning:game.resetAt!=null?t-game.resetAt:0
     }:null
-    drawPitcher(c,w/2,this.ground,this.ph*active.stature,pitch?t:-1,active.hand==='L',active.armSlot,now/1000,tracking,game.coach)
+    drawPitcher(c,w/2-pan,this.ground,this.ph*active.stature,pitch?t:-1,active.hand==='L',active.armSlot,now/1000,tracking,game.coach)
     const follow=result?.contact&&!game.resolved
     const contact=follow&&game.flightTime===0
     const track=swing&&settings.mode==='Simple'?clamp((t-swing.time+.12)/.12):0
@@ -164,7 +171,18 @@ export class Scene {
       if(follow){
         hitBall=drawFlight(c,this,game)
       }else if(result&&!result.contact&&settings.zone&&game.resolved){
-        drawBaseball(c,{...this.plate(pitch.target.x,pitch.target.y),r:Math.max(8,this.scale*1.46)},pitch,t,true)
+        const marker={...this.plate(pitch.target.x,pitch.target.y),r:Math.max(8,this.scale*1.46)}
+        c.save()
+        c.beginPath()
+        c.arc(marker.x,marker.y,marker.r+3,0,Math.PI*2)
+        c.strokeStyle='#0e1823bb'
+        c.lineWidth=5
+        c.stroke()
+        c.strokeStyle=result.strike?'#ffcf4b':lime
+        c.lineWidth=2.5
+        c.stroke()
+        c.restore()
+        drawBaseball(c,marker,pitch,t,true)
       }
     }
     if(settings.bat&&this.bat) {
@@ -172,8 +190,8 @@ export class Scene {
       const {x,y,a}=pose
       const side=settings.batter==='R'?-1:1
       c.save()
-      const frame=gripPose(pose,w,h,side)
-      grip(c,frame,w,h,side,false)
+      const frame=settings.gloves===false?null:gripPose(pose,w,h,side)
+      if(frame)grip(c,frame,w,h,side,false)
       c.save()
       c.translate(x,y)
       c.rotate(a)
@@ -195,7 +213,7 @@ export class Scene {
         c.fillRect(-1.4*r,-1.4*r,2.8*r,2.8*r)
         c.restore()
       }
-      grip(c,frame,w,h,side,true)
+      if(frame)grip(c,frame,w,h,side,true)
       c.restore()
     }
     // The ball is visible on the front of the barrel in the impact frame.

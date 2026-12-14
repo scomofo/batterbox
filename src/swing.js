@@ -3,7 +3,9 @@
 // foreshortening as the hands turn over, rather than stretching the barrel.
 const BAT = 33
 const SWEET = 26.5
-const CAMERA = 88
+const CAMERA = 54
+// Centers of the lead and trail hands measured up the handle from the knob.
+export const gripCenters = [2.35, 5.76]
 const DEG = Math.PI / 180
 const clamp=(v,l=0,h=1)=>Math.min(h,Math.max(l,v))
 const mix=(a,b,t)=>a+(b-a)*t
@@ -27,7 +29,7 @@ function angleAt(keys,t,component) {
 
 // The barrel and ball are much closer to the batter's eye than the
 // strike-zone guide. They share this magnification at contact.
-export const plateScale=({w,h})=>Math.min(h*.0215,w*.026)
+export const plateScale=({w,h})=>Math.min(h*.0205,w*.026)
 
 export function swingPose(view, game, now) {
   const {w,h,center}=view
@@ -57,16 +59,20 @@ export function swingPose(view, game, now) {
     return {...ready,x:idleX-hand*(1-v)*(.72*idleLength+Math.max(0,Math.min(idleX,w-idleX)))}
   }
 
-  const pull=clamp((pitch.duration-swing.time)*175,-13,13)
-  const shaft=clamp(-10+swing.y*.50,-20,1)
+  // The eyes look down and across the plate. In that view the near knob
+  // is below the distant barrel even when the shaft slopes down in world
+  // space. Looking farther down in portrait keeps the wrists in the foreground.
+  const down=clamp((1.52-w/h)/1.07)
+  const pull=51+down*5+clamp((pitch.duration-swing.time)*108,-8,8)
+  const shaft=20+down*35+clamp(swing.y*.68,-10,10)
   const rise=clamp((swing.attack??8)-8,-27,27)
   // Load beside the shoulder, turn the hips, drive through the ball,
   // then wrap toward the lead shoulder with the barrel moving into depth.
   const keys=[
     [-.12,0,90-Math.abs(idleAngle)/DEG],
-    [-.085,-17,53],[-.054,-47,14],[-.024,-34,shaft+1-rise*.22],
-    [0,pull,shaft],[.027,44+pull*.6,shaft+6+rise*.36],
-    [.065,90,17+rise*.48],[.123,125,40+rise*.20],[.23,159,53],
+    [-.09,-8,49],[-.052,-12,shaft*.28],[-.024,pull-37,shaft-11-rise*.22],
+    [0,pull,shaft],[.027,pull+37,shaft+.6+rise*.16],
+    [.065,132,shaft+4+rise*.27],[.123,165,42+rise*.20],[.23,174,56],
     [.39,180,55]
   ]
   const yaw=angleAt(keys,delta,1)*DEG
@@ -75,8 +81,8 @@ export function swingPose(view, game, now) {
   const [dx,dy,dz]=direction(yaw,elevation)
   const [ix,iy,iz]=direction(pull*DEG,shaft*DEG)
   const v=smooth((delta+.12)/.12)
-  const onward=smooth(delta/.14)
-  const finish=smooth((delta-.048)/.246)
+  const onward=smooth(delta/.079)
+  const finish=smooth((delta-.056)/.204)
 
   // The barrel is below the ball at impact. Resolve the signed vertical
   // offset into the barrel's contact patch. Keep the sweet spot within wood.
@@ -87,13 +93,14 @@ export function swingPose(view, game, now) {
   const hitY=target.y*view.scale/scale-(SWEET+along)*iy-offset
   const hitZ=-(SWEET+along)*iz
   const z0=CAMERA*(scale*BAT/idleLength-1)
-  const z=mix(z0,hitZ,smooth((delta+.12)/.096))+onward*7-finish*20
+  const z=mix(z0,hitZ,smooth((delta+.12)/.096))+onward*14-finish*20
   const units=scale*CAMERA/(CAMERA+z)
-  // The grip leads the barrel and stays on the batter's side of the plate.
+  // Extend the hands toward the mound before wrapping across the shoulder.
+  // As they move away from the eye they project closer to the sight line.
   const x=mix(idleX,center.x+scale*hitX*CAMERA/(CAMERA+hitZ),v)
-    +hand*scale*2.7*onward-hand*finish*(w*.52+h*.16)
+    +hand*scale*6.4*onward-hand*finish*(w*.52+h*.16)
   const y=mix(idleY,center.y-scale*hitY*CAMERA/(CAMERA+hitZ),v)
-    +scale*Math.sin(v*Math.PI)*1.3-onward*scale*(6+rise*.11)-finish*scale*7
+    +scale*Math.sin(v*Math.PI)*1.7-onward*scale*(3.2+rise*.08)-finish*scale*7
   function project(d) {
     const f=scale*CAMERA/(CAMERA+z+d*dz)
     return {x:center.x+((x-center.x)/units+d*dx)*f,y:center.y+((y-center.y)/units-d*dy)*f,units:f}
@@ -105,6 +112,6 @@ export function swingPose(view, game, now) {
   const facing=-(dz*CAMERA*scale+(x-center.x)*dx-(y-center.y)*dy)/
     Math.hypot(CAMERA*scale,x-center.x,y-center.y)
   return {x,y,a:Math.atan2(tip.x-x,y-tip.y),len,width,handScale:units/23,
-    hands:[project(2.5),project(6.4)],sweet,tip,facing,
-    depth:dz*BAT,turn:smooth((delta+.042)/.112),wristRoll:smooth((delta-.018)/.111)}
+    hands:gripCenters.map(project),sweet,tip,facing,
+    drive:v,depth:dz*BAT,turn:smooth((delta+.042)/.112),wristRoll:smooth((delta-.042)/.086)}
 }
