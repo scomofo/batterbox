@@ -6,6 +6,7 @@ import { flightPoint } from '../src/flight.js'
 import { defaults } from '../src/practice.js'
 import { swingPose } from '../src/swing.js'
 import { gripPose } from '../src/grip.js'
+import { dot,unit,sub } from '../src/mesh.js'
 
 const view={w:1280,h:720,center:{x:640,y:720*.653},scale:720*.0103,behind:true}
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)
@@ -87,7 +88,7 @@ test('the hitter holds the finish on a fly, then recovers after the catch',()=>{
   close(p(6.3).drive,0)
 })
 
-test('in the optional eye view the wrists do not trade sides or rotate with the barrel',()=>{
+test('the first-person wrists stay on their sides and both gloves turn continuously',()=>{
   for(const batter of ['R','L']){
     const game=setup(batter,0,0)
     let last
@@ -96,8 +97,11 @@ test('in the optional eye view the wrists do not trade sides or rotate with the 
       const {arms}=gripPose(pose,view.w,view.h,batter==='R'?-1:1)
       assert.ok(arms[0].x<arms[1].x)
       arms.forEach((arm,i)=>{
-        assert.ok(Math.abs(arm.knuckles)<.92)
-        if(last)assert.ok(Math.abs(arm.knuckles-last[i].knuckles)<.045)
+        assert.ok(dot(arm.fore,unit(sub(arm.center,arm.wrist)))>Math.cos(.53))
+        if(last){
+          assert.ok(dot(arm.back,last[i].back)>Math.cos(.045))
+          assert.ok(dot(arm.fore,last[i].fore)>Math.cos(.045))
+        }
       })
       last=arms
     }

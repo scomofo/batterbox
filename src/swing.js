@@ -34,6 +34,7 @@ export const plateScale=view=>view.behind?view.scale:Math.min(view.h*.0205,view.
 export function swingPose(view, game, now) {
   const {w,h,center}=view
   const scale=plateScale(view)
+  const lens={x:center.x,y:center.y,f:scale*CAMERA,height:h}
   const {swing,settings,pitch,t,result}=game
   const hand=settings.batter==='R'?1:-1
   const portrait=w/h<.95
@@ -43,7 +44,7 @@ export function swingPose(view, game, now) {
   const idleX=center.x-hand*spread
   const idleY=(portrait?h*.94:center.y+idleLength*.51)-load*idleLength*.036
   const idleAngle=hand*(clamp((spread-w*.21)/idleLength,.23,.35)+Math.sin(now*.0022)*.005-load*.085)
-  const ready={x:idleX,y:idleY,a:idleAngle,len:idleLength,width:idleLength*.084,handScale:idleLength/(BAT*23)}
+  const ready={lens,x:idleX,y:idleY,a:idleAngle,len:idleLength,width:idleLength*.084,handScale:idleLength/(BAT*23)}
   if(!swing)return ready
 
   const start=swing.time-.12
@@ -114,7 +115,7 @@ export function swingPose(view, game, now) {
   const width=2.77*sweet.units
   const facing=-(dz*CAMERA*scale+(x-center.x)*dx-(y-center.y)*dy)/
     Math.hypot(CAMERA*scale,x-center.x,y-center.y)
-  return {x,y,a:Math.atan2(tip.x-x,y-tip.y),len,width,handScale:units/23,
+  return {lens,x,y,a:Math.atan2(tip.x-x,y-tip.y),len,width,handScale:units/23,
     hands:gripCenters.map(project),sweet,tip,facing,
     drive:v,depth:dz*BAT,turn:smooth((delta+.042)/.112),wristRoll:smooth((delta-.042)/.086)}
 }

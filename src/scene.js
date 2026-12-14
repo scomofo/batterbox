@@ -263,16 +263,12 @@ export class Scene {
       const {x,y,a}=pose
       const side=settings.batter==='R'?-1:1
       c.save()
-      const frame=settings.gloves===false?null:gripPose(pose,w,h,side)
-      if(frame)grip(c,frame,w,h,side,false)
-      c.save()
       c.translate(x,y)
       c.rotate(a)
       c.imageSmoothingQuality='high'
       renderBat(c,this.bat,pose)
       c.restore()
-      if(frame)grip(c,frame,w,h,side,true)
-      c.restore()
+      if(settings.gloves!==false)grip(c,gripPose(pose,w,h,side),w,h,side)
     }
     if(contact&&hitBall&&settings.bat&&this.bat){
       // A soft shadow falls down and right from the leather onto the

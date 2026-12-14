@@ -1,7 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { swingPose, plateScale } from '../src/swing.js'
-import { gripPose } from '../src/grip.js'
+import { gripPose, buildGrip } from '../src/grip.js'
+import { Mesh, stride, add, sub, dot, unit } from '../src/mesh.js'
 import { flightClock, flightEnd, flightPoint, grounder, playDistance } from '../src/flight.js'
 import { evaluateSwing, makePitch } from '../src/physics.js'
 import { trajectory } from '../src/trajectory.js'
@@ -122,9 +123,22 @@ test('the shoulders stay under the viewer and neither arm stretches on a hit or 
         for(let ms=-124;ms<=300;ms+=4){
           const t=pitch.duration+ms/1000
           const pose=swingPose(view,{pitch,swing,result,t,settings:{batter}},1000+ms)
-          const {arms}=gripPose(pose,view.w,view.h,side)
+          const {arms,axis,lens}=gripPose(pose,view.w,view.h,side)
           assert.ok(arms[0].joints.shoulder.x<0 && arms[1].joints.shoulder.x>0)
+          close(distance(arms[0].center,arms[1].center),3.41)
+          assert.ok(dot(arms[0].back,arms[1].back)<-.94)
+          // The hands define the same shaft the game draws, even when
+          // the barrel points away and the hands overlap on screen.
+          const knob=add(arms[0].center,axis,-2.35)
+          for(const [p,screen] of [[knob,pose],[add(knob,axis,33),pose.tip]]){
+            if(!screen)continue
+            close(lens.x-side*p.x*lens.f/p.z,screen.x)
+            close(lens.y+p.y*lens.f/p.z,screen.y)
+          }
           for(const arm of arms){
+            close(distance(arm.center,arm.wrist),2.72)
+            close(dot(axis,arm.back),0)
+            assert.ok(dot(arm.fore,unit(sub(arm.center,arm.wrist)))>Math.cos(.53))
             const {shoulder,elbow,wrist}=arm.joints
             close(distance(shoulder,elbow),12.75)
             close(distance(elbow,wrist),11)
@@ -137,6 +151,29 @@ test('the shoulders stay under the viewer and neither arm stretches on a hit or 
           }
         }
       }
+    }
+  }
+})
+
+test('both sleeves extend below the picture through high inside swings',()=>{
+  const view=viewport(),mesh=new Mesh()
+  for(const [x,y] of [[-10,13],[-15,18]]){
+    const pitch=makePitch({target:{x,y}})
+    const swing={time:pitch.duration,x,y,attack:35}
+    for(const ms of [-10,0,20,45,76]){
+      const pose=swingPose(view,{pitch,swing,connects:true,t:pitch.duration+ms/1000,settings:{batter:'R'}},0)
+      const frame=gripPose(pose,view.w,view.h,-1)
+      const {vertices:v,count}=buildGrip(mesh,frame)
+      const sleeves=[]
+      for(let i=0;i<count*stride;i+=stride){
+        assert.ok(Number.isFinite(v[i]+v[i+1]+v[i+2])&&v[i+2]>0)
+        if(v[i+9]!==0)continue // cloth
+        if(!i||v[i-stride+9]!==0)sleeves.push(-Infinity)
+        const y=frame.lens.y+v[i+1]*frame.lens.f/v[i+2]
+        sleeves[sleeves.length-1]=Math.max(sleeves.at(-1),y)
+      }
+      assert.equal(sleeves.length,2)
+      assert.ok(sleeves.every(y=>y>view.h))
     }
   }
 })
