@@ -106,5 +106,5 @@ export function swingPose(view, game, now) {
     Math.hypot(CAMERA*scale,x-center.x,y-center.y)
   return {x,y,a:Math.atan2(tip.x-x,y-tip.y),len,width,handScale:units/23,
     hands:[project(2.5),project(6.4)],sweet,tip,facing,
-    depth:dz*BAT,turn:smooth((delta+.042)/.112)}
+    depth:dz*BAT,turn:smooth((delta+.042)/.112),wristRoll:smooth((delta-.018)/.111)}
 }

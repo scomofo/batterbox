@@ -28,155 +28,207 @@ function ink(){
   ctx.textAlign='center'
   ctx.font='italic 900 80px Barlow, sans-serif'
   ctx.fillText('BATTERBOX',0,13,448)
-  ctx.font='800 23px Barlow, sans-serif'
-  ctx.letterSpacing='7px'
+  ctx.font='800 25px Barlow, sans-serif'
+  ctx.letterSpacing='5px'
   ctx.fillText('PRO MAPLE  •  33',0,55)
   return ctx.getImageData(0,0,260,680).data
 }
-const sq=x=>x*x
-const lobes=[
-  // Components of the sunset, sky, stadium lighting and outfield reflections.
-  [-.965,.032,52,28,8],[-.63,.082,36,26,16],[-.585,.019,34,28,20],
-  [-.35,.25,15,16,18],[.23,.14,10,10,12],[.77,.055,17,22,31],
-  [.93,.012,29,32,37],[.998,.006,54,58,63]
+
+// Unwrap the entire circumference once. Keeping the ink in the same material
+// coordinates as the fibres avoids ghosted logos when the bat rolls over.
+const tau=2*Math.PI, circumference=768
+const tones=new Int8Array(circumference*height)
+const print=new Uint8Array(circumference*900)
+const radii=new Float32Array(height)
+const slopeLight=new Float32Array(height)
+let ready=false
+function finish(){
+  const logo=ink()
+  let seed=3344
+  const random=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296)
+  const fibres=Float32Array.from({length:1024},()=>random()-.5)
+  const sides=Array.from({length:circumference},(_,i)=>{
+    const u=(i/circumference-.5)*tau
+    return {x:Math.sin(u),z:Math.cos(u),letter:Math.round(130+126*u)}
+  })
+  for(let y=0;y<2473;y++){
+    const {radius:r,slope}=curve(y)
+    radii[y]=r
+    slopeLight[y]=(1+slope*.29)/Math.sqrt(1+slope*slope)
+    const drift=y*.009+1.4*Math.sin(.004*y)
+    const coreX=36+14*Math.sin(y*.0027)
+    const coreZ=-216+16*Math.cos(y*.0037)
+    const stripe=(y>=826&&y<=832)||(y>=844&&y<=867)||(y>=879&&y<=885)
+    for(let i=0;i<circumference;i++){
+      const at=y*circumference+i
+      if(y>=1770){
+        // Slightly raised overlapped edges and perforations in black wrap.
+        const phase=(y+38-38*i/circumference)%38
+        const seam=phase<3?15:phase>33?-13:phase>30?5:0
+        const hole=(i+((y>>4)&1)*18)%36<7&&y%16<3
+        tones[at]=(y<1792||y>2407?7:seam+4*Math.cos(phase*tau/38)-(hole?12:0))+7*(random()-.5)
+        continue
+      }
+      const side=sides[i]
+      const x=side.x*r, z=side.z*r
+      // The turn cuts through successive growth rings. Longitudinal pores
+      // follow the timber rather than the circumference of each new ring.
+      const cut=Math.sqrt((x-coreX)**2+(z-coreZ)**2)
+      const phase=cut*.475+.84*Math.sin(cut*.15+y*.002)
+      const band=.5+.5*Math.cos(phase)
+      const fibre=x*.92+z*.31+drift+.8*Math.sin(cut*.032+y*.007)
+      const pulp=fibres[Math.floor(fibre*.97)&1023]*18+fibres[Math.floor(fibre*.31)&1023]*10
+      const pore=random()<.018?24:0
+      tones[at]=pulp-23*band**6+6*Math.sin(phase)+5*Math.cos(cut*.12)+12*(random()-.5)-pore+5
+      if(stripe) print[at]=255
+      else if(y>=95&&y<775&&side.letter>=0&&side.letter<260)
+        print[at]=logo[((y-95)*260+side.letter)*4+3]
+    }
+  }
+  ready=true
+}
+
+// The sunset, sky and banks of stadium lights stay fixed in the reflected
+// environment while the maple and its varnish turn beneath them.
+const lights=[
+  [-.97,.037,67,36,9],[-.68,.1,32,23,14],[-.63,.024,45,39,27],
+  [-.39,.28,16,17,19],[.24,.17,9,10,11],[.72,.065,19,24,36],
+  [.91,.019,35,39,49],[.99,.014,67,58,48]
 ]
-export function makeBat(endTilt=.105,roll=0){
+const normals=Array.from({length:2049},(_,i)=>{
+  const x=i/1024-1, z=Math.sqrt(1-x*x)
+  const shade=.33+.64*Math.max(0,-x*.7+z*.63)+.084*(1-Math.abs(x))
+  let red=0, green=0, blue=0
+  for(const [center,spread,r,g,b] of lights){
+    const a=Math.exp(-(((x-center)/spread)**2))
+    red+=r*a; green+=g*a; blue+=b*a
+  }
+  return {u:Math.asin(x)*circumference/tau,shade,red,green,blue}
+})
+
+// Reuse a staging surface just large enough for the projected bat. The
+// full-resolution idle view is drawn directly from its cached image.
+let scratch
+function raster(c, pixels, w, h, tip, handle, length, facing, roll) {
+  const data=pixels.data
+  const offset=(h-length)*.5
+  const rotation=circumference*(1.5-(roll%tau)/tau)
+  const stride=pixels.width
+  data.fill(0,0,h*stride*4)
+  for(let row=0;row<h;row++){
+    // Invert perspective continuously along the shaft, including the depth
+    // of the visible half of the cylinder. No strips or overlapping edges.
+    const t=(row+.5-offset)/length
+    const scale=tip+(handle-tip)*t
+    const axial=height*t*handle/scale-15
+    const bend=height*handle*tip/(length*scale)*facing
+    const r=axial<35?125:axial>=2400?68:radii[axial|0]
+    const radius=Math.min(w*.5,Math.ceil((r+2)*scale))
+    for(let x=-radius;x<radius;x++){
+      const local=(x+.5)/scale
+      const chord=Math.sqrt(Math.max(0,r*r-local*local))
+      const depth=bend*chord
+      // Behind the lip, include the far-facing half of the rounded nose
+      // until it meets the end grain. This closes the cup at steep angles.
+      const lip=bend>0&&axial-depth<31
+      const y=Math.round(lip?Math.min(31,axial+depth):axial-depth)
+      if(y<0||y>2472)continue
+      const edge=(radii[y]-Math.abs(local))*scale+.5
+      if(edge<=0)continue
+      const nx=Math.max(-1,Math.min(1,local/radii[y]))
+      const n=normals[Math.round(nx*1024)+1024]
+      const uv=Math.floor(n.u+rotation)%circumference+y*circumference
+      const tone=tones[uv]
+      const diffuse=n.shade*slopeLight[y]
+      const at=(row*stride+w*.5+x)*4
+      if(y>=1770){
+        const leather=(31+tone)*diffuse
+        data[at]=9+leather+n.red*.20
+        data[at+1]=10+leather+n.green*.23
+        data[at+2]=14+leather+n.blue*.32
+      }else{
+        let ink=y<890?print[uv]/255:0
+        // Filter the ink when several texels share a screen pixel. This
+        // keeps the narrow stripes and the fine lettering from flickering.
+        if(y>90&&y<890&&length<1300){
+          const step=length<750?circumference*2:circumference
+          ink=(ink*2+(print[uv-step-1]+print[uv-step+1]+print[uv+step-1]+print[uv+step+1])/255)/6
+        }
+        const lacquer=diffuse*(1-ink*.95)
+        const glint=(1-ink*.68)*(.88+tone*.003)*slopeLight[y]
+        data[at]=(241+tone)*lacquer+n.red*glint+13
+        data[at+1]=(169+tone)*lacquer+n.green*glint+9
+        data[at+2]=(94+tone*.82)*lacquer+n.blue*glint+8
+      }
+      data[at+3]=255*Math.min(1,edge)
+    }
+  }
+  c.putImageData(pixels,0,0,0,0,w,h)
+  if(facing>.012)cup(c,w/2,offset+15*length*tip/(height*handle),tip*108,facing,roll)
+}
+
+function cup(c,x,y,r,facing,roll){
+  c.save()
+  c.translate(x,y)
+  c.scale(r,r*facing)
+  function disk(size,fill){
+    c.fillStyle=fill
+    c.beginPath();c.arc(0,0,size,0,tau);c.fill()
+  }
+  const cap=c.createLinearGradient(-1,-.2,1,.3)
+  for(const [t,color] of [[0,'#dc9753'],[.21,'#ffdfab'],[.58,'#eeb977'],[1,'#a76d3f']])
+    cap.addColorStop(t,color)
+  disk(1,cap)
+  c.save()
+  c.clip()
+  c.rotate(roll)
+  c.lineWidth=.018
+  c.strokeStyle='#85452546'
+  for(let d=1.2;d<3.3;d+=.14){
+    c.beginPath();c.arc(.3,-2.18,d,0,tau);c.stroke()
+  }
+  c.restore()
+  disk(.732,'#ffe2ae')
+  const pocket=c.createRadialGradient(.16,.39,0,0,0,.71)
+  pocket.addColorStop(0,'#c1824f')
+  pocket.addColorStop(.54,'#884623')
+  pocket.addColorStop(.95,'#492515')
+  pocket.addColorStop(1,'#432619')
+  disk(.695,pocket)
+  c.restore()
+}
+
+export function makeBat(endTilt=.105){
+  if(!ready)finish()
   const bat=document.createElement('canvas')
   bat.width=width;bat.height=height
   const c=bat.getContext('2d')
-  const pixels=c.createImageData(width,height)
-  const data=pixels.data
-  const logo=ink()
-  let seed=3344
-  const rng=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296)
-  const grain=Float32Array.from({length:1024},()=>rng()-.5)
-  const reflection=Array.from({length:1025},(_,j)=>{
-    const x=j/512-1
-    const rgb=[0,0,0]
-    for(const [center,width,r,g,b] of lobes){
-      const k=Math.exp(-sq((x-center)/width))
-      rgb[0]+=r*k;rgb[1]+=g*k;rgb[2]+=b*k
-    }
-    return rgb
-  })
-  // Project points on concentric rings onto the camera. Positive local z
-  // points toward the eye. Draw rear rings before nearer ones at the nose.
-  function sample(x,y,r,slope,front){
-    const nx=x/r
-    const nz=front*Math.sqrt(Math.max(0,1-nx*nx))
-    const row=Math.round(y+15+nz*r*endTilt)
-    if(row<0||row>=height)return
-    const index=4*(row*width+x+width/2)
-    const tilt=1/Math.sqrt(1+slope*slope)
-    const light=Math.max(0,(-nx*.72+nz*.62+slope*.28)*tilt)
-    const diffuse=.35+.62*light+.084*(1-Math.abs(nx))
-    const [rs,gs,bs]=reflection[Math.round(nx*512)+512]
-    const u=Math.asin(nx)-roll
-    const Y=y*.002
-    const X=Math.sin(u)*r
-    // Tangentially cut growth rings with drifting centres, dark summer
-    // bands and sparse pores. Grain follows the same surface as the logo.
-    const cut=Math.hypot(X-35+10*Math.sin(Y),64+15*Math.cos(Y*.8)+Math.cos(u)*r*.2)
-    const strand=cut*.40+Math.sin(cut*.27+Y*.85)*.68+.35*Math.sin(X*.1+Y*2)
-    const v=X+2.6*Math.sin(Y*2.3+.011*X)+.011*y
-    const pulp=grain[Math.floor(v*1.15)&1023]*12+grain[Math.floor(2*v)&1023]*8
-    const ring=Math.pow(.5+.5*Math.cos(strand),9)
-    const grainTone=pulp*1.25-26*ring+9*Math.cos(strand)+9*Math.sin(cut*.16)+
-      4*Math.cos(v*2+Y)+13*(rng()-.5)-(rng()<.05?30:0)
-    const decalX=Math.round(u*126)+130
-    const decalY=Math.floor(y)-95
-    let stamp=0
-    if(decalX>=0&&decalX<260&&decalY>=0&&decalY<680)
-      stamp=logo[(decalY*260+decalX)*4+3]/255
-    if((y>=826&&y<=832)||(y>=844&&y<=867)||(y>=879&&y<=885)) stamp=1
-    const leather=y>=1770
-    const seam=leather?(y-u*9+400)%38:0
-    if(leather)stamp=1
-    const finish=1-stamp*.52
-    const reflectionScale=finish*(.82+grainTone*.004)*tilt
-    const lacquer=diffuse*(1-stamp*.945)
-    const glint=leather?(seam>34?-8:seam<3?9:0):0
-    data[index]   = (245+grainTone)*lacquer+rs*reflectionScale+14+glint
-    data[index+1] = (178+grainTone)*lacquer+gs*reflectionScale+8+glint
-    data[index+2] = (104+grainTone)*lacquer+bs*reflectionScale+9+glint
-    data[index+3]=255
-  }
-  for(let y=30;y>=0;y-=.18){
-    const r=curve(y).radius
-    for(let x=-Math.floor(r);x<=r;x++)sample(x,y,r,1,-1)
-  }
-  for(let y=0;y<2472;y+=y<40?.12:1){
-    const {radius:r,slope}=curve(y)
-    for(let x=-Math.floor(r);x<=r;x++){
-      sample(x,y,r,slope,1)
-    }
-  }
-  // Fill subpixel gaps where perspective pulls two adjacent rings apart.
-  for(let i=width*4;i<data.length-4*width;i+=4){
-    if(!data[i+3]&&data[i-4*width+3]&&data[i+4*width+3])
-      for(let j=0;j<4;j++)data[i+j]=data[i-4*width+j]
-  }
-  c.putImageData(pixels,0,0)
-  c.save()
-  c.translate(130,15)
-  c.scale(1,endTilt)
-  function disk(r,fill){
-    c.fillStyle=fill
-    c.beginPath();c.arc(0,0,r,0,Math.PI*2);c.fill()
-  }
-  const cap=c.createLinearGradient(-109,0,108,0)
-  cap.addColorStop(0,'#eab16e')
-  cap.addColorStop(.27,'#ffdc9b')
-  cap.addColorStop(.9,'#b67a48')
-  cap.addColorStop(1,'#996036')
-  disk(103,cap)
-  disk(73,'#fbd59a')
-  const pocket=c.createLinearGradient(-22,-70,30,70)
-  pocket.addColorStop(0,'#ab724a');pocket.addColorStop(.72,'#673c27');pocket.addColorStop(1,'#46281d')
-  disk(67,pocket)
-  c.restore()
+  raster(c,c.createImageData(width,height),width,height,1,1,height,endTilt,0)
   return bat
 }
 
-// Split the lathe along the shaft. Each band uses its own perspective
-// scale, so the handle, grip and barrel stay together through the turn.
-export function renderBat(c,bat,rolled,pose){
+export function renderBat(c,bat,pose){
   const {len,width:w,turn=0,tip,handScale,facing=.105}=pose
   if(!tip){
     c.drawImage(bat,-w/2,-len,w,len)
     return
   }
-  const near=handScale*23, far=tip.units
-  const slices=20
-  const end=d=>d*near/(d*near+(1-d)*far)
-  const band=t=>2.77*(near+(far-near)*t)
-  const draw=(image,alpha)=>{
-    c.globalAlpha=alpha
-    for(let i=0;i<slices;i++){
-      const a=i/slices,b=(i+1)/slices
-      const u=end(a),v=end(b)
-      const width=band((u+v)/2)
-      c.drawImage(image,0,(1-b)*height,image.width,height/slices,
-        -width/2,-v*len,width,(v-u)*len+.85)
-    }
+  if(len<1)return
+  const near=handScale*23*2.77/width, far=tip.units*2.77/width
+  const span=Math.max(near,far)*width
+  if(Math.max(pose.x,tip.x)<-span||Math.max(pose.y,tip.y)<-span)return
+  const length=len+Math.abs(facing)*span+4
+  const ratio=Math.min(132/span,1320/length,1.3*(globalThis.devicePixelRatio||1))
+  const cols=Math.ceil(span*ratio*.5)*2
+  const rows=Math.ceil(length*ratio)
+  if(!scratch||cols>scratch.canvas.width||rows>scratch.canvas.height){
+    const canvas=document.createElement('canvas')
+    canvas.width=Math.max(scratch?.canvas.width??0,Math.ceil(cols/48)*48)
+    canvas.height=Math.max(scratch?.canvas.height??0,Math.ceil(rows/512)*512)
+    const ctx=canvas.getContext('2d',{willReadFrequently:true})
+    scratch={canvas,ctx,pixels:ctx.createImageData(canvas.width,canvas.height)}
   }
-  if(turn<1)draw(bat,1)
-  if(turn>0)draw(rolled,turn)
-  c.globalAlpha=1
-  // The hollow end is only visible when the barrel faces the viewer.
-  if(facing>.04){
-    const r=far*1.19
-    c.save()
-    c.translate(0,-len+far*.28)
-    c.scale(1,facing)
-    const cap=c.createLinearGradient(-r,0,r,0)
-    for(const [stop,color] of [[0,'#ecb274'],[.25,'#ffe3af'],[.82,'#bb7e49'],[1,'#92522b']])cap.addColorStop(stop,color)
-    c.fillStyle=cap
-    c.beginPath();c.arc(0,0,r,0,Math.PI*2);c.fill()
-    const cup=c.createLinearGradient(0,-r,0,r)
-    cup.addColorStop(0,'#4b291a');cup.addColorStop(.65,'#996133');cup.addColorStop(1,'#f3c685')
-    c.fillStyle=cup
-    c.beginPath();c.arc(0,0,r*.68,0,Math.PI*2);c.fill()
-    c.restore()
-  }
+  const roll=-2.65*turn
+  raster(scratch.ctx,scratch.pixels,cols,rows,far*ratio,near*ratio,len*ratio,facing,roll)
+  c.drawImage(scratch.canvas,0,0,cols,rows,-cols/(2*ratio),-(rows/ratio+len)*.5,cols/ratio,rows/ratio)
 }

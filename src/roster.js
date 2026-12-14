@@ -1,3 +1,14 @@
+// Start batting practice with a repeatable center-cut fastball. Other
+// pitches are available for a change of pace or an optional blind drill.
+export const BP_COACH = {
+  id: 'bp-coach', name: 'BP Coach', hand: 'R', armSlot: 55,
+  pitches: [
+    { id: 'four-seam', mph: 60, rpm: 1350, weight: 75 },
+    { id: 'changeup', mph: 52, rpm: 1000, weight: 15 },
+    { id: 'curveball', mph: 54, rpm: 1550, weight: 10 },
+  ],
+}
+
 // Illustrative prime-career training profiles. Speeds, spin rates, arm slots
 // and usage weights are estimates. Most of these careers predate pitch tracking.
 // Each weight is a percentage of the simulated pitch mix.

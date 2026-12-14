@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { swingPose, plateScale } from '../src/swing.js'
+import { gripPose } from '../src/grip.js'
 import { flightClock, flightEnd, flightPoint, playDistance } from '../src/flight.js'
 import { evaluateSwing, makePitch } from '../src/physics.js'
 import { trajectory } from '../src/trajectory.js'
@@ -53,6 +54,42 @@ test('the bat turns through contact continuously, with both hands on its axis',(
         const dx=hand.x-right.x,dy=hand.y-right.y
         close(dx*Math.cos(right.a)+dy*Math.sin(right.a),0)
         assert.ok(Math.hypot(dx,dy)<right.len*.30)
+      }
+    }
+  }
+})
+
+test('lead hand stays at the knob and the palms oppose each other through contact',()=>{
+  for(const view of [viewport(),viewport(390,844)]){
+    for(const [x,y] of [[-7,9],[0,0],[8,-9]]){
+      for(const delta of [-.35,-.08,-.01,0,.018,.056,.14]){
+        const frames=['R','L'].map(batter=>{
+          const target={x:batter==='R'?x:-x,y}
+          const pitch=makePitch({target,hand:batter})
+          const swing={time:pitch.duration,...target,attack:8}
+          const pose=swingPose(view,{pitch,swing,connects:true,settings:{batter},t:pitch.duration+delta},0)
+          const frame=gripPose(pose,view.w,view.h,batter==='R'?-1:1)
+          const [lead,trail]=frame.arms
+          assert.equal(trail.hand,batter)
+          assert.notEqual(lead.hand,batter)
+          assert.equal(lead.palm,1)
+          assert.equal(trail.palm,-1)
+          if(delta<=.018)close(frame.turn,0)
+          else assert.ok(frame.turn>0)
+          const normal=arm=>(arm.y-arm.centerY)*Math.cos(frame.angle)-(arm.x-arm.centerX)*Math.sin(frame.angle)
+          if(delta===0){
+            assert.ok(normal(lead)<0 && normal(trail)>0)
+            const knobX=batter==='R'?pose.x:view.w-pose.x
+            const distance=arm=>Math.hypot(arm.centerX-knobX,arm.centerY-pose.y)
+            assert.ok(distance(lead)<distance(trail))
+          }
+          return frame
+        })
+        // Both poses are in local coordinates before the lefty canvas flip.
+        for(const i of [0,1]){
+          close(frames[0].arms[i].x,frames[1].arms[i].x)
+          close(frames[0].arms[i].y,frames[1].arms[i].y)
+        }
       }
     }
   }

@@ -47,8 +47,12 @@
     <div class="hud">
       <section class="glass setup-card">
         <div class="modes">
-          <button class="hud-tool" id="roster" title="Choose pitcher profile (R)"><i data-icon="shirt"></i><span id="profileName">Custom RHP</span><i data-icon="down"></i></button>
-          <button class="hud-tool mix" id="mix" aria-pressed="false" title="Hide a randomized pitch sequence (B)"><i data-icon="shuffle"></i>Blind Mix<span class="switch"></span></button>
+          <button id="roster" title="Choose pitcher profile (R)" aria-keyshortcuts="R" aria-haspopup="dialog" aria-controls="panel">
+            <span class="uniform"><i data-icon="shirt"></i></span>
+            <span class="starter"><strong>Choose pitcher</strong><span id="profileName">Custom RHP</span></span>
+            <kbd id="rosterKey" aria-hidden="true">R</kbd><i data-icon="down"></i>
+          </button>
+          <button id="mix" aria-pressed="false" title="Hide a randomized pitch sequence (B)">Blind Mix<span class="switch"></span></button>
         </div>
         <div class="card-title">
           <button class="title-button" id="selectPitch" title="Choose pitch type">

@@ -33,7 +33,9 @@ Press **V** for the latest pitch review, **H** for history, **M** for mute, **F*
 
 **Simple** tracks the pitch for you within reach. Start the swing about 120 ms before contact at normal speed. **Hard** lets you steer the barrel and adjust the swing path through contact. The windup defaults to 1.6 seconds. Press **O** to adjust time to release from 1 to 2.5 seconds, switch batting sides, adjust bat speed, reduce pitch playback speed, or turn on auto pitch.
 
-Click **Custom RHP** to choose a profile. Profiles use Blind Mix by default. The simulator prepares a hidden batch of 24 pitches. Each pitch is identified after delivery. Selecting a pitch name switches to manual practice. Choose the custom pitcher to access all 17 pitches. Use the sliders beside the pitch name to adjust speed, RPM, spin axis, arm slot, throwing hand, body size, and location. The mixed location setting includes pitches outside the strike zone.
+Open **Choose pitcher** with **R** or **D-pad ↑**. Select **BP Coach** to practice timing against a 60 mph four-seamer down the middle. Turn on **Blind Mix** to add a 52 mph changeup and a 54 mph curveball at the same target. You can change the location in Pitch settings.
+
+Hall of Fame and Double-A pitchers start in Blind Mix. The simulator prepares a hidden batch of 24 pitches and identifies each after delivery. Select a pitch to repeat it. Choose **Custom pitcher** for all 17 pitches. Use the sliders beside the pitch name to adjust speed, RPM, spin axis, arm slot, throwing hand, body size, and location. The mixed location setting includes pitches outside the strike zone.
 
 ## Review and save
 
@@ -53,6 +55,6 @@ The current pitch log, running count, totals and previous session summaries use 
 
 Use Node.js 22.12 or later. Run `npm ci`, then `npm run dev` for development. Run `npm run pages` to refresh `docs/index.html` for publishing. Run `npm test` for unit tests, `npm run build` to rebuild the standalone file, and `npm run preview` for the production preview. Both servers use port 3000.
 
-For a browser smoke test after building, run `node checks/play.mjs` with a Playwright Chromium installation, or set `CHROMIUM_PATH` to a local Chromium executable. This test uses simulated controller events on a nested project URL. Run `node checks/keyboard.mjs` and `node checks/pages.mjs` with `PAGES_URL` set to the served build to test keyboard play and desktop and touch layouts.
+For a browser smoke test after building, run `node checks/play.mjs` with a Playwright Chromium installation, or set `CHROMIUM_PATH` to a local Chromium executable. This test uses simulated controller events on a nested project URL. Run `node checks/keyboard.mjs`, `node checks/profiles.mjs` and `node checks/pages.mjs` with `PAGES_URL` set to the served build to test keyboard play, pitcher selection, and desktop and touch layouts.
 
 The build embeds font and icon license notices in the page. The stadium artwork is included in the source package.

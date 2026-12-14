@@ -1,6 +1,7 @@
 import './style.css'
 import { Scene } from './scene.js'
 import { Practice, pitchNames, barrel } from './practice.js'
+import { BP_COACH } from './roster.js'
 import { evaluateSwing, makePitch, makesContact } from './physics.js'
 import { TIPS } from './tips.js'
 import { Session } from './stats.js'
@@ -19,7 +20,8 @@ const recorder=new PitchRecorder($('#field'),$('.stadium'),audio)
 const settings=practice.settings
 const game={
   settings, live:false, pitch:null, result:null, swing:null, aim:{x:0,y:0}, path:0, t:-1,
-  get pitchOptions(){return practice.pitchOptions}
+  get pitchOptions(){return practice.pitchOptions},
+  get coach(){return replay?replay.pitch.profile===BP_COACH.name:practice.profile===BP_COACH}
 }
 const panels=new Panels(practice,session,refresh,clearPlay,setVolume)
 panels.replay=replayPitch
@@ -78,6 +80,7 @@ function input(device){
 function hints(){
   const pad=lastInput==='pad', touch=lastInput==='touch'
   root.dataset.input=pad?'pad':touch?'touch':'keyboard'
+  $('#rosterKey').textContent=pad?'↑':'R'
   $('.a-key').textContent=replay?'▶':pad?(game.live?'RT':'A'):game.live?'Space':'Enter'
   $('#aimHint').innerHTML=settings.mode==='Simple'?icon('target')+' Auto aim'
     :pad?'<kbd class="stick">LS</kbd> Aim <kbd class="stick">RS</kbd> Path'
@@ -166,6 +169,7 @@ function open(view){
   keys.clear()
   game.path=0
   tabFocus=false
+  panels.padMode=lastInput==='pad'
   panels.show(view)
 }
 function changePitch(delta) {

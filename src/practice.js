@@ -1,5 +1,5 @@
 import { PITCHES, makePitch } from './physics.js'
-import { ROSTER, AA } from './roster.js'
+import { ROSTER, AA, BP_COACH } from './roster.js'
 
 export const defaults = {
   batter:'R', batMph:74, speed:1, windup:1.6, auto:false, volume:80,
@@ -59,15 +59,15 @@ export class Practice {
     try{localStorage.setItem('batterbox.options',JSON.stringify(this.settings))}catch{}
   }
   useProfile(id){
-    const profile=[...ROSTER,...AA].find(p=>p.id===id)??null
+    const profile=[BP_COACH,...ROSTER,...AA].find(p=>p.id===id)??null
     this.profile=profile
     this.hand=profile?.hand||'R'
     this.armSlot=profile?.armSlot??55
     this.size=profileSize(profile)
     this.id=profile?.pitches[0].id||PITCHES[0].id
     this.tuning={}
-    this.blind=!!profile
-    this.target=profile?2:0
+    this.blind=!!profile && profile!==BP_COACH
+    this.target=this.blind?2:0
     this.prepare()
   }
   pickPitch(id){
@@ -95,7 +95,7 @@ export class Practice {
   }
   toggleBlind(){
     this.blind=!this.blind
-    if(this.blind&&this.target===0) this.target=2
+    if(this.blind&&this.target===0&&this.profile!==BP_COACH) this.target=2
     this.prepare()
   }
   plan(id){

@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Practice,barrel,heights } from '../src/practice.js'
 import { makePitch,evaluateSwing } from '../src/physics.js'
-import { ROSTER,AA } from '../src/roster.js'
+import { ROSTER,AA,BP_COACH } from '../src/roster.js'
 
 test('Simple tracks an off-center pitch, but timing still determines contact',()=>{
   const p=makePitch({target:{x:-6,y:10}})
@@ -25,7 +25,52 @@ test('Short and tall release points differ and preserve the intended location',(
   assert.ok(tall.release.y>short.release.y+10)
   assert.ok(Math.abs(tall.position(tall.duration).y-short.position(short.duration).y)<1e-4)
 })
-test('Each profile selects valid pitches with normalized usage',()=>{
+test('BP Coach repeats a slower strike through the middle, including after a Double-A drill',()=>{
+  const p=new Practice()
+  p.useProfile(AA[0].id)
+  p.useProfile(BP_COACH.id)
+  assert.equal(p.blind,false)
+  assert.deepEqual(p.sequence,[])
+  for(let i=0;i<3;i++){
+    const pitch=p.next()
+    assert.equal(pitch.id,'four-seam')
+    assert.equal(pitch.mph,60)
+    assert.equal(pitch.rpm,1350)
+    assert.equal(pitch.profile,'BP Coach')
+    assert.ok(pitch.duration>.6 && pitch.duration<.7)
+    assert.deepEqual(pitch.target,{x:0,y:0})
+    assert.equal(evaluateSwing(pitch,null).outcome,'Called strike')
+    assert.ok(evaluateSwing(pitch,{time:pitch.duration,x:0,y:0}).contact)
+  }
+})
+test('BP Coach supports centered blind drills, manual offspeed pitches, tuning and reset',()=>{
+  const p=new Practice()
+  p.useProfile(BP_COACH.id)
+  p.toggleBlind()
+  assert.equal(p.sequence.length,24)
+  assert.equal(p.repertoire.reduce((sum,pitch)=>sum+pitch.weight,0),100)
+  for(const planned of p.sequence){
+    const preset=BP_COACH.pitches.find(entry=>entry.id===planned.id)
+    assert.equal(planned.mph,preset.mph)
+    assert.deepEqual(planned.target,{x:0,y:0})
+  }
+  for(const [id,mph] of [['changeup',52],['curveball',54]]){
+    p.pickPitch(id)
+    assert.equal(p.blind,false)
+    assert.equal(p.next().mph,mph)
+  }
+  p.tuning.curveball={mph:62}
+  p.hand='L'
+  p.target=3
+  assert.equal(p.next().mph,62)
+  assert.equal(p.next().hand,'L')
+  assert.deepEqual(p.next().target,{x:0,y:9})
+  p.useProfile(ROSTER[0].id)
+  assert.equal(p.blind,true)
+  assert.equal(p.target,2)
+  assert.deepEqual(p.tuning,{})
+})
+test('Each competitive profile selects valid pitches with normalized usage',()=>{
   for(const profile of [...ROSTER,...AA]){
     const p=new Practice()
     p.useProfile(profile.id)

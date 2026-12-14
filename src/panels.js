@@ -1,7 +1,7 @@
 import { offWall, playDistance, sprayLabel } from './flight.js'
 import { $, icon, esc, signed, number } from './icons.js'
 import { PITCHES, makePitch, evaluateSwing } from './physics.js'
-import { ROSTER, AA } from './roster.js'
+import { ROSTER, AA, BP_COACH } from './roster.js'
 import { TIPS } from './tips.js'
 import { trajectory } from './trajectory.js'
 import { locations, pitchNames, profileSize } from './practice.js'
@@ -69,6 +69,8 @@ export class Panels {
     this.el.addEventListener('pointermove',()=>this.el.querySelector('.pad-focus')?.classList.remove('pad-focus'))
   }
   show(view){
+    const inRoster=this.el.open && (this.view==='roster'||this.view==='aa')
+    if(view==='roster' && !inRoster && AA.includes(this.p.profile))view='aa'
     this.view=view
     const [title,ico]=names[view]
     const back=view==='record'?'log':view==='new'?'stats':null
@@ -94,7 +96,10 @@ export class Panels {
     if(!this.el.open)this.el.showModal()
     this.el.querySelector('.panel-body').scrollTop=0
     if(view==='tune')this.breaks()
-    if(this.padMode)this.focus(this.el.querySelector('.panel-body button,.panel-body input,.panel-body [tabindex]'))
+    if(this.padMode){
+      const tab=inRoster && this.el.querySelector('.tabs .active')
+      this.focus(tab||this.el.querySelector('.panel-body button,.panel-body input,.panel-body [tabindex]'))
+    }
   }
   close(){
     this.padMode=false
@@ -103,13 +108,19 @@ export class Panels {
   roster(view){
     const isAA=view==='aa'
     const roster=isAA?AA:ROSTER
-    return tabs(view,{roster:'Hall of Fame',aa:'Double-A'})+
-      desc(isAA?'Fictional Double-A pitchers vary in command, speed and spin on every pitch.':'Historical repertoires with estimated speeds, spin and usage. A generic pitcher throws each mix. Choose a profile to start Blind Mix.')+
-      action('custom',icon('sliders')+' Custom pitcher · All 17 pitches '+check(!this.p.profile),'row custom')+
-      roster.map(p=>`<button class="profile ${p.id===this.p.profile?.id?'chosen':''}" data-profile="${p.id}">
+    const coach=this.p.profile===BP_COACH
+    return `<div class="practice-pitchers">
+      <button class="row ${coach?'chosen':''}" data-profile="${BP_COACH.id}" aria-pressed="${coach}">
+        ${icon('target')}<span>${BP_COACH.name}<small>${BP_COACH.pitches[0].mph} mph · Down the middle</small></span>${check(coach)}
+      </button>
+      ${action('custom',icon('sliders')+'<span>Custom pitcher<small>All '+PITCHES.length+' pitches</small></span>'+check(!this.p.profile),'row custom'+(!this.p.profile?' chosen':''))}
+      </div>`+
+      tabs(view,{roster:'Hall of Fame',aa:'Double-A'})+
+      desc(isAA?'These fictional Double-A pitchers vary in command, speed and spin. Each starts in Blind Mix.':'Estimated speeds, spin and usage from each pitcher’s prime. Each starts in Blind Mix.')+
+      '<div class="pitcher-list">'+roster.map(p=>`<button class="profile ${p.id===this.p.profile?.id?'chosen':''}" data-profile="${p.id}" aria-pressed="${p===this.p.profile}">
         <span class="code">${p.hand}HP</span><div><b>${p.name}</b><small>${profileSize(p)} · ${p.armSlot}°</small>
         ${desc(p.note)}<span class="arsenal">${p.pitches.map(s=>`<em>${pitchNames[s.id]} · ${s.mph}</em>`).join('')}</span></div>
-        ${check(p.id===this.p.profile?.id)}</button>`).join('')
+        ${check(p.id===this.p.profile?.id)}</button>`).join('')+'</div>'
   }
   pitches(){
     const p=this.p
@@ -290,6 +301,19 @@ export class Panels {
         el.value=Number(el.value)+dir*delta
       } else el.selectedIndex=(el.selectedIndex+dir+el.options.length)%el.options.length
       this.oninput(el)
-    }else if(code>=12&&code<=15)this.focus(all[(all.indexOf(el)+dir+all.length)%all.length])
+    }else if(code>=12&&code<=15){
+      let next=all[(all.indexOf(el)+dir+all.length)%all.length]
+      // Move vertically by a whole row in the two-column pitcher picker.
+      // The same controls still work when a phone stacks the cards.
+      if(code<=13 && (this.view==='roster'||this.view==='aa')){
+        const row=all.filter(item=>item.offsetTop===el.offsetTop)
+        const adjacent=all[all.indexOf(dir<0?row[0]:row.at(-1))+dir]
+        if(adjacent){
+          const choices=all.filter(item=>item.offsetTop===adjacent.offsetTop)
+          next=choices[row.indexOf(el)]||choices[0]
+        }
+      }
+      this.focus(next)
+    }
   }
 }

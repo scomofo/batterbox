@@ -4,7 +4,7 @@ import { makeBat, renderBat } from './maple.js'
 import { drawBaseball } from './ball.js'
 import { swingPose, plateScale } from './swing.js'
 import { drawFlight } from './flight.js'
-import { grip } from './grip.js'
+import { grip, gripPose } from './grip.js'
 
 const clamp = (n, a=0, b=1) => Math.max(a, Math.min(b,n))
 const mix = (a,b,t) => a+(b-a)*t
@@ -14,10 +14,9 @@ export class Scene {
   constructor(canvas) {
     this.canvas=canvas
     this.ctx=canvas.getContext('2d')
-    // Bake two views to account for the barrel rolling over at contact.
+    // Wait for the lettering before baking the resting bat.
     Promise.resolve(document.fonts?.load?.('italic 900 80px Barlow')).catch(()=>{}).then(()=>{
       this.bat=makeBat()
-      this.rolled=makeBat(.025,-2.65)
     })
     if(window.ResizeObserver)new ResizeObserver(()=>this.resize()).observe(canvas)
     else window.addEventListener('resize',()=>this.resize())
@@ -55,9 +54,11 @@ export class Scene {
     const t=p.z/start.z
     const size=scale/Math.max(.44,1+(scale/far-1)*t)
     const mixDepth=t*size/far
+    const plateY=this.h*(this.w/this.h<.95?.893:.987)
     return {
       x:w/2 + p.x*size + mixDepth*(off.x*ph - start.x*far),
       y:center.y - p.y*size + mixDepth*(ground+off.y*ph - center.y + start.y*far),
+      ground:mix(plateY,ground,clamp(mixDepth)),
       r:Math.max(3.1,1.45*size + 1.2*clamp(mixDepth)+1.45*(plateScale(this)-scale)*Math.pow(1-clamp(mixDepth),2))
     }
   }
@@ -129,7 +130,7 @@ export class Scene {
       since:t-pitch.duration,
       returning:game.resetAt!=null?t-game.resetAt:0
     }:null
-    drawPitcher(c,w/2,this.ground,this.ph*active.stature,pitch?t:-1,active.hand==='L',active.armSlot,now/1000,tracking)
+    drawPitcher(c,w/2,this.ground,this.ph*active.stature,pitch?t:-1,active.hand==='L',active.armSlot,now/1000,tracking,game.coach)
     const follow=result?.contact&&!game.resolved
     const contact=follow&&game.flightTime===0
     const track=swing&&settings.mode==='Simple'?clamp((t-swing.time+.12)/.12):0
@@ -142,8 +143,7 @@ export class Scene {
         const position=pitch.position(t)
         const pt=this.project(position,pitch)
         c.save()
-        const shadowY=mix(this.ground,h*(w/h<.95?.785:.88),clamp((pt.r-3)/(this.scale*1.49-3)))
-        c.translate(pt.x+pt.r*.74,shadowY)
+        c.translate(pt.x+pt.r*.74,pt.ground)
         c.scale(pt.r*1.95,pt.r*.46)
         const shadow=c.createRadialGradient(0,0,0,0,0,1)
         shadow.addColorStop(0,'#160b0780');shadow.addColorStop(1,'#28160600')
@@ -172,14 +172,30 @@ export class Scene {
       const {x,y,a}=pose
       const side=settings.batter==='R'?-1:1
       c.save()
-      grip(c,pose,w,h,side,false)
+      const frame=gripPose(pose,w,h,side)
+      grip(c,frame,w,h,side,false)
       c.save()
       c.translate(x,y)
       c.rotate(a)
       c.imageSmoothingQuality='high'
-      renderBat(c,this.bat,this.rolled,pose)
+      renderBat(c,this.bat,pose)
       c.restore()
-      grip(c,pose,w,h,side,true)
+      if(contact && hitBall){
+        // A soft shadow falls down and right from the leather onto the
+        // barrel. Only shade the already painted surface at the impact point.
+        c.save()
+        const r=hitBall.r
+        c.translate(hitBall.x+r*.25,hitBall.y+r*.38)
+        c.globalCompositeOperation='source-atop'
+        const shade=c.createRadialGradient(0,0,r*.5,0,0,r*1.4)
+        shade.addColorStop(0,'#331703b0')
+        shade.addColorStop(.48,'#3b180876')
+        shade.addColorStop(1,'#391a0600')
+        c.fillStyle=shade
+        c.fillRect(-1.4*r,-1.4*r,2.8*r,2.8*r)
+        c.restore()
+      }
+      grip(c,frame,w,h,side,true)
       c.restore()
     }
     // The ball is visible on the front of the barrel in the impact frame.

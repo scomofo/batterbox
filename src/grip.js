@@ -115,84 +115,121 @@ function wrist(c, arm) {
   c.restore()
 }
 
-function glove(c, arm, angle, squeeze) {
-  c.save()
-  c.translate(arm.x, arm.y)
-  c.rotate(angle)
-  // Even when viewed down the shaft, the fist retains thickness. Offset
-  // the palms to opposite sides of the handle as their projections overlap.
-  c.scale(arm.s * (0.68 + 0.32 * squeeze), arm.s)
-  c.translate(0, (arm.trail ? 1 : -1) * 15 * (1 - squeeze))
-  const back = shade(c, -39, 39, leather)
-  const deep = shade(c, -25, 43, navy)
-  paint(c,'M-43 12 Q-50 -8 -41 -22 Q-37 -35 -24 -30 Q-18 -41 -6 -35 Q1 -43 13 -38 Q25 -45 36 -35 Q45 -30 45 -13 L39 11 Q34 34 13 37 L-12 39 Q-33 39 -43 12Z',back,outline,2.4)
-
-  // Four articulated knuckles. The trailing hand curls its fingers toward
-  // the eye; the lead hand shows the backs of the fingers and metacarpals.
-  for (let i = 0; i < 4; i++) {
-    c.save()
-    c.translate(-32 + 21*i, i === 0 ? 7 : i === 1 ? 2 : 0)
-    c.rotate((i - 1.5) * .045)
-    const pad = shade(c, -40, 15, leather)
-    paint(c,'M-10 7 Q-14 -15 -9 -32 Q-4 -42 6 -36 Q14 -30 10 -11 L9 6 Q0 16 -10 7Z',pad,'#253958',1.6)
-    paint(c,'M-8 -32 Q-12 -18 -10 5 L-5 5 Q-8 -12 -8 -32 M7 -35 Q13 -26 10 8 L6 7 Q9 -16 7 -35','#2439576e')
-    paint(c,'M-8 -23 Q1 -30 9 -23 L8 -13 Q3 -20 -9 -14Z',deep)
-    paint(c,'M-8 -28 Q1 -35 8 -28 M-6 -9 Q2 -12 7 -7',null,'#fffbe5c7',2)
-    if (arm.trail) {
-      paint(c,'M-9 -2 Q-1 -7 9 -2 L8 15 Q0 24 -9 13Z',back,'#485675',1.5)
-      paint(c,'M-7 8 Q0 6 6 10',null,'#435774',1.4)
-    }
-    c.restore()
-  }
-  if (arm.trail) {
-    paint(c,'M42 -9 Q52 -1 42 16 L25 32 L-1 37 Q-16 30 -9 19 Q8 16 17 4 Q21 0 28 2Z',back,outline,2)
-    paint(c,'M-6 23 Q8 22 23 7 L32 9 L21 20 Q1 33 -5 30Z',deep)
-    paint(c,'M40 -5 Q46 6 40 10 M13 18 L18 26',null,'#ffdfae',2)
-  } else {
-    paint(c,'M-43 -6 Q-14 -15 2 -10 L29 -14 Q47 -10 41 10 L21 32 Q-19 47 -41 18Z',back)
-    paint(c,'M-40 4 Q-28 8 -9 5 L18 -3 L37 -6 Q30 12 10 21 L-21 33 Q-40 29 -40 4Z',deep)
-    paint(c,'M-24 22 L-7 6 L5 3 L-10 20Z M-5 17 L8 4 L19 1 L5 14Z','#ecf3f9')
-    paint(c,'M-41 -3 Q-15 -1 26 -9 M-19 35 Q14 25 25 15',null,'#5a6b83',1.6)
-    paint(c,'M33 -17 Q49 -19 49 -5 Q41 16 28 21 L21 17 Q35 1 33 -17Z',back,'#19273b',1.5)
-  }
-  paint(c,'M-43 6 Q-49 -8 -39 -23 Q-33 -29 -25 -28 M-18 -33 L-10 -35 M0 -36 L7 -37 M26 -37 L32 -35',null,'#ffc277',2.8)
-  c.restore()
-}
-
-export function grip(c, pose, w, h, side, front) {
+// Positive local X always runs from the knob toward the barrel. The palm
+// normal determines which side of the shaft the fingertips curl around.
+// The two wrists stay opposed through contact, even on a steep swing.
+export function gripPose(pose, w, h, side) {
   const { x, y, a, len } = pose
   const units = pose.handScale ? pose.handScale * 23 : len / 33
-  const hands = pose.hands ?? [2.5, 6.4].map(inches => ({
-    x: x + Math.sin(a) * inches * len / 33,
-    y: y - Math.cos(a) * inches * len / 33,
+  const hands = pose.hands ?? [2.5, 6.4].map(d => ({
+    x: x + Math.sin(a) * d * len / 33,
+    y: y - Math.cos(a) * d * len / 33,
     units
   }))
   const span = Math.hypot(hands[1].x - hands[0].x, hands[1].y - hands[0].y)
   const squeeze = clamp(span / (1.95 * (hands[0].units + hands[1].units)), 0, 1)
-  const turn = pose.turn ?? 0
+  const turn = pose.wristRoll ?? 0
   const angle = Math.atan2(-Math.cos(a), -side * Math.sin(a))
+  const cos = Math.cos(angle), sin = Math.sin(angle)
   const arms = hands.map((hand, i) => {
-    const px = side < 0 ? hand.x : w - hand.x
-    const room = Math.max(0, Math.min(px, h - hand.y))
+    const trail = i === 1
+    const palm = trail ? -1 : 1
+    const s = hand.units / 22
+    const centerX = side < 0 ? hand.x : w - hand.x
+    const centerY = hand.y
+    // Forearms run to the heel of each glove, not the shaft center.
+    // At extension the hands rotate as a pair about the handle.
+    const along = s * (-17 + 7*turn) * squeeze
+    const normal = -palm * s * (23 + 8*(1-squeeze)) * Math.cos(turn*1.44)
+    const px = centerX + cos*along - sin*normal
+    const py = centerY + sin*along + cos*normal
+    const room = Math.max(0, Math.min(px, h - py))
     return {
-      x: px, y: hand.y, s: hand.units / 22, trail: i === 1,
-      theta: i === 1 ? 1.18 - turn * .32 : .29 + turn * .29,
-      reach: hand.units * 10.7 + room * (i === 1 ? .30 : .27)
+      x:px, y:py, centerX, centerY, s, trail, palm,
+      hand: (side < 0) === trail ? 'R' : 'L',
+      theta:trail ? 1.01 - turn*.39 : .20 + turn*.62,
+      reach:hand.units * 11.4 + room*(trail ? .22 : .24)
     }
   })
-  if (arms.every(arm => arm.x < -58*arm.s || arm.y > h + 58*arm.s)) return
+  return { arms, angle, squeeze, turn, knobInFront:pose.depth>19 }
+}
+
+// Dorsal glove padding is above the lead hand. The four bent fingertips
+// reappear below the handle, shortest at the pinky beside the knob.
+function glove(c, arm, {angle, squeeze, turn}) {
+  const {s,palm,trail} = arm
   c.save()
-  if (side > 0) { c.translate(w, 0); c.scale(-1, 1) }
+  c.translate(arm.centerX,arm.centerY)
+  c.rotate(angle)
+  c.scale(s*(.54+.46*squeeze),s*palm)
+  const exposure = (trail ? 1 : -1) * (.25 - .53*turn)
+  const fold = 7*exposure
+  const tone = (low,high,shades) => shade(c,trail ? high : low,trail ? low : high,shades)
+  const hide = tone(-41,37,[[0,'#ffdda3'],[.09,'#fff8e7'],[.31,'#ececec'],
+    [.48,'#c6d1df'],[.73,'#8798ac'],[.93,'#48596f'],[1,'#1b2540']])
+  const pads = tone(-38,8,[[0,'#f8d59f'],[.05,'#8597ac'],[.28,'#33496a'],[.65,'#15263f'],[1,'#0b1121']])
+  // The web between index finger and thumb cups the barrel. Anchor the
+  // heel under the gauntlet even when perspective foreshortens the shaft.
+  c.translate(0,-7*(1-squeeze))
+  paint(c,'M-41 -4 Q-51 -27 -30 -43 Q-9 -50 18 -43 Q39 -40 43 -23 Q49 -13 41 10 C27 23 -30 28 -41 -4Z',hide,outline,2.1)
+  const fingers = [
+    [-32, -4, .87, .14], [-12, 2, 1, .06], [10, 4, 1.05, -.025], [32, 1, 1, -.11]
+  ]
+  for (const [at,extra,size,tilt] of fingers) {
+    c.save()
+    c.translate(at,extra-fold)
+    c.rotate(tilt)
+    c.scale(size,1+exposure*.55)
+    const pad=tone(-9,34,[[0,'#49546a'],[.18,'#939caf'],[.52,'#e6e9e9'],
+      [.70,'#f1f1e8'],[.86,'#a3abb4'],[1,'#47546b']])
+    paint(c,'M-10 0 Q-8 -8 2 -8 Q10 -7 11 2 L11 17 Q13 30 5 33 Q-3 36 -9 29 Q-13 23 -10 0Z',pad,'#1f2c42',1.6)
+    paint(c,'M-10 12 Q-2 17 10 11 L10 16 Q1 22 -10 16Z','#414e658f')
+    paint(c,'M-8 19 Q-2 24 7 19 M-7 27 Q-3 31 5 28',null,'#fffaf1b8',1.2)
+    paint(c,'M-10 18 Q-6 28 -10 29 M7 1 Q13 17 8 25 L6 10Z','#13284a60')
+    c.restore()
+  }
+  // Light from the sky follows the top of the bat, not the glove flip.
+  c.save()
+  c.translate(0,-fold)
+  paint(c,'M-43 -7 Q-44 -36 -25 -41 Q-6 -48 23 -40 Q39 -34 43 -18 Q39 -9 25 -6 L-12 2 Q-36 3 -43 -7Z',hide)
+  paint(c,'M-40 -17 Q-39 -35 -18 -41 L-7 -40 Q13 -45 34 -29 L26 -17 Q10 -7 -18 -4 Q-31 -2 -40 -17Z',pads,'#233452',1.1)
+  paint(c,'M-37 -23 Q-25 -40 4 -39 L20 -35 Q-7 -39 -37 -23Z M-28 -10 Q0 -9 20 -23 Q1 -7 -28 -10Z','#e0edff66')
+  paint(c,'M-20 -15 L-8 -30 L2 -30 L-10 -16Z M-5 -17 L6 -31 L15 -30 L4 -18Z','#f6f6ed')
+  paint(c,'M-43 -5 Q-31 7 -11 4 L6 -1 Q0 7 -22 12 Q-37 12 -43 -5Z','#2a3b52aa')
+  c.setLineDash([1.5,3])
+  paint(c,'M-40 -12 Q-27 5 9 -9 M-35 -29 Q-11 -47 19 -36',null,'#faf5e5c9',1.2)
+  c.setLineDash([])
+  c.restore()
+
+  // The thumb crosses the near-side index and middle fingers. Its root
+  // stays on the barrel end of each glove, including for lefties.
+  c.save()
+  c.translate(0,fold*.7)
+  c.rotate(.18*turn)
+  paint(c,'M38 -21 Q53 -4 39 12 Q29 22 12 25 Q-5 29 -6 17 Q-5 11 4 7Z','#0a142c80')
+  const thumb=tone(-21,23,[[0,'#62768f'],[.27,'#b4bfd1'],[.47,'#f9f7ea'],[.65,'#d4dae1'],[.92,'#697991'],[1,'#35435d']])
+  paint(c,'M25 -26 Q38 -29 44 -17 Q51 0 34 12 Q26 17 9 21 Q-6 22 -7 12 Q-8 4 5 0 L17 -4 Q29 -12 25 -26Z',thumb,'#23314b',1.9)
+  paint(c,'M30 -22 Q42 -21 42 -6 C40 4 25 11 14 14 L11 7 Q33 1 30 -22Z',pads)
+  paint(c,'M11 2 Q17 8 16 17 M21 -3 Q24 0 25 6',null,'#495773cb',1.5)
+  paint(c,'M-3 10 Q-1 5 8 4 M29 -24 Q38 -24 41 -17 M20 -5 L24 -10',null,'#fff4d9',2)
+  c.restore()
+  c.restore()
+}
+
+export function grip(c, frame, w, h, side, front) {
+  const {arms} = frame
+  if (arms.every(arm => arm.centerX < -62*arm.s || arm.centerY > h+62*arm.s)) return
+  c.save()
+  if (side > 0) { c.translate(w,0); c.scale(-1,1) }
   c.lineJoin = c.lineCap = 'round'
   if (front) {
-    // The batsman's top hand is nearer during the load. The lower hand
-    // occludes it after the wrists turn over in the follow-through.
-    if (pose.depth >= 0) arms.reverse()
-    for (const arm of arms) glove(c, arm, angle, squeeze)
+    // Keep the trailing thumb in front through contact. The knob only
+    // occludes the top hand as the barrel turns away toward the mound.
+    for (const arm of frame.knobInFront ? [arms[1], arms[0]] : arms) glove(c,arm,frame)
   } else {
-    for (const arm of arms.reverse()) {
-      sleeve(c, arm, h)
-      wrist(c, arm)
+    for (const arm of arms) {
+      sleeve(c,arm,h)
+      wrist(c,arm)
     }
   }
   c.restore()

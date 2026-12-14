@@ -45,7 +45,31 @@
 .tabs button { flex:1; height:2.35rem; border-radius:.55rem; font-size:.88rem; color:var(--muted); }
 .tabs button.active,.tabs button:hover { background:#263447; color:white; }
 .tabs button.active { color:var(--accent); }
-.profile { align-items:flex-start; padding:1.12rem 0; }
+#panel[data-view="roster"],#panel[data-view="aa"] { width:min(64rem,95vw); }
+.practice-pitchers,.pitcher-list { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.72rem; }
+.practice-pitchers { margin-top:1rem; }
+.practice-pitchers .row,.pitcher-list .profile {
+  border:1px solid var(--line); padding:1rem; border-radius:.85rem; background:#ffffff06;
+}
+.practice-pitchers .row { background:#1b283b; font-size:1.04rem; font-weight:670; }
+.practice-pitchers svg:first-child { color:var(--accent); width:1.7rem; height:1.7rem; }
+.practice-pitchers small { color:var(--muted); display:block; margin-top:.27rem; font-weight:500; font-size:.84rem; }
+.practice-pitchers+.tabs { margin-top:1rem; }
+.practice-pitchers+.tabs button { font-size:1rem; height:2.65rem; }
+.pitcher-list .profile { align-items:flex-start; }
+:is(.practice-pitchers,.pitcher-list) button:is(.chosen,:hover) { border-color:#bcf9439c; background:#1a2c2e; }
+@media(max-width:760px){
+  #panel[data-view="roster"],#panel[data-view="aa"] { width:min(36rem,95vw); }
+  .pitcher-list { grid-template-columns:1fr; }
+  .practice-pitchers .row { padding:.85rem; gap:.44rem; }
+  .practice-pitchers svg:first-child { display:none; }
+}
+@media(max-width:420px){
+  .practice-pitchers { grid-template-columns:1fr; gap:.46rem; }
+  .practice-pitchers .row { padding:.7rem; gap:.78rem; }
+  .practice-pitchers svg:first-child { display:block; }
+  .practice-pitchers small { margin-top:.14rem; }
+}
 .profile div { flex:1; }
 .profile b, .guide-row b { font-weight:650; font-size:1rem; }
 .profile small,.guide-row small,.choice small,.log small { font-size:.79rem; font-weight:500; color:var(--muted); margin-left:.5rem; }

@@ -56,6 +56,22 @@ const legs = [
   [1.4,     -16,140, -18,191,  0,      13,141,  20,192,  0],
 ];
 
+// A batting coach rocks into a small step, with the back foot skimming
+// the dirt on the follow-through. Both motions plant before the release.
+const coachLegs = [
+  legs[0],legs[1],
+  [-.68,    -21,139, -18,191,  0,       2,137,  14,185, 13],
+  [-.48,    -22,139, -18,191,  0,      -7,122,   1,169, 24],
+  [-.30,    -23,144, -18,191,  0,      -1,130,   4,177, 21],
+  [-.15,    -23,150, -18,191,  0,      11,150,  12,195,  7],
+  [-.10,    -22,151, -18,190, -6,      16,156,  17,201,  0],
+  [0,       -18,148, -21,184,-30,      18,158,  17,201,  0],
+  [.18,     -19,144, -34,168,-44,      17,155,  17,201,  0],
+  [.32,     -19,146, -31,173,-40,      16,153,  17,201,  0],
+  [.50,     -18,146, -24,189,-11,      14,149,  17,201,  0],
+  ...legs.filter(([t])=>t>=.66)
+];
+
 const arms = [
   // t      arm elbow, fingers,  glove elbow, pocket, rotation
   [-1,       -27, 69, -5, 50,       28, 68,   4, 47, -24],
@@ -100,10 +116,11 @@ function pose(keys, t) {
 const navy = '#0a142c';
 const shade = '#16233e';
 const warm = '#ffe1aa';
-const shirt = ['#ffc386','#fff0c8','#ede9e1','#bec3cf','#788199','#454f6a'];
-const fabric = ['#ffbc6e','#596078','#24334f','#182945','#0c1832','#060b1c'];
-const skin = ['#ffb365','#e49557','#b26948','#834537','#542d2f','#39202a'];
-const leather = ['#ffbb67','#bb6936','#834127','#532719','#30161c','#1d1016'];
+const shirt = ['#ffb057','#fff0ce','#dfdfea','#afbace','#6e7895','#343f5e'];
+const warmup = ['#ffc677','#90b6c9','#3376a0','#1c436d','#142842','#0d1732'];
+const fabric = ['#ffae64','#616d8c','#263751','#142442','#08142c','#050919'];
+const skin = ['#ffb365','#dd9058','#a55c40','#733728','#4c2423','#2f1720'];
+const leather = ['#ffac59','#ac572a','#743116','#542212','#301819','#170d16'];
 
 // Reuse the static art across frames. Dynamic outlines pass a Path2D directly.
 const paths = new Map();
@@ -137,9 +154,22 @@ function falloff(c, x, y, rx, ry, color, opacity = 1, slope = 0) {
   c.fillRect(-1,-1,2,2);
   c.restore();
 }
+// Interpolate toward sky fill as a limb rotates across the direction of
+// the sunlight. A binary light direction causes a flash at the top of the arc.
+const ramps = new Map();
+for (const palette of [shirt, warmup, fabric, skin, leather]) {
+  const channels = palette.map(color => color.slice(1).match(/../g).map(v => parseInt(v,16)));
+  ramps.set(palette, Array.from({length:17}, (_, step) => channels.map((color,i) => {
+    const fill = channels[[4,3,2,2,3,4][i]];
+    const rgb = color.map((v,j) => Math.round(fill[j] + step / 16 * (v - fill[j])));
+    return 'rgb(' + rgb.join(',') + ')';
+  })));
+}
 function lit(c, radius, colors, light) {
-  const g = c.createLinearGradient(-radius * light, 0, radius * light, 0);
-  [0,.09,.34,.64,.87,1].forEach((p,i)=>g.addColorStop(p,colors[i]));
+  const r = light < 0 ? -radius : radius;
+  const g = c.createLinearGradient(-r, 0, r, 0);
+  const ramp = ramps.get(colors)[Math.round(16 * Math.min(1, Math.abs(light)))];
+  [0,.08,.31,.65,.91,1].forEach((p,i)=>g.addColorStop(p,ramp[i]));
   return g;
 }
 
@@ -150,7 +180,8 @@ function segment(c, x, y, endX, endY, light, draw) {
   c.save();
   c.translate(x,y);
   c.rotate(Math.atan2(-dx,dy));
-  draw(Math.max(1, Math.hypot(dx,dy)), light * dy - .55 * dx >= 0 ? 1 : -1);
+  const length = Math.max(1, Math.hypot(dx,dy));
+  draw(length, (light * dy - .55 * dx) / length);
   c.restore();
 }
 
@@ -159,34 +190,43 @@ function shoe(c, x, y, roll, side, light) {
   c.translate(x, y);
   c.rotate(roll * DEG);
   c.scale(side < 0 ? -1 : .81 + .19 * Math.abs(roll)/66, 1);
-  ink(c,'M-5 -4 Q0 -6 5 -3 L9 0 Q17 1 16 6 Q15 9 3 9 L-6 8 Q-8 3 -5 -4Z',lit(c,10,fabric,light * side),navy,.9);
-  ink(c,'M-6 5 Q7 8 16 4 L16 6 Q11 9 -6 7Z M2 -2 Q6 2 12 1 L6 3Z','#dbd9d4');
-  ink(c,'M-4 8 L-4 9 M6 8 L6 9 M12 8 L12 9',null,navy,1.8);
-  ink(c,'M3 0 L6 -1 M5 1.8 L8 .8',null,'#e6e6ed',.8);
+  ink(c,'M-6 -5 Q-2 -2 4 -5 L9 -.5 C16 1 18 4 15 7 Q8 9 3 8 L-6 8 Q-9 4 -6 -5Z',lit(c,15,fabric,light * side),navy,.6);
+  ink(c,'M-7 4 Q0 6 3 5 Q10 6 16 4 L16 6 Q11 9 3 7 L-6 7Z M-6 -1 L2 3 L-5 2Z','#c2c9d4');
+  ink(c,'M-5 7 L-5 9 M6 8 L6 9 M12 7 L12 9',null,navy,1.9);
+  ink(c,'M3 -2 L5.5 -3 M4 -.8 L7 -1.5 M5 1 L8 0 M6 2 L9 1',null,'#e9e5dd',.75);
+  ink(c,'M8 3 Q12 1 15 3 M-6 5 L0 6',null,'#fff3cea0',.8);
   c.restore();
 }
 
 function leg(c, px, py, kneeX, kneeY, ankleX, ankleY, roll, side, light) {
   segment(c,kneeX,kneeY,ankleX,ankleY,light,(h,l) => {
     c.scale(1,h/50);
-    ink(c,'M-7 -3 Q-9 8 -7 17 Q-5 35 -5 50 Q0 53 5 50 Q5 37 7 23 Q9 10 7 -3Z',lit(c,8,fabric,l),navy,.6);
-    ink(c,'M-7 20 Q0 22 7 20 M-7 24 Q0 26 7 24',null,'#eee2d5',1.4);
+    ink(c,'M-7 -3 Q-10 8 -8 20 C-6 33 -4 39 -5 49 Q0 52 5 49 Q5 37 7 24 Q10 10 7 -3Z',lit(c,8,fabric,l),navy,.4);
+    ink(c,'M-8 13 L8 12 L8 21 Q-3 18 -8 24Z M-6 29 Q-4 37 4 43 L-4 42Z','#050c2182');
+    ink(c,'M-7.5 21 Q0 23 7.5 21 M-7 24 Q0 26 7 24',null,'#d6d5d4',1.15);
+    ink(c,'M-5 42 Q0 44 5 42 M-4 45 Q0 44 4 46 M-4 38 L3 41',null,'#95a5c151',.82);
     ink(c,'M-8 -2 Q-10 1 -8 8 L-9 11 L-8 15 Q0 19 8 15 L9 9 L8 0 Q0 -11 -8 -2Z',lit(c,9,shirt,l));
-    ink(c,'M-9 6 Q-4 9 6 5 L-7 11 L0 10 L-8 14Z M-8 14 Q-4 17 8 14 L8 17 Q0 19 -8 16Z','#16234155');
+    ink(c,'M-9 6 Q-4 9 6 5 L-7 11 L0 10 L-8 14Z M-8 13 Q-4 17 8 13 L8 17 Q0 20 -8 16Z','#16234177');
+    ink(c,'M-8 11 Q-3 8 5 8 M-8 13 Q-4 15 4 13',null,'#fff4da8e',.95);
     c.scale(side,1);
     ink(c,'M6 -3 Q8 2 6 8 L6 15',null,shade,1);
   });
   shoe(c,ankleX,ankleY,roll,side,light);
   segment(c,px,py,kneeX,kneeY,light,(h,l) => {
     c.scale(1,h/50);
-    ink(c,'M-10 0 Q-11 -10 0 -10 Q10 -10 11 0 Q13 14 10 28 L10 36 L9 43 Q12 46 8 52 Q0 57 -8 52 L-10 48 L-9 43 Q-12 39 -10 35 L-12 16Z',lit(c,12,shirt,l));
+    ink(c,'M-10 0 Q-11 -10 0 -10 Q10 -10 11 0 Q13 14 10 28 L10 36 L9 43 Q12 46 8 52 Q0 57 -8 52 L-10 48 L-9 43 Q-11 39 -10 35 Q-11 26 -12 16Z',lit(c,12,shirt,l));
     c.scale(side,1);
     ink(c,'M9 -3 Q13 14 9 33 L9 39 L7 44 L8 49',null,'#25304a',1.5);
-    falloff(c,-6,18,6,18,'#192944',.29);
+    falloff(c,-6,18,6,18,'#192944',.49);
+    falloff(c,-5,10,7,11,'#171933',.39);
+    falloff(c,1,22,6,14,'#ffecd0',.28,-2);
+    falloff(c,0,45,10,5,'#172142',.38,-2);
     falloff(c,2,34,8,11,'#fff2cd',.35);
     ink(c,'M-9 4 Q-2 9 6 12 L-5 11 L4 16 Q-7 12 -10 12Z M-10 35 Q-5 38 3 39 L-6 38 L-10 41Z M10 33 Q5 38 -3 41 L9 37Z M9 42 Q5 46 -5 46 L8 47 L2 51 L10 48Z','#22304b50');
     ink(c,'M-9 18 Q-5 17 2 22 M-10 41 Q-7 39 2 41 M8 30 Q5 34 4 34',null,'#48556d66',.75);
     ink(c,'M-8 32 L1 37 M-8 44 Q-3 46 1 44',null,'#fffcebaa',1.4);
+    ink(c,'M-9 18 C-3 18 1 24 7 25 Q-4 23 -8 21Z M9 27 Q5 33 -4 35 L6 30Z M-9 41 Q-2 43 4 39 Q0 43 -9 43Z M-7 48 L7 46 Q-4 50 -7 48Z','#23304b4d');
+    ink(c,'M-7 16 Q-1 18 2 21 M8 30 L5 33 M-7 46 L7 45 M6 3 Q8 13 6 25',null,'#fff5d4a1',.72);
   });
 }
 
@@ -194,84 +234,122 @@ function head(c, x, y, turn, light, nod) {
   c.save();
   c.translate(x,y);
   c.scale(1.04,1.07);
-  c.rotate(turn * .06);
-  ink(c,'M-9 9 Q-11 20 -7 24 L-2 28 L3 28 L8 24 L10 12Z',lit(c,10,skin,light), '#34232b',.65);
-  ink(c,'M-9 15 L-11 14 L-11 18 L-9 20 L-8 20 M9 16 L11 14 L11 18 L9 20 L8 20',lit(c,11,skin,light));
-  ink(c,'M-10 10 L-8 20 L-7 15 L6 15 L8 19 L10 12Z M-8 18 L-6 22 L-3 24 L3 24 L7 21 L8 17 L7 24 L3 28 L-2 28 L-7 24Z','#231b25aa');
-  c.translate(0,nod);
-  falloff(c,0,14,10,8,'#140e25',.83);
-  falloff(c,-4*light,20,4,3.5,'#ffb071',.42);
-  ink(c,'M-9 12 L9 12 L8 18 L2 20 L0 17 L-2 20 L-9 17Z','#26101c78');
-  ink(c,'M-6 16 L-2 17 M2 17 L6 16 M-2 24 L3 24',null,'#291522',1.2);
-  ink(c,'M-6 17 L-3 17.5 M2.8 17.5 L6 17',null,'#ffe2b863',.85);
-  oval(c,-4,17.5,.72,.72,navy);
-  oval(c,4,17.5,.72,.72,navy);
-  ink(c,'M-8 17 L-6 20 L-4 19 L-6 22Z M-1 17 L-2 21 L1 21Z M-2 25 L1 25 L0 26Z','#ffad737a');
-  ink(c,'M-2 21 Q0 22.5 2 21 M-3 23 Q0 22 3 23 M2 20 L1 18',null,'#321a22a0',.85);
-  ink(c,'M-7 19 Q-7 23 -4 24 M-1 26 Q0 27 2 26',null,'#ffca8897',.8);
-  ink(c,'M-10.5 13 Q-12 4 -6 2 Q-2 -.7 6 2 Q12 5 10.5 13 Q2 16 -10.5 13Z',lit(c,11,fabric,light),navy,.85);
+  c.rotate(turn * .075);
+  ink(c,'M-9 8 Q-10 18 -7.1 23 L-4 26 L-1 27.3 L3 27 Q8 25 8.8 18 L9.2 8Z',lit(c,9.5,skin,light));
+  ink(c,'M-8 15 Q-13 10 -10 19 L-8 20 M8 15 Q13 10 10 19 L8 20',lit(c,11,skin,light));
+  ink(c,'M-10 10 L-8 19 L-7 15 L6 15 L8 19 L10 11Z M-8 17 Q-7 22 -3 23 L2 24 L6 21 L8 17 L7 23 L3 27.5 L-2 27.5 L-7 24Z','#211826ce');
+
+  // Keep the gaze on the plate. Shift the nose slightly with the turn,
+  // leaving room between the bill and the eyes during the follow-through.
+  c.save();
+  c.translate(turn*1.25,nod*.52);
+  falloff(c,0,12,11,8,'#090d24',.89);
+  falloff(c,-4*light,19,5,3.5,'#ffae61',.52);
+  falloff(c,4*light,20,3,4,'#411d1e',.56);
+  ink(c,'M-8 12 L9 12 L7 17 L1 18 L-2 18 L-8 16Z','#1a112269');
+  ink(c,'M-6 15 L-2 16 M1.8 16 L6 15 M-2.6 22.7 L2 22.9',null,'#261517',1);
+  ink(c,'M-5.7 16.5 L-2.4 16.9 M2 17 L5.4 16.5',null,'#edc593',.75);
+  oval(c,-3.9,16.8,.69,.8,navy);
+  oval(c,3.6,16.8,.69,.8,navy);
+  ink(c,'M-8 17 L-5.8 19 L-4 18.3 L-6 21Z M-.9 16 L-2 20 L.5 20.4Z M-2 24 L1 24 L0 25Z','#ffb57387');
+  ink(c,'M-2 20 Q-.1 21.8 1.8 20 M-3 22 Q0 21 3 22 M1.7 20 L1 17',null,'#331617b8',.75);
+  ink(c,'M-7 19 Q-7 22 -4 24 M-1.3 23.5 L.8 23.6',null,'#ffbc749b',.7);
+  c.restore();
+
+  // Six-panel wool cap, raised crown seam, stitched bill and shaded lining.
+  c.translate(0,nod*.39);
+  ink(c,'M-10.6 12 Q-11 3.3 -6 1.3 Q-1 -1.5 6 1.3 Q11 3 10.4 12 Q0 14 -10.6 12Z',lit(c,11,fabric,light),navy,.6);
+  falloff(c,-3*light,4,7,4,'#9ab6da',.25);
   c.save();
   c.scale(light,1);
-  ink(c,'M-10 8 Q-8 -1 1 1 Q-7 2 -10 8Z',warm);
-  ink(c,'M-6 11 Q-7 5 -1 1 M7 11 Q7 4 1 1',null,'#9aa4c240',.8);
-  ink(c,'M-10 7 Q-12 13 -10 18 L-9 13Z','#ffc582c9');
+  ink(c,'M-10 9 Q-11 1 0 0 Q-8 2 -10 9Z',warm);
+  ink(c,'M-6 10 Q-6 4 0 .3 M7 11 Q8 4 1 .3 M0 11 L.4 1',null,'#9eaac75c',.54);
+  ink(c,'M-10 6 Q-11 11 -10 16 L-9 12Z','#ffc582c9');
   c.restore();
-  ink(c,'M-10 12 Q0 8 10 12 L9 15 Q0 13 -10 15Z',navy,'#151829',.75);
-  ink(c,'M-9 14 Q0 12 8 14',null,'#b6a294',.65);
-  ink(c,'M-2 4 L1 4 L-1 9 L-3.5 9Z M2 4 L3 4 L1 9 L0 9Z','#e5e4dc');
+  oval(c,0,.1,1.4,.73,'#20263d');
+  ink(c,'M-10 11 Q0 7.8 10 11 L9.3 14 Q0 11 -10 14Z','#11192d','#0b1023',.72);
+  ink(c,'M-10 13.4 Q0 10.3 9 13.4',null,'#f3c48a',.64);
+  ink(c,'M-2 3 L.6 3 L-1 8.6 L-3.7 8.6Z M2 3 L3.4 3 L1.8 8.6 L.3 8.6Z','#e6e4da');
   c.restore();
 }
 
-function torso(c, x, y, px, py, tilt, turn, light, breath) {
+function torso(c, x, y, px, py, tilt, turn, light, breath, jersey) {
   const flatten = Math.abs(turn);
   const half = 20 - flatten * 10;
   // Keep the belt at the pelvis as the shoulders rotate over the front leg.
   c.save();
   c.transform(half/20, tilt/20, (px-x)/52, (py-y)/52, x, y);
   c.scale(1+flatten*.5,1);
-  ink(c,'M-16 45 Q-20 54 -18 63 L-7 69 L-2 65 L4 69 L18 64 Q20 54 16 45Z',lit(c,18,shirt,light));
-  ink(c,'M-17 47 L-17 53 Q0 57 17 53 L17 47Z',lit(c,17,fabric,light));
+  ink(c,'M-16 45 Q-20 54 -18 62 Q-3 64 0 68 Q5 63 18 62 Q20 54 16 45Z',lit(c,18,shirt,light));
+  falloff(c,0,58,16,8,'#141c35',.55);
+  ink(c,'M-15 57 Q0 60 1 66 L3 61 L16 57 Q3 59 0 61Z M-2 54 L-2 62 L1 60Z','#2c324f6b');
+  ink(c,'M-17 46 L-17 52 Q0 56 17 52 L17 46Z',lit(c,17,fabric,light));
+  ink(c,'M-16 53 Q0 56 17 53 M-11 56 L-6 58 M12 56 L7 58',null,'#fcf5e19a',.84);
   ink(c,'M-11 47 L-11 54 M11 47 L11 54',null,'#cbcddd',2);
-  ink(c,'M-8 -9 L-20 -5 L-22 4 L-19 24 Q-16 36 -19 41 L-17 43 L-18 47 Q1 52 18 47 L17 43 L19 39 L17 36 L20 17 L22 5 L20 -5 L8 -9Z',lit(c,21,shirt,light));
-  falloff(c,-9*light,10,11,17,'#fff5da',.5);
-  falloff(c,12*light,27,8,18,'#1d2a45',.41);
-  falloff(c,0,38,17,12,'#182841',.32);
+  ink(c,'M-8 -9 L-20 -5 L-22 4 L-19 24 Q-16 36 -19 41 L-17 43 L-18 47 Q1 52 18 47 L17 43 L19 39 L17 36 L20 17 L22 5 L20 -5 L8 -9Z',lit(c,21,jersey,light));
+  falloff(c,-9*light,10,11,17,'#fff5da',jersey===warmup?.27:.55);
+  falloff(c,12*light,27,8,18,'#1d2a45',.48);
+  falloff(c,0,38,17,12,'#182841',.34);
+  falloff(c,0,48,16,5,'#1c2236',.5);
+  for (const side of [-1,1]) {
+    c.save();
+    c.scale(side,1);
+    falloff(c,14,13,7,13,'#131727',.47,3);
+    ink(c,'M11 -7 Q8 3 19 16 M17 20 Q13 31 16 36 L14 42 L15 46',null,'#25334c82',.76);
+    ink(c,'M10 -6 Q8 5 18 16 M16 25 Q11 31 16 36',null,'#fff1db8a',.65);
+    c.restore();
+  }
   c.save();
   c.translate(0,breath*.8);
   ink(c,'M-20 5 Q-18 22 -5 28 L-15 23 L-8 31 L-18 27Z M20 9 Q15 23 4 28 L17 24 L12 33 L18 29Z M-17 31 Q-9 37 4 40 L-14 36 L-6 42 L-18 40Z M18 28 L4 38 L17 33 L9 40 L18 38Z M-17 44 Q-11 47 14 41 L6 46 L17 43 L17 48 Q7 51 -16 48Z','#22304b47');
   ink(c,'M-16 6 L-5 11 L-15 10 L-9 21 L-16 15Z M-11 31 L2 35 L-7 30Z M-17 42 L-7 46 L-15 45Z','#fff8e980');
   ink(c,'M-17 24 Q-11 30 0 32 M-14 40 Q-7 45 9 41 M5 33 Q13 31 17 26',null,'#fff6e487',1);
+  ink(c,'M-18 11 Q-7 21 4 20 Q-8 23 -18 11 M18 16 Q10 23 -3 23 L9 22 L17 21Z M-13 28 Q-3 31 7 29 Q-5 34 -13 28 M-17 35 Q-9 39 6 37 Q-6 42 -17 35 M-15 45 Q-7 42 5 46 L18 42 Q13 49 4 48 L-3 45Z','#202d4861');
+  ink(c,'M-17 14 Q-12 20 -3 21 M-16 34 Q-5 38 5 36 M-17 43 Q-8 43 -4 40 M15 39 L6 43',null,'#fff9edb3',.88);
   c.restore();
   c.save();
   c.translate(turn*10,0);
   c.scale(1-.65*flatten,1);
   ink(c,'M-10 -8 Q-10 1 0 9 Q10 1 10 -8Z',navy);
-  ink(c,'M-10 -8 Q-10 1 0 9 Q10 1 10 -8 M0 9 L0 47',null,'#414a64',1.1);
+  ink(c,'M-10 -8 Q-10 1 0 9 Q10 1 10 -8 M0 9 C1 24 -1 26 .6 36 L-.3 46',null,'#263958',1.42);
+  ink(c,'M-11 -8 Q-11 2 -1 10 Q10 4 11 -8 M-1 10 Q0 27 -1 35',null,'#f9f3e2a3',.89);
   ink(c,'M-3 50 L3 50 L3 54 L-3 54Z',shade,'#a9a7a4',.85);
   for(let i=11; i<49; i+=7) {
     oval(c,.4,i+.6,1.1,1.2,'#3035449c');
     oval(c,0,i,.8,.8,'#f0e6d4');
   }
   // Slashed jersey crest, matching the cap.
-  ink(c,'M8 8 L13 8 L8 20 L3 20Z M15 8 L17 8 L12 20 L10 20Z','#16284a');
+  ink(c,'M8 8 L13 8 L8 20 L3 20Z M15 8 L17 8 L12 20 L10 20Z',jersey===warmup?'#f8f4e7':'#16284a');
   c.restore();
   falloff(c,0,8,16,12,'#181227',.32);
   c.restore();
 }
 
-function arm(c, sx, sy, ex, ey, hx, hy, light) {
+function arm(c, sx, sy, ex, ey, hx, hy, light, jersey) {
+  // The sleeve pivots around the deltoid and crosses the shoulder seam.
+  c.save();
+  c.translate(sx,sy);
+  oval(c,0,0,8,7,lit(c,8,jersey,light));
+  c.restore();
   segment(c,sx,sy,ex,ey,light,(h,l) => {
-    ink(c,new Path2D(`M-7 0 H7 L6 ${h} Q0 ${h+9} -6 ${h}Z`),lit(c,7,fabric,l),navy,.5);
+    ink(c,new Path2D(`M-7 0 H7 Q8 ${h*.72} 6 ${h} Q0 ${h+9} -6 ${h} Q-8 ${h*.72} -7 0Z`),lit(c,7,fabric,l),navy,.5);
     c.scale(1,Math.max(.55,h/34));
-    ink(c,'M-9 22 L-10 12 Q-11 -5 -2 -6 Q8 -7 9 8 L10 13 L8 22 Q1 26 -9 22Z',lit(c,10,shirt,l));
+    ink(c,'M-7 21 Q0 27 7 21 L7 26 Q0 24 -7 29Z M-7 29 L5 26 L-1 30Z','#050b207f');
+    ink(c,'M-9 22 L-10 16 L-9.7 14 Q-12 5 -8 -2 C-5 -7 1 -8 6 -5 Q9 -2 9 7 L10 12 L9 16 L9.8 18 L8 22 Q0 26 -9 22Z',lit(c,10,jersey,l));
     falloff(c,4*l,11,6,10,'#23324d',.38);
+    falloff(c,-3*l,-1,7,6,'#ffeed3',.65);
     ink(c,'M-10 10 Q-5 15 2 16 L-6 15 L-9 19Z M10 11 Q7 16 1 17 L8 15 L4 20 L9 18Z M-7 0 L0 9 L-5 6 L0 14 L-8 5Z','#26334c44');
+    ink(c,'M-6 -3 Q3 0 6 6 M-8 6 Q-3 11 4 12 M-9 15 L-4 17 M8 10 Q6 16 2 16',null,'#fff9ecad',.95);
+    ink(c,'M-7 1 Q-4 7 6 10 L1 10 Q-2 8 -7 1 M-9 7 Q-6 11 2 13 L-7 11Z M9 15 Q4 16 -1 19 L7 18Z','#26365254');
     ink(c,'M-9 19 Q0 23 9 19 M-9 22 Q0 26 8 22',null,shade,1.6);
+    ink(c,'M-8 20 Q0 24 8 20',null,'#fff1d5b5',.79);
   });
   segment(c,ex,ey,hx,hy,light,(h,l)=>{
     c.scale(1,h/35);
-    ink(c,'M-6 -1 Q0 -9 6 -1 Q8 8 4 22 L4 30 L-4 30 Q-4 21 -6 16 Q-8 6 -6 -1Z',lit(c,7,fabric,l),navy,.6);
-    ink(c,'M-6 2 L6 0 M-6 5 L5 3 M-4 25 L4 25',null,'#6e7a9466',1);
+    ink(c,'M-6 -1 Q0 -9 6 -1 Q8 8 4 22 L4.4 31 Q0 33 -4.4 31 Q-4 21 -6 16 Q-8 6 -6 -1Z',lit(c,7,fabric,l),navy,.55);
+    ink(c,'M-6 0 L4 2 L-3 4 Q2 5 6 4 L-5 8 M-4 23 L4 26 L-3 28 L3 29 L-4 30Z','#050b1db7');
+    ink(c,'M-6 1 Q-1 4 5 2 M-6 5 Q0 7 5 4 M-4 26 L4 25 M-4 29 L1 30',null,'#a5aec985',.84);
+    ink(c,'M-4 17 Q-3 9 5 7 L1 14 L2 20 L-2 23Z','#06152d48');
   });
 }
 
@@ -279,11 +357,20 @@ function glove(c, x, y, angle, light) {
   c.save();
   c.translate(x,y);
   c.rotate(angle*DEG);
-  ink(c,'M-6 13 Q-13 9 -13 1 L-13 -7 Q-11 -12 -8 -8 Q-8 -15 -4 -13 Q0 -18 3 -14 Q7 -15 8 -10 L8 -4 Q14 -11 15 -4 Q14 6 9 11 L6 14Z',lit(c,14,leather,light),'#27131b',1.4);
-  ink(c,'M-10 -6 Q-9 6 -6 8 M-6 -10 Q-5 2 -3 7 M-2 -13 L1 6 M3 -12 Q9 1 4 9 M7 8 L12 -5',null,'#210d17',1.7);
-  ink(c,'M-11 -6 L-9 2 M-7 -9 L-5 3 M-3 -12 L0 3 M2 -12 L4 -4 M8 -4 L11 -6 M7 -1 L11 -3',null,'#f1af6b99',1.2);
-  ink(c,'M-6 7 Q0 5 8 7 L6 13 Q1 15 -6 12Z','#30161a','#b07241',.9);
-  ink(c,'M-3 9 L4 9 M-2 11 L2 11',null,'#f5c781',1);
+  // Turned cowhide fingers, interwoven web, piping and wrist strap.
+  c.scale(.94,.96);
+  ink(c,'M-7 12 Q-15 8 -14 -6 Q-14 -12 -10 -10 Q-9 -16 -5 -14 Q-3 -19 2 -15 Q7 -18 8 -12 L9 -7 Q16 -12 16 -3 Q15 5 9 10 L6 14Z',lit(c,15,leather,light),'#270f13',.86);
+  falloff(c,1,2,11,11,'#210a15',.86);
+  ink(c,'M-12 -5 L-7 7 M-7 -10 L-3 6 M-2 -13 L1 5 M4 -13 Q8 -1 5 5',null,'#28101a',5.5);
+  ink(c,'M-12 -6 L-8 6 M-7 -10 L-4 5 M-2 -13 L0 4 M4 -13 Q7 -5 5 3',null,'#95502b',3.8);
+  ink(c,'M-13 -6 L-9 5 M-8 -11 L-5 4 M-3 -14 L-1 4 M3 -12 Q5 -6 4 2',null,'#e29350',.91);
+  ink(c,'M-12 -8 L-9 -6 M-11 -4 L-7 -4 M-7 -11 L-4 -10 M-7 -7 L-4 -6 M-2 -14 L2 -13 M-2 -10 L2 -9 M4 -13 L7 -11 M5 -9 L8 -8',null,'#46211cc4',1.12);
+  ink(c,'M8 -3 L14 -6 L13 1 L7 4Z','#49201a');
+  ink(c,'M7 -5 L14 -7 M7 -1 L14 -4 M7 2 L13 0 M10 -6 L11 1 M13 -7 L14 -2',null,'#d68843',.89);
+  ink(c,'M-7 6 Q0 3 8 6 L6 13 Q1 15 -6 12Z','#542018','#ba713f',.87);
+  ink(c,'M-6 8 Q0 6 7 8 L5 12 L-4 11Z','#1f1219');
+  ink(c,'M-3 8 L2 8 L-1 11 L-4 11Z M3 8 L5 8 L3 11 L1 11Z','#efcb93');
+  ink(c,'M-13 -8 L-11 -9 M-9 -12 L-7 -13 M-4 -15 L-1 -16 M8 7 L11 5',null,'#ffd19a',1.25);
   c.restore();
 }
 
@@ -291,13 +378,22 @@ function throwingHand(c,x,y,ex,ey,light,t) {
   c.save();
   c.translate(x,y);
   c.rotate(Math.atan2(x-ex,ey-y));
-  ink(c,'M-4 8 Q-8 3 -6 -3 Q-6 -6 -4 -5 L-2 -6 L1 -6 Q6 -6 6 -2 L7 1 L4 8Z',lit(c,6,skin,light),'#4b2729',.65);
+  ink(c,'M-4 8 C-5 4 -8 1 -5 -4 L-2 -6 L3 -6 Q7 -5 6 -1 L4 3 L4 8Z',lit(c,6,skin,light),'#351823',.48);
+  ink(c,'M-5 -2 Q-4 4 2 6 L-3 4 L-2 7 L-6 4Z','#46221f74');
+  ink(c,'M-4 7 L4 7 M-3 5 Q0 7 3 5',null,'#42211f80',.75);
   // The ball stays hidden inside the glove until the hands separate.
   if (t >= -.35 && t < 0) {
-    oval(c,0,0,4.2,4.2,'#fff7df');
+    const pearl = c.createRadialGradient(-1.5*light,-2,1,0,0,4.3);
+    pearl.addColorStop(0,'#fffdf3');
+    pearl.addColorStop(.66,'#f4eadb');
+    pearl.addColorStop(1,'#a1959b');
+    oval(c,0,0,4.2,4.2,pearl);
+    ink(c,'M-3 -3 Q0 0 -3 3 M3 -3 Q0 0 3 3',null,'#a12a2e',.65);
     ink(c,'M-5 1 L-3 -4 L-1 -5 M4 2 L5 -1 L4 -4',null,'#c78555',1.6);
+    ink(c,'M-4.5 -.7 L-3.2 -3.4 M4.9 .3 L4.8 -2.5',null,'#ffca8aac',.82);
   } else if (t >= 0 && t < 1.3) {
-    ink(c,'M-4 -2 L-3 -8 M-.7 -3 L-.4 -9 M2 -3 L2 -8 M4 -2 L5 -6',null,'#b9724d',1.9);
+    ink(c,'M-5 3 L-8 -2 M-4 -3 L-4.5 -8 M-.8 -3 L-1 -9 M2 -3 L2.2 -8 M4 -2 L5 -6',null,'#703322',2.2);
+    ink(c,'M-5 2 L-8 -2 M-4 -3 L-4.5 -8 M-.8 -3 L-1 -9 M2 -3 L2.2 -8 M4 -2 L5 -6',null,'#bd764f',1.45);
   }
   c.restore();
 }
@@ -321,7 +417,7 @@ function shadow(c, px, driveX, driveY, frontX, frontY, light) {
   contact(frontX+3,frontY,201+9*weight);
 }
 
-export function drawPitcher(c, x, groundY, height, t = -1, leftHanded = false, armSlot = 55, idleSeconds = 0, tracking = null) {
+export function drawPitcher(c, x, groundY, height, t = -1, leftHanded = false, armSlot = 55, idleSeconds = 0, tracking = null, coach = false) {
   t = Math.max(-1, Math.min(1.4,t));
   const light = leftHanded ? -1 : 1;
   // Blend idle motion out during the rock back, then in as the hands reunite.
@@ -331,7 +427,8 @@ export function drawPitcher(c, x, groundY, height, t = -1, leftHanded = false, a
   const shift = idle*Math.sin(idleSeconds*1.21);
   const lift = 1.65*breath + idle*.35*Math.sin(idleSeconds*3.7);
   let [px,py,sx,sy,tilt,turn,hx,hy] = pose(body,t);
-  let [rkx,rky,rax,ray,rroll,lkx,lky,lax,lay,lroll] = pose(legs,t);
+  const jersey = coach ? warmup : shirt;
+  let [rkx,rky,rax,ray,rroll,lkx,lky,lax,lay,lroll] = pose(coach ? coachLegs : legs,t);
   let [ex,ey,fx,fy,gex,gey,gx,gy,gr] = pose(arms,t);
   // Step out of the lane after the follow-through. Plant the outside
   // foot first and let the trailing foot catch up. Reverse on the reset.
@@ -402,25 +499,29 @@ export function drawPitcher(c, x, groundY, height, t = -1, leftHanded = false, a
   const leadLeg = () => leg(c,px+8,py+5,lkx,lky,lax,lay,lroll,1,light);
   const kneeRaised = lky < py+24;
   if (!kneeRaised) leadLeg();
-  torso(c,chestX,chestY,px,py,shoulderTilt,turn,light,breath);
+  torso(c,chestX,chestY,px,py,shoulderTilt,turn,light,breath,jersey);
   if (kneeRaised) leadLeg();
   const headX = chestX+hx-7*drop-.4*shift, headY = chestY+hy+.5*breath;
   segment(c,chestX,chestY-4,headX,headY+21,light,(h,l)=>{
     ink(c,new Path2D(`M-7 0 Q0 -9 7 0 L6 ${h} L-6 ${h}Z`),lit(c,8,skin,l));
     ink(c,new Path2D(`M-6 ${h} L-7 0 L6 ${h}Z`),'#180e1b96');
   });
+  // During the follow-through the chin comes forward of the tucked arm.
+  const tucked = t > .07 && t < .5;
+  const gloveArm = () => arm(c,chestX+half,chestY+shoulderTilt,gex,gey,gx,gy,light,jersey);
+  if(tucked) gloveArm();
   head(c,headX,headY,turn,light,Math.max(0,sy-68)*.08-.35*breath);
   if (t < -.34 || t > 1.06) {
     const proximity = ease((67-gy)/12);
     falloff(c,gx+2*light,gy+10,16,18,'#190e1d',.58*proximity);
   }
   const throwArm = () => {
-    arm(c,armX,armY,...elbow,...hand,light);
+    arm(c,armX,armY,...elbow,...hand,light,jersey);
     throwingHand(c,...hand,...elbow,light,t);
   };
   const acrossBody = t >= .025 && t < .75;
   if(!acrossBody) throwArm();
-  arm(c,chestX+half,chestY+shoulderTilt,gex,gey,gx,gy,light);
+  if(!tucked) gloveArm();
   glove(c,gx,gy,gr,light);
   if(acrossBody) throwArm();
   c.restore();
