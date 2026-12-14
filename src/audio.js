@@ -67,8 +67,15 @@ export class BallparkAudio {
         this.master = gainNode(c, c.destination, 0)
         this.effects = gainNode(c, this.master)
         this.effects.connect(stadium(c, this.master))
-        this.calls = new Map(Object.entries(calls).map(([name, url]) =>
-          [name, decodeCall(c, url).catch(() => null)]))
+        this.calls = new Map()
+        for (const [name, url] of Object.entries(calls)) {
+          const clip = {}
+          clip.pending = decodeCall(c, url).then(buffer => {
+            clip.buffer = buffer
+            return buffer
+          }).catch(() => null)
+          this.calls.set(name, clip)
+        }
         this.noise = c.createBuffer(1, Math.floor(c.sampleRate * 3.7), c.sampleRate)
         const samples = this.noise.getChannelData(0)
         for (let i = 0; i < samples.length; i++) samples[i] = random(-1, 1)
@@ -229,13 +236,16 @@ export class BallparkAudio {
     if (!this.audible || !this.calls?.has(call)) return
     const c = this.context
     const when = c.currentTime + 0.16 // leave room for the clip's short consonant lead-in
-    const buffer = await this.calls.get(call)
+    // Schedule a decoded voice on the audio clock before drawing the
+    // hitter. Even awaiting a resolved promise would wait for that frame.
+    const clip = this.calls.get(call)
+    const buffer = clip.buffer ?? await clip.pending
     if (!buffer || !this.audible || c !== this.context || c.currentTime > when + 0.15) return
     const voice = c.createBufferSource()
     voice.buffer = buffer
     voice.playbackRate.value = random(0.98, 1.02)
     voice.connect(gainNode(c, this.effects, call.startsWith('strike') ? 0.34 : 0.24))
-    voice.start(when)
+    voice.start(Math.max(when, c.currentTime + .01))
   }
 
   contact({ exitMph, quality } = {}) {
