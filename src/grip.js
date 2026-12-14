@@ -58,14 +58,17 @@ export function gripPose(pose,w,h,side){
   const squeeze=clamp(span/spacing,0,1.28)
   const turn=pose.wristRoll??0
   const angle=Math.atan2(-Math.cos(a),-side*Math.sin(a))
-  const cos=Math.cos(angle),sin=Math.sin(angle)
+  // The hands overlap in the image as the barrel points at the pitcher.
+  // Offset each wrist toward its own elbow. The glove centers may pass
+  // one another in projection, but the forearms must stay on their sides.
+  const gap=(hands[1].x-hands[0].x)*-side
+  const clearance=(.45*(hands[0].units+hands[1].units)-gap)*.5
   const arms=hands.map((hand,i)=>{
     const trail=i===1,palm=trail?-1:1
     const centerX=side<0?hand.x:w-hand.x,centerY=hand.y
     const units=hand.units
-    const along=(trail?.1:-.74)*units*squeeze
-    const normal=-palm*units*(.65+.2*(1-squeeze))*Math.cos(turn*1.4)
-    const px=centerX+cos*along-sin*normal,py=centerY+sin*along+cos*normal
+    const px=centerX-palm*Math.max(units*(trail?.65:.8),clearance)
+    const py=centerY+units*(trail?.7:-.12+.46*turn)
     return {x:px,y:py,centerX,centerY,trail,palm,units,s:units/22,
       hand:(side<0)===trail?'R':'L'}
   })
@@ -76,8 +79,14 @@ export function gripPose(pose,w,h,side){
     arm.elbow=project(eye,arm.joints.elbow)
     arm.shoulder=project(eye,arm.joints.shoulder)
     arm.theta=Math.atan2(arm.elbow.y-arm.y,arm.x-arm.elbow.x)
+    // Orient the knuckles from the cuff and the grip's inclination. The
+    // projected bat angle can change by 100 degrees in a few frames. Its
+    // transverse component moves through the palms, not both wrists.
+    const cuff=clamp(arm.theta-Math.PI/2,-.48,.48)
+    const flex=.31*Math.sin(angle)
+    arm.knuckles=.64*cuff-(arm.trail?.48:.08)+flex+.19*turn
   }
-  return {arms,eye,angle,turn,squeeze,knobInFront:pose.depth>19}
+  return {arms,eye,angle,turn,squeeze}
 }
 
 function gradient(c,x0,y0,x1,y1,stops){
@@ -184,11 +193,11 @@ function wrist(c,arm){
 
 // Knuckles wrap over the far side of the handle on the lead glove. The
 // back hand cups the underside, so its curled finger pads face the eye.
-function glove(c,arm,{angle,squeeze,turn}){
+function glove(c,arm,{squeeze,turn}){
   const {centerX,centerY,trail,s}=arm
   c.save()
   c.translate(centerX,centerY)
-  c.rotate(angle)
+  c.rotate(arm.knuckles)
   c.scale(s*(.56+.44*squeeze),s)
   const outline='#273142'
   const leather=shade(c,-38,35,gloveWhite)
@@ -253,11 +262,11 @@ export function grip(c, frame, w, h, side, front) {
   if (side > 0) { c.translate(w,0); c.scale(-1,1) }
   c.lineJoin = c.lineCap = 'round'
   if (front) {
-    // Keep the trailing thumb in front through contact. The knob only
-    // occludes the top hand as the barrel turns away toward the mound.
-    for (const arm of frame.knobInFront ? [arms[1], arms[0]] : arms) glove(c,arm,frame)
+    // The lead glove stays nearest the eye throughout the visible swing.
+    glove(c,arms[1],frame)
+    glove(c,arms[0],frame)
   } else {
-    for (const arm of arms) {
+    for (const arm of [arms[1],arms[0]]) {
       sleeve(c,arm,frame.eye)
       wrist(c,arm)
     }

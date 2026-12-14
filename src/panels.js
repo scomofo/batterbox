@@ -160,13 +160,14 @@ export class Panels {
     const s=this.p.settings
     return select('mode','Swing mode',s.mode,['Simple','Hard'])+
       select('batter','Batting side',s.batter,hands)+
+      select('camera','Camera',s.camera,[['Plate','Behind home plate'],['Eyes','Batter’s eyes']])+
       select('hand','Pitching hand',this.p.hand,hands)+
       select('windup','Windup to release',s.windup,[[1,'1.0 s'],[1.6,'1.6 s'],[2,'2.0 s'],[2.5,'2.5 s']])+
       select('speed','Pitch playback speed',s.speed,[[1,'Real time'],[.75,'75%'],[.5,'50%'],[.25,'25%']])+
       range('batMph',s.batMph,'Bat speed',' mph',45,90)+
       range('volume',s.volume,'Volume','%',0,100)+
       toggle('umpire',s.umpire,'Umpire voice')+
-      [['auto','Auto pitch every 3.5 seconds'],['tips','Pitch recognition tips'],['vibration','Controller vibration'],['bat','Show bat'],['gloves','Show batting gloves and arms'],['zone','Strike zone'],['aim','Aim reticle'],['trail','Ball trail']].map(([k,l])=>toggle(k,s[k],l)).join('')+
+      [['auto','Auto pitch every 3.5 seconds'],['tips','Pitch recognition tips'],['vibration','Controller vibration'],['bat','Show hitter and bat'],['gloves','Gloves in first person'],['zone','Strike zone'],['aim','Aim reticle'],['trail','Ball trail']].map(([k,l])=>toggle(k,s[k],l)).join('')+
       link('tune',icon('sliders')+' Pitch settings')+link('roster',icon('shirt')+' Pitcher profiles')+link('guide',icon('book')+' Pitch recognition tips')
   }
   guide(){
@@ -230,7 +231,7 @@ export class Panels {
     const key=el.dataset.key
     if(!key)return
     const p=this.p
-    const v=['hand','size','batter','mode'].includes(key)?el.value:Number(el.value)
+    const v=['hand','size','batter','mode','camera'].includes(key)?el.value:Number(el.value)
     if(key in p.settings) p.settings[key]=v
     else if(key in p)p[key]=v
     else (p.tuning[p.id]??={})[key]=v

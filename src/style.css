@@ -351,6 +351,8 @@ kbd { display:inline-grid; place-content:center; height:1.58rem; min-width:1.58r
   .hints kbd { min-width:1.32rem; height:1.32rem; font-size:.63rem; }
 }
 
+/* Give the player a clear view of both feet through the stride. */
+#game.live .glass { visibility:hidden }
 /* Leave the projected arc and fence visible until the play resolves. */
 #game.in-play .hud, #game.in-play .stop-auto { visibility:hidden; }
 #game.in-play .score { opacity:.24; }

@@ -1,3 +1,4 @@
+import { drawHitter } from './hitter.js'
 import { ZONE } from './physics.js'
 import { drawPitcher, releasePoint } from './pitcher.js'
 import { makeBat, renderBat } from './maple.js'
@@ -125,6 +126,7 @@ export class Scene {
     const {w,h,ctx:c}=this
     if(!w||!h)return
     const {pitch,pitchOptions,t,swing,result,settings,aim}=game
+    this.behind=settings.camera!=='Eyes'
     c.clearRect(0,0,w,h)
     const pan=fieldPan(this,game)
     if(pan!==this.pan){
@@ -144,6 +146,7 @@ export class Scene {
     const reticle=track?{x:mix(0,swing.x,track),y:mix(0,swing.y,track)}:aim
     const tilt=settings.mode==='Hard'?(settings.batter==='R'?-1:1)*(swing?(swing.attack-8)/27:game.path)*.47:0
     this.zone(reticle,settings.zone&&!follow,tilt,settings.aim&&!follow)
+    if(this.behind&&settings.bat&&this.bat)drawHitter(c,this,game,now,this.bat)
     let hitBall
     if(pitch && t>=0){
       if(!result && t<pitch.duration+.044){
@@ -185,7 +188,7 @@ export class Scene {
         drawBaseball(c,marker,pitch,t,true)
       }
     }
-    if(settings.bat&&this.bat) {
+    if(!this.behind&&settings.bat&&this.bat) {
       const pose=swingPose(this,game,now)
       const {x,y,a}=pose
       const side=settings.batter==='R'?-1:1

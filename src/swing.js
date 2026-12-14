@@ -29,7 +29,7 @@ function angleAt(keys,t,component) {
 
 // The barrel and ball are much closer to the batter's eye than the
 // strike-zone guide. They share this magnification at contact.
-export const plateScale=({w,h})=>Math.min(h*.0205,w*.026)
+export const plateScale=view=>view.behind?view.scale:Math.min(view.h*.0205,view.w*.026)
 
 export function swingPose(view, game, now) {
   const {w,h,center}=view
@@ -76,7 +76,10 @@ export function swingPose(view, game, now) {
     [.39,180,55]
   ]
   const yaw=angleAt(keys,delta,1)*DEG
-  const elevation=angleAt(keys,delta,2)*DEG
+  // As the handle comes back toward the body it drops below the eye line.
+  // The barrel continues up and around the shoulder beyond the foreground.
+  const tuck=smooth((delta-.023)/.094)
+  const elevation=(angleAt(keys,delta,2)+tuck*(17-10*down))*DEG
   const direction=(az,el)=>[hand*Math.cos(el)*Math.cos(az),Math.sin(el),Math.cos(el)*Math.sin(az)]
   const [dx,dy,dz]=direction(yaw,elevation)
   const [ix,iy,iz]=direction(pull*DEG,shaft*DEG)
@@ -100,7 +103,7 @@ export function swingPose(view, game, now) {
   const x=mix(idleX,center.x+scale*hitX*CAMERA/(CAMERA+hitZ),v)
     +hand*scale*6.4*onward-hand*finish*(w*.52+h*.16)
   const y=mix(idleY,center.y-scale*hitY*CAMERA/(CAMERA+hitZ),v)
-    +scale*Math.sin(v*Math.PI)*1.7-onward*scale*(3.2+rise*.08)-finish*scale*7
+    +scale*Math.sin(v*Math.PI)*1.7-onward*scale*(3.2+rise*.08)-finish*scale*7+tuck*scale*13.6
   function project(d) {
     const f=scale*CAMERA/(CAMERA+z+d*dz)
     return {x:center.x+((x-center.x)/units+d*dx)*f,y:center.y+((y-center.y)/units-d*dy)*f,units:f}

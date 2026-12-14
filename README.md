@@ -39,7 +39,7 @@ Hall of Fame and Double-A pitchers start in Blind Mix. The simulator prepares a 
 
 After a catch, the umpire calls balls and strikes, including ball four and strike three. The result shows the count, and a green or yellow ring marks the pitch location. A swing and miss counts as a strike even outside the zone. Use **O → Umpire voice** to silence the [synthesized calls](src/calls/README.md) while keeping the other sounds. Replays use the original call and count.
 
-The batter’s hands stay together on the handle through contact. A joint model fixes the lengths of both upper arms and forearms. Use **O → Show batting gloves and arms** to hide them while keeping the bat visible.
+The default camera is **Behind home plate**. Press **O** and select **Camera** to switch to **Batter’s eyes**. Batting side moves the hitter between boxes. The arms and legs have fixed lengths, the hands share a 33-inch bat, and the rear cleat pivots on the front spike. In first person you can disable **Gloves in first person** to see the bat alone. The same camera selection is used for replays and recordings.
 
 The ball trail follows the simulated height and distance. The camera fits the arc between contact and the catch, landing point or fence. On a caught ball, the chart shows the catch location and the projected carry to the ground. On narrow displays it pans toward the hit and returns to home plate.
 
