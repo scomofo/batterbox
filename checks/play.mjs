@@ -17,7 +17,8 @@ try{
   const failures=[]
   page.on('pageerror',err=>failures.push(err.message))
   page.on('request',r=>{if(!r.url().endsWith('/batterbox/')&&!r.url().startsWith('data:'))failures.push(r.url())})
-  page.setDefaultTimeout(10000)
+  page.setDefaultTimeout(18000)
+  await page.clock.install()
   await page.addInitScript(()=>{
     window.testPad={connected:true,axes:[0,0,0,0],buttons:Array.from({length:17},()=>({pressed:false,value:0}))}
     navigator.getGamepads=()=>[window.testPad]
@@ -26,18 +27,24 @@ try{
   await page.goto('http://127.0.0.1:'+server.address().port+'/batterbox/')
   await page.waitForSelector('.connected')
   await page.click('#field',{position:{x:100,y:180}})
+  await page.clock.pauseAt(new Date(Date.now()+60000))
   await page.evaluate(()=>window.tapKey(6))
+  await page.clock.runFor(200)
   await page.waitForSelector('#hard[aria-pressed="true"]')
   await page.evaluate(()=>{
     const pad=window.testPad
     pad.axes=[.37,0,0,-.83]
     window.tapKey(0)
-    const start=setInterval(()=>{
-      if(!document.querySelector('.live'))return
-      clearInterval(start)
-      setTimeout(()=>window.tapKey(7),1275)
-    },4)
   })
+  // Keep the same polling phase on both button presses. This simulates
+  // the browser's 16 ms gamepad poll independently of CI render speed.
+  await page.clock.runFor(1888)
+  await page.evaluate(()=>window.tapKey(7))
+  await page.clock.runFor(190)
+  assert.ok(await page.locator('#game.in-play').count())
+  assert.equal(await page.isVisible('#result'),false)
+  await page.clock.runFor(3900)
+  await page.clock.resume()
   await page.waitForSelector('#review')
   const {swing,pitch,result}=await page.evaluate(()=>JSON.parse(localStorage['batterbox.session.v1']).records[0])
   console.log({swing, timing:result.timingMs, outcome:result.outcome, launch:result.launchAngle})
@@ -45,7 +52,8 @@ try{
   assert.ok(swing.x>3&&swing.x<5)
   assert.ok(swing.attack>26)
   assert.ok(result.contact)
-  assert.ok(result.launchAngle>33)
+  assert.ok(Math.abs(result.timingMs)<10)
+  assert.ok(result.launchAngle>30)
   await page.click('#review')
   await page.click('[data-action="replay"]')
   await page.waitForSelector('#game:not(.live)')

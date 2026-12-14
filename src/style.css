@@ -22,7 +22,13 @@
 }
 * { box-sizing: border-box; user-select:none; -webkit-user-select:none; -webkit-tap-highlight-color:transparent }
 body { margin:0; color:#fff; background:#141c2a; overscroll-behavior:none; overflow:hidden }
-#game { width:100%; height:100dvh; isolation:isolate; position:relative; overflow:hidden; touch-action:none }
+noscript p { max-width:34rem; margin:12vh auto; padding:1.5rem; font-size:1.2rem; line-height:1.5; }
+#game { width:100%; height:100vh; isolation:isolate; position:relative; overflow:hidden; touch-action:none }
+/* The CSS optimizer drops duplicate declarations. Keep the fallback in the
+   base rule for older WebViews where an unresolved height hides the field. */
+@supports (height:100dvh) {
+  #game { height:100dvh; }
+}
 button, select, input { font:inherit; color:inherit; cursor:pointer; border:none; background:none }
 button { padding:0; display:inline-flex; justify-content:center; align-items:center; gap:.55rem; font-weight:600; transition:background .15s, color .15s, transform .15s, box-shadow .15s; }
 button:active:not(:disabled) { transform:scale(.97) }
@@ -104,7 +110,8 @@ kbd { display:inline-grid; place-content:center; height:1.58rem; min-width:1.58r
 #game.live nav button:not(#sound) { opacity:.5; pointer-events:none; }
 #game.live #action { background:#101622bd; box-shadow:inset 0 0 0 1px #fff7; color:white; font-size:1.15rem; height:3.25rem; padding:0 1.6rem; backdrop-filter:blur(14px); }
 #game.live .a-key { font-size:.8rem; background:white; color:#121922; border-radius:.58rem .58rem .3rem .3rem; width:1.95rem; height:1.5rem; }
-#game.live .hints { display:none }
+/* Reserve the hint row so a second tap in the same place still swings. */
+#game.live .hints { visibility:hidden }
 #result,.notification,.stop-auto {
   position:absolute; left:50%; transform:translateX(-50%); top:var(--bottom);
   box-shadow:0 8px 24px #090d1826; border:1px solid #ffffff40;
@@ -212,7 +219,10 @@ kbd { display:inline-grid; place-content:center; height:1.58rem; min-width:1.58r
 }
 @media(max-aspect-ratio:19/20){
   :root { --bottom:max(14px,env(safe-area-inset-bottom)); --side:2.85vw; }
-  .stadium { background-size:158dvh 100%; background-position:center -9.4dvh; background-color:#1c1720; }
+  .stadium { background-size:158vh 100%; background-position:center -9.4vh; background-color:#1c1720; }
+  @supports (height:100dvh) {
+    .stadium { background-size:158dvh 100%; background-position:center -9.4dvh; }
+  }
   .shade { background:linear-gradient(#0c152e6b,transparent 22%,transparent 65%,#0c111e 92%); }
   .hud { align-items:stretch; gap:2vw; }
   .glass { width:calc(50% - 1vw); flex:1 1 0; min-width:0; }
@@ -229,7 +239,6 @@ kbd { display:inline-grid; place-content:center; height:1.58rem; min-width:1.58r
   .notification { top:23%; }
   .stop-auto,#game.live #stopAuto { bottom:calc(var(--bottom) + 11rem); left:auto; right:var(--side); transform:none; width:8rem; font-size:.8rem; padding:.7rem .5rem; }
   .stop-auto:active:not(:disabled) { transform:none; }
-  #game.live .play { bottom:11rem; }
 }
 @media(max-width:620px){
   h1 { font-size:1.74rem; }
@@ -246,12 +255,14 @@ kbd { display:inline-grid; place-content:center; height:1.58rem; min-width:1.58r
   .metrics em { font-size:.6rem; }
   .metrics small { font-size:.6rem; letter-spacing:.03em; }
   .stats-card .metrics { padding-right:0; }
-  .play { bottom:9.85rem; }
   #read { max-width:27vw; padding:.6rem; bottom:calc(var(--bottom) + 10.2rem); }
   #read span { display:none; }
   #read b { margin:0; line-height:1.3; font-size:.75rem; }
   #read svg { display:none; }
   #game:has(.stop-auto:not([hidden])) #read { display:none; }
+}
+@media(max-width:620px) and (max-aspect-ratio:19/20){
+  .play { bottom:9.85rem; }
 }
 @media(max-width:655px) and (min-aspect-ratio:19/20){
   :root { --side:8px; }
@@ -269,7 +280,6 @@ kbd { display:inline-grid; place-content:center; height:1.58rem; min-width:1.58r
   #result { top:7.7rem; }
   .modes { gap:.24rem; bottom:calc(100% + .75rem); }
   .modes button { height:2rem; }
-  #game.live .play { bottom:9.6rem; }
 }
 @media(max-height:460px) and (min-aspect-ratio:19/20){
   .play .hints { display:none; }
@@ -295,4 +305,19 @@ kbd { display:inline-grid; place-content:center; height:1.58rem; min-width:1.58r
   .hints { gap:.75rem; font-size:.76rem; }
   #aimHint kbd+ kbd { margin-left:.15rem; }
   .hints kbd { min-width:1.32rem; height:1.32rem; font-size:.63rem; }
+}
+
+/* Leave the projected arc and fence visible until the play resolves. */
+#game.in-play .hud, #game.in-play .stop-auto { visibility:hidden; }
+#game.in-play .score { opacity:.24; }
+#result .wall-read { color:var(--accent); font-size:.84rem; }
+#panel.legacy[open] { position:fixed; inset:0; z-index:3; box-shadow:0 0 0 120vmax #06101ac9; }
+#panel:not([open]) { display:none; }
+
+#game[data-input=keyboard] .a-key { width:auto; height:1.65rem; padding:0 .54rem; font-size:.84rem; border-radius:.38rem; }
+#game[data-input=keyboard] .hints { gap:1.25rem; white-space:nowrap; }
+#game[data-input=touch] .a-key { display:none; }
+#game.live #action { min-height:3rem; }
+@media(max-aspect-ratio:19/20),(max-width:1100px){
+  #game[data-input=keyboard] .hints { gap:.62rem; font-size:.77rem; }
 }

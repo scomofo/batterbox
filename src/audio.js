@@ -199,7 +199,7 @@ export class BallparkAudio {
     this.sound(t + 0.023, 0.094, 0.15 * v, 2900, 1610, { noiseQ: 1.2 })
   }
 
-  contact({ outcome, exitMph, hit, fair, quality } = {}) {
+  contact({ exitMph, quality } = {}) {
     if (!this.audible) return
     this.stopPitch()
     const t = this.context.currentTime
@@ -212,6 +212,16 @@ export class BallparkAudio {
       this.sound(t, decay, gain * volume, hz * pitch, hz * pitch * 0.98)
     }
 
+    const swell = this.crowd.gain
+    swell.cancelScheduledValues(t)
+    swell.setValueAtTime(swell.value, t)
+    swell.linearRampToValueAtTime(1 + power, t + 0.35)
+    swell.setTargetAtTime(1, t + 0.65, 0.64)
+  }
+
+  crowdReaction({ outcome, hit, fair } = {}) {
+    if (!this.audible) return
+    const t = this.context.currentTime
     const homer = outcome === 'Home run'
     const cheer = homer ? 6 : hit ? 4.1 : fair ? 2 : 1.4
     const swell = this.crowd.gain

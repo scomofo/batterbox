@@ -1,3 +1,4 @@
+import { flightEnd, playDistance, sprayLabel } from './flight.js'
 import { ZONE } from './physics.js'
 
 const lime = '#c0fa37', muted = '#b7c2d0', bg = '#101822'
@@ -28,7 +29,6 @@ function spray(angle, carry) {
   const theta = angle * Math.PI / 180
   const scale = Math.min(.206, 62 / Math.abs(Math.sin(theta) * carry), 91 / carry)
   const dx = Math.sin(theta), dy = -Math.cos(theta)
-  const side = angle > 0 ? 'right' : 'left'
   return `<g transform="translate(426 130)">
     <path d="M0 0L-50 -50Q-37 -82 0 -82T50 -50Z" fill="#c0fa370f" stroke="#b7c2d096" stroke-width="1.5"/>
     <path d="M0 0L-25 -25Q0 -54 25 -25Z" fill="#ffffff15"/>
@@ -37,7 +37,7 @@ function spray(angle, carry) {
     <path d="M0 0L${round(dx * 59)} ${round(dy * 59)}" stroke="${lime}" stroke-dasharray="3 4" stroke-opacity=".6"/>
     <path d="M0 0L${round(dx * carry * scale)} ${round(dy * carry * scale)}" stroke="${lime}" stroke-width="2.4"/>
     ${dot(round(dx * carry * scale), round(dy * carry * scale))}
-  </g>${text(426, 153, Math.abs(angle) < .5 ? 'Center' : Math.round(Math.abs(angle)) + '° ' + side)}`
+  </g>${text(426, 153, sprayLabel(angle).replace('<', '&lt;'))}`
 }
 
 // Native SVG hover regions let the user read samples without installing
@@ -65,7 +65,7 @@ function inspect(points, seconds) {
 /** Project a reconstructed play into a side view and a small overhead or plate view. */
 export function trajectory(pitch, result) {
   const hit = result.contact
-  const duration = hit ? result.flightTime : pitch.duration
+  const duration = hit ? flightEnd(result) : pitch.duration
   const sample = hit ? result.flight : pitch.position
   const points = Array.from({ length: 81 }, (_, i) => {
     const { x, y, z } = sample(duration * (i / 80))
@@ -73,9 +73,9 @@ export function trajectory(pitch, result) {
     const distance = hit ? Math.hypot((x - pitch.target.x) / 12, z) : pitch.release.z - z
     return { distance, height: (y + 30) / 12 }
   })
-  const end = points.at(-1)
+  const end = points[points.length-1]
   const peak = points.reduce((best, p) => p.height > best.height ? p : best)
-  const wall = 398 - 68 * (Math.abs(result.sprayAngle) / 45) ** 1.7
+  const wall = result.wallDistance
   const showWall = result.fair && end.distance >= wall - 20
   const range = showWall ? Math.max(wall, end.distance) : end.distance
   const scale = 70 / Math.max(peak.height, hit ? 1 : 6)
@@ -87,12 +87,12 @@ export function trajectory(pitch, result) {
   const ticks = [0, .25, .5, .75, 1].map(r => project(r * range))
   const path = points.map(p => p.x + ' ' + p.y).join(' ')
   const apex = (peak.height >= 10 ? Math.round(peak.height) : round(peak.height)) + ' ft'
-  const carry = (hit && result.distance >= 10 ? result.distance : round(end.distance)) + ' ft'
+  const carry = (hit && result.distance >= 10 ? playDistance(result) : round(end.distance)) + ' ft'
   const heading = hit ? 'Ball flight' : 'Pitch flight'
   const time = duration.toFixed(2) + ' s'
   // SMIL parses hyphens in event references as negative time offsets.
   const id = 'batterboxFlight' + ++sequence
-  const wallX = project(wall), wallY = round(130 - 8 * scale)
+  const wallX = project(wall), wallY = round(130 - result.wallHeight * scale)
   const motion = !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
   return `<svg id="${id}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 166"

@@ -25,7 +25,7 @@ const takeBall = s => play(s, outside)
 const takeStrike = s => play(s, center)
 const foul = s => play(s, center, { time: center.duration + 0.07 })
 const miss = s => play(s, center, { time: center.duration + 0.15 })
-const homer = s => play(s, center, { time: center.duration })
+const homer = s => play(s, center, { time: center.duration, y: -1 })
 const groundout = s => play(s, center, { time: center.duration, y: 4 })
 
 test('two-strike fouls preserve the count, then a miss strikes out', () => {

@@ -1,14 +1,15 @@
 import './style.css'
 import { Scene } from './scene.js'
 import { Practice, pitchNames, barrel } from './practice.js'
-import { evaluateSwing, makePitch } from './physics.js'
+import { evaluateSwing, makePitch, makesContact } from './physics.js'
 import { TIPS } from './tips.js'
 import { Session } from './stats.js'
 import { BallparkAudio } from './audio.js'
 import { Panels } from './panels.js'
 import { $, byId, icon, number } from './icons.js'
 import { Controller } from './controller.js'
-import { PitchRecorder } from './recorder.js'
+import { PitchRecorder, CONTACT_HOLD_MS } from './recorder.js'
+import { flightClock, offWall, playDistance } from './flight.js'
 
 const practice=new Practice()
 const session=new Session()
@@ -24,9 +25,11 @@ const panels=new Panels(practice,session,refresh,clearPlay,setVolume)
 panels.replay=replayPitch
 panels.canRecord=()=>recorder.supported
 let replay=null, replayUntil=0, playbackSpeed=1, playedSwing=false
+let impactAt,flightStarted,landedAt
 let autoTimer, noticeTimer, releaseTime, released=false, lastVolume=80
 let keys=new Set()
-let lastInput='pad'
+let lastInput=window.matchMedia?.('(pointer: coarse)').matches?'touch':'keyboard'
+let tabFocus=false
 const clamp=(v,a,b)=>Math.min(Math.max(v,a),b)
 
 document.querySelectorAll('[data-icon]').forEach(el=>el.outerHTML=icon(el.dataset.icon))
@@ -36,11 +39,11 @@ const banner=$('#result')
 const root=$('#game')
 const activePanel=()=>$('#panel').open
 const pad=new Controller({
-  aim:(x,y)=>{if(!activePanel()){lastInput='pad';aim(x*14,-y*17)}},
+  aim:(x,y)=>{if(!activePanel()){input('pad');aim(x*14,-y*17)}},
   path:tilt=>{if(tilt===0||(!activePanel()&&!replay))game.path=tilt},
   press:button=>{
     audio.unlock()
-    lastInput='pad'
+    input('pad')
     if(activePanel()){ panels.input(button); return }
     switch(button){
       case 0: game.live?swing():start(); break
@@ -62,10 +65,26 @@ const pad=new Controller({
   connection:connected=>{
     $('#controls').classList.toggle('connected',connected)
     panels.connected=connected
+    if(connected||lastInput==='pad')input(connected?'pad':'keyboard')
     if(panels.view==='controls'&&activePanel())panels.show('controls')
     notify(connected?'Controller connected':'Controller disconnected')
   },
 })
+function input(device){
+  if(device===lastInput)return
+  lastInput=device
+  hints()
+}
+function hints(){
+  const pad=lastInput==='pad', touch=lastInput==='touch'
+  root.dataset.input=pad?'pad':touch?'touch':'keyboard'
+  $('.a-key').textContent=replay?'▶':pad?(game.live?'RT':'A'):game.live?'Space':'Enter'
+  $('#aimHint').innerHTML=settings.mode==='Simple'?icon('target')+' Auto aim'
+    :pad?'<kbd class="stick">LS</kbd> Aim <kbd class="stick">RS</kbd> Path'
+    :touch?'Drag to aim':'<kbd>← ↑ ↓ →</kbd> Aim <kbd>W / S</kbd> Path'
+  $('#swingHint').innerHTML=pad?'<kbd class="trigger">RT</kbd> Swing'
+    :touch?'Tap to swing':'<kbd>Space</kbd> Swing'
+}
 function notify(text,ms=2000){
   clearTimeout(noticeTimer)
   const el=$('.notification')
@@ -100,7 +119,7 @@ function refresh(){
   const simple=settings.mode==='Simple'
   $('#simple').setAttribute('aria-pressed',simple)
   $('#hard').setAttribute('aria-pressed',!simple)
-  $('#aimHint').innerHTML=simple?icon('target')+' Auto aim':'<kbd class="stick">LS</kbd> Aim <kbd class="stick">RS</kbd> Path'
+  hints()
   read.hidden=!settings.tips||!game.result
   score()
   practice.save()
@@ -109,7 +128,15 @@ function refresh(){
 function setPhase(live) {
   game.live=live
   root.classList.toggle('live',live)
-  $('.a-key').textContent=live?'RT':'A'
+  root.classList.remove('in-play')
+  if(live){
+    game.flightTime=0
+    game.resolved=false
+    game.connects=false
+    game.resetAt=null
+    impactAt=flightStarted=landedAt=null
+  }
+  hints()
   $('#actionText').textContent=live?'Swing':session.totals.pitches?'Next Pitch':'Start Pitch'
   action.disabled=false
 }
@@ -137,6 +164,8 @@ function open(view){
   if(game.live)return
   cancelAuto()
   keys.clear()
+  game.path=0
+  tabFocus=false
   panels.show(view)
 }
 function changePitch(delta) {
@@ -158,7 +187,7 @@ function switchMode(to=settings.mode==='Simple'?'Hard':'Simple'){
   game.path=0
   clearPlay()
   refresh()
-  notify(to==='Simple'?'Auto aim · Time your swing':'Manual aim · Left stick to aim, right stick for path')
+  notify(to==='Simple'?'Auto aim · Time your swing':lastInput==='pad'?'Left stick to aim · Right stick for path':lastInput==='touch'?'Drag to aim':'Arrows to aim · W / S for path · X to center')
 }
 function start(){
   if(game.live||activePanel())return
@@ -178,12 +207,15 @@ function start(){
   game.t=-1
   if(settings.mode==='Simple'||(lastInput==='pad'&&!pad.moving)) game.aim={x:0,y:0}
   released=false
-  releaseTime=performance.now()+1000
+  releaseTime=performance.now()+settings.windup*1000
   setPhase(true)
   $('#stopAuto').hidden=!settings.auto
 }
 function timeAt(now){
   const dt=(now-releaseTime)/1000
+  // Give the set and leg lift more time. Keep the arm whip at full speed
+  // and leave every pitch's release velocity and time to plate unchanged.
+  if(dt<-.22)return -.22+(dt+.22)*.78/(settings.windup-.22)
   return dt<0?dt:dt*playbackSpeed
 }
 function replayPitch(record,save){
@@ -196,19 +228,19 @@ function replayPitch(record,save){
   game.result=null
   replay=record
   replayUntil=0
-  playbackSpeed=save?1:.5
+  playbackSpeed=.5
   released=playedSwing=false
   banner.hidden=read.hidden=true
   game.t=-1
   setPhase(true)
+  game.connects=record.result.contact
   action.disabled=true
-  $('.a-key').textContent='▶'
   $('#actionText').textContent=save?'Recording':'Replay · 0.5×'
   if(save&&!recorder.start()){
     notify('Recording unavailable in this browser')
     $('#actionText').textContent='Replay'
   }
-  releaseTime=performance.now()+1000
+  releaseTime=performance.now()+settings.windup*1000
 }
 async function endReplay(){
   replayUntil=0
@@ -227,20 +259,53 @@ async function endReplay(){
   }catch{notify('Could not save the replay. Try Chrome or Edge.')}
 }
 function swing(){
-  if(!game.live || game.swing || replay)return
+  if(!game.live || game.swing || replay || game.result)return
   const t=timeAt(performance.now())
   if(t>game.pitch.duration+.04)return
   game.swing={time:t+.12,...barrel(game.pitch,settings.mode,game.aim,game.path),batter:settings.batter,batMph:settings.batMph}
+  game.connects=makesContact(game.pitch,game.swing)
   audio.swing()
   action.disabled=true
   $('#actionText').textContent='Swinging'
 }
-function complete(){
+function atPlate(now){
   const {pitch,swing}=game
   const r=game.result=evaluateSwing(pitch,swing)
-  if(r.contact) audio.contact(r)
-  else audio.catchBall(pitch.plateMph)
-  if(settings.vibration&&r.contact)pad.vibrate(r.quality)
+  if(!r.contact){
+    audio.catchBall(pitch.plateMph)
+    complete()
+    return
+  }
+  // Pin the collision to the same render tick for both moving objects,
+  // even when a frame boundary fell on either side of the plate.
+  impactAt=now
+  game.t=pitch.duration
+  root.classList.add('in-play')
+  audio.contact(r)
+  if(settings.vibration&&!replay)pad.vibrate(r.quality)
+}
+function advanceFlight(now){
+  const {result:r,pitch}=game
+  if(flightStarted==null){
+    if(now-impactAt<(replay?CONTACT_HOLD_MS:35)||recorder.holdingImpact(now))return
+    flightStarted=now
+  }
+  const elapsed=(now-flightStarted)/1000
+  const clock=flightClock(r,elapsed,!!replay)
+  game.t=pitch.duration+elapsed
+  game.flightTime=clock.time
+  if(!clock.finished)return
+  // Show even short, low drives at their last valid point before calling them.
+  landedAt??=now
+  if(now-landedAt<(offWall(r)?650:r.distance>=35?320:460))return
+  game.resetAt=game.t
+  complete()
+}
+function complete(){
+  const {pitch,swing,result:r}=game
+  game.resolved=true
+  if(r.contact)audio.crowdReaction(r)
+  root.classList.remove('in-play')
   const record=replay||session.add(pitch,r,swing)
   const {call}=record
   game.result.call=call
@@ -248,10 +313,14 @@ function complete(){
   const verdict=call||r.outcome
   const timing=r.swung?(r.timing+' · '+Math.abs(r.timingMs)+' ms'+(r.timingMs===0||Math.abs(r.timingMs)>35?'':r.timingMs<0?' early':' late')):r.description
   const detail=r.swung&&!r.contact?r.description:call?r.outcome:''
+  const wall=r.heightAtWall!=null
+    ?(r.clearsWall?`Cleared the ${Math.round(r.wallDistance)} ft fence by ${(r.heightAtWall-r.wallHeight).toFixed(1)} ft`
+      :`Hit the ${Math.round(r.wallDistance)} ft fence at ${r.heightAtWall.toFixed(1)} ft`):''
   const metric=(label,val)=>`<span><small>${label}</small><b>${val}</b></span>`
   banner.innerHTML=`<strong class="${r.hit||verdict==='Walk'?'accent':''}">${verdict}</strong>
     <p>${timing}${detail?' · '+detail:''}</p>
-    ${r.contact?`<div class="contact">${metric('Exit velo',r.exitMph+' mph')}${metric('Launch',r.launchAngle+'°')}${metric('Carry',r.distance+' ft')}</div>`:''}
+    ${r.contact?`<div class="contact">${metric('Exit velo',r.exitMph+' mph')}${metric('Launch',r.launchAngle+'°')}${metric(offWall(r)?'To wall':'Carry',playDistance(r)+' ft')}</div>`:''}
+    ${wall?`<p class="wall-read">${wall}</p>`:''}
     <p class="reveal">${pitchNames[pitch.id]} · ${pitch.mph} mph · ${number(pitch.rpm)} rpm</p>
     <button id="review">${icon('pulse')} Flight &amp; replay ${icon('right')}</button>`
   $('#review').onclick=()=>{
@@ -286,10 +355,14 @@ function frame(now){
       aim(game.aim.x+dx*dt*32,game.aim.y+dy*dt*32)
     }
     if(game.pitch){
-      game.t=timeAt(now)
+      if(game.result?.contact){
+        if(!game.resolved)advanceFlight(now)
+        else game.t=game.pitch.duration+(now-flightStarted)/1000
+      }else game.t=timeAt(now)
       if(game.live&&!game.result){
         if(!replay&&game.swing&&settings.mode==='Hard'&&game.t<=game.swing.time){
           Object.assign(game.swing,barrel(game.pitch,'Hard',game.aim,game.path))
+          game.connects=makesContact(game.pitch,game.swing)
         }
         if(replay&&game.swing&&!playedSwing&&game.t>=game.swing.time-.12){
           playedSwing=true
@@ -299,12 +372,12 @@ function frame(now){
           released=true
           audio.pitch(Math.max(.01,game.pitch.duration-game.t)/playbackSpeed,game.pitch.mph,game.pitch.rpm)
         }
-        if(game.t>=game.pitch.duration+(game.swing?0:.035))complete()
+        if(game.t>=game.pitch.duration+(game.connects?0:.035))atPlate(now)
       }
     }
   }
   scene.render(game,now)
-  if(recorder.active)recorder.frame(game)
+  if(recorder.active)recorder.frame(game,{showScore:game.resolved,impact:game.result?.contact&&game.flightTime===0})
   if(replay&&replayUntil&&now>=replayUntil)endReplay()
   requestAnimationFrame(frame)
 }
@@ -334,13 +407,14 @@ action.onpointerdown=e=>{if(e.button===0&&game.live)swing()}
 action.onclick=e=>{if(game.live)swing();else if(!action.disabled)start()}
 document.addEventListener('pointerdown',e=>{
   audio.unlock()
-  if(e.pointerType!=='touch')lastInput='mouse'
+  tabFocus=false
+  input(e.pointerType==='touch'?'touch':'mouse')
 },true)
 const field=$('#field')
 function point(e){
   const a=scene.fromScreen(e.clientX,e.clientY)
   if(Math.abs(a.x)<19&&Math.abs(a.y)<22){
-    lastInput='mouse'
+    input(e.pointerType==='touch'?'touch':'mouse')
     aim(a.x,a.y)
   }
 }
@@ -353,18 +427,42 @@ document.addEventListener('keydown',e=>{
   if(e.altKey||e.ctrlKey||e.metaKey)return
   audio.unlock()
   if(activePanel())return
-  if(!replay&&(e.code==='KeyW'||e.code==='KeyS')){game.path=e.code==='KeyW'?1:-1;return}
-  if(e.code.startsWith('Arrow')) {
-    e.preventDefault();lastInput='keyboard';keys.add(e.code);return
-  }
-  if(e.code==='Tab')return
-  if((e.code==='Space'||e.code==='Enter') && document.activeElement.matches('button:focus-visible')&&!game.live&&document.activeElement!==action) return
-  if(e.code==='Space'||e.code==='Enter') e.preventDefault()
+  if(e.code==='Tab'){tabFocus=true;return}
+  // Only explicit Tab navigation gives a HUD button the next activation.
+  // A previous click on Hard or Mute must never eat the first Space.
+  const activate=e.code==='Space'||e.code==='Enter'||e.code==='NumpadEnter'
+  if(activate&&tabFocus&&!game.live&&document.activeElement?.tagName==='BUTTON'&&document.activeElement!==action)return
+  if(activate||e.code.startsWith('Arrow'))e.preventDefault()
   if(e.repeat)return
-  lastInput='keyboard'
+  tabFocus=false
+  input('keyboard')
+  if(e.code.startsWith('Arrow')){
+    keys.add(e.code)
+    const dx=Number(e.code==='ArrowRight')-Number(e.code==='ArrowLeft')
+    const dy=Number(e.code==='ArrowUp')-Number(e.code==='ArrowDown')
+    aim(game.aim.x+dx,game.aim.y+dy)
+    return
+  }
+  if(!replay&&(e.code==='KeyW'||e.code==='KeyS')){
+    keys.add(e.code)
+    keyboardPath()
+    return
+  }
   switch(e.code){
+    case 'NumpadEnter':
     case 'Enter': start();break
     case 'Space': game.live?swing():start();break
+    case 'KeyX': aim(0,0);break
+    case 'BracketLeft': changePitch(-1);break
+    case 'BracketRight': changePitch(1);break
+    case 'KeyT': open('stats');break
+    case 'KeyO': open('settings');break
+    case 'KeyV':
+      if(session.records.length){
+        panels.index=session.records.length-1
+        open('record')
+      }else if(!game.live)notify('Take a pitch or swing to begin')
+      break
     case 'KeyM': $('#sound').click();break
     case 'KeyF': $('#fullscreen').click();break
     case 'KeyP': open('tune');break
@@ -377,9 +475,12 @@ document.addEventListener('keydown',e=>{
     case 'Escape': stopAuto();break
   }
 })
+function keyboardPath(){
+  game.path=Number(keys.has('KeyW'))-Number(keys.has('KeyS'))
+}
 document.addEventListener('keyup',e=>{
   keys.delete(e.code)
-  if(e.code==='KeyW'||e.code==='KeyS')game.path=0
+  if(e.code==='KeyW'||e.code==='KeyS')keyboardPath()
 })
 window.addEventListener('blur',()=>{keys.clear();game.path=0})
 document.addEventListener('visibilitychange',()=>{
@@ -387,7 +488,13 @@ document.addEventListener('visibilitychange',()=>{
     cancelAuto()
     audio.stopPitch()
     audio.setVolume(0)
-    if(game.live)clearPlay()
+    if(game.live){
+      if(!replay&&game.result?.contact&&!game.resolved){
+        session.add(game.pitch,game.result,game.swing)
+        score()
+      }
+      clearPlay()
+    }
   }else setVolume()
 })
 refresh()

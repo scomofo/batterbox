@@ -1,29 +1,31 @@
+import { offWall, playDistance } from './flight.js'
 // Record only the game. No screen capture, device permissions or network uploads.
 const lime = '#c0fa37'
 const muted = '#c0cad7'
 const videoTypes = ['video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4']
+export const CONTACT_HOLD_MS = 180
 
-function surface(width, height) {
+function surface(width, height, alpha = false) {
   const canvas = document.createElement('canvas')
   canvas.width = width
   canvas.height = height
-  return canvas.getContext('2d')
+  return canvas.getContext('2d', { alpha })
 }
 
 // Cache the static park so capturing each frame only requires compositing it
 // with the transparent playfield. Match the responsive crop used by Scene.
-function backdrop(park, width, height) {
+function backdrop(park, width, height, portrait) {
   const c = surface(width, height)
   const span = Math.max(width, 1.58 * height)
-  const top = width / height < 0.95 ? -0.094 * height : 0
+  const top = portrait ? -0.094 * height : 0
   c.fillStyle = '#141c2a'
   c.fillRect(0, 0, width, height)
   c.drawImage(park, (width - span) / 2, top, span, height)
   const shade = c.createLinearGradient(0, 0, 0, height)
   shade.addColorStop(0, '#020a1d85')
   shade.addColorStop(0.22, 'transparent')
-  shade.addColorStop(0.72, 'transparent')
-  shade.addColorStop(1, '#050911bc')
+  shade.addColorStop(portrait ? 0.65 : 0.72, 'transparent')
+  shade.addColorStop(portrait ? 0.92 : 1, portrait ? '#0c111e' : '#050911bc')
   c.fillStyle = shade
   c.fillRect(0, 0, width, height)
 
@@ -39,7 +41,7 @@ function backdrop(park, width, height) {
 }
 
 function scoreboard(pitch, result) {
-  const c = surface(1200, 240)
+  const c = surface(1200, 240, true)
   c.scale(2, 2)
   c.fillStyle = '#0a1221ec'
   c.beginPath()
@@ -64,9 +66,15 @@ function scoreboard(pitch, result) {
     : 'Take'
   const columns = result.contact
     ? [['TIMING', timing], ['EXIT VELO', result.exitMph + ' mph'],
-      ['LAUNCH ANGLE', result.launchAngle + '°'], ['DISTANCE', result.distance + ' ft']]
+      ['LAUNCH', result.launchAngle + '°'], [offWall(result) ? 'TO WALL' : 'CARRY', playDistance(result) + ' ft']]
     : [['TIMING', timing], ['PITCH LOCATION', result.inZone ? 'In zone' : 'Outside zone'],
       ['READ', result.description]]
+  if (result.contact && Number.isFinite(result.heightAtWall) && Number.isFinite(result.wallHeight)) {
+    const clearance = result.heightAtWall - result.wallHeight
+    columns.push(result.clearsWall
+      ? ['ABOVE WALL', clearance.toFixed(1) + ' ft']
+      : ['OFF WALL', result.heightAtWall.toFixed(1) + ' ft'])
+  }
   c.textAlign = 'center'
   columns.forEach(([label, value], index) => {
     const x = 600 * (index + 0.5) / columns.length
@@ -110,15 +118,16 @@ export class PitchRecorder {
     }
     try {
       const c = surface(w, h)
-      const park = backdrop(this.park, w, h)
-      stream = c.canvas.captureStream(60)
+      // Keep encoding light during the windup and flight. Ask for extra
+      // frames around the swing when the browser supports it.
+      stream = c.canvas.captureStream(30)
       detach = this.audio?.recordInto(stream)
-      const options = { videoBitsPerSecond: 5_000_000 }
+      const options = { videoBitsPerSecond: 6_000_000 }
       const mime = videoTypes.find(type => MediaRecorder.isTypeSupported?.(type))
       if (mime) options.mimeType = mime
       const recorder = new MediaRecorder(stream, options)
       const parts = []
-      const clip = { c, park, recorder }
+      const clip = { c, recorder, video: stream.getVideoTracks()[0], impactFrames: 0 }
       clip.done = new Promise(resolve => {
         recorder.ondataavailable = e => { if (e.data.size) parts.push(e.data) }
         recorder.onerror = e => { clip.error = e.error || new Error('Video encoding failed') }
@@ -138,16 +147,45 @@ export class PitchRecorder {
     }
   }
 
-  frame(game) {
+  // Never advance past impact after just one draw. A busy browser can drop
+  // that draw before MediaRecorder has a chance to encode it.
+  holdingImpact(now = performance.now()) {
+    const clip = this.active
+    if (!clip?.impactFrames || clip.error || clip.recorder.state !== 'recording') return false
+    return clip.impactFrames < 3 || now - clip.impactStart < CONTACT_HOLD_MS
+  }
+
+  frame(game, { showScore, impact = false } = {}) {
     const clip = this.active
     if (!clip || !game.pitch || clip.error) return
-    const { c, park } = clip
+    const { c } = clip
     const { width, height } = c.canvas
-    c.drawImage(park, 0, 0)
-    c.drawImage(this.field, 0, 0, width, height)
-    if (game.result) {
+    const field = this.field
+    if (!field.width || !field.height) return
+    // The stream dimensions must stay fixed. If the window rotates, fit the
+    // entire new view inside the existing frame, keeping the park aligned.
+    const ratio = field.width / field.height
+    if (clip.ratio !== ratio) {
+      clip.ratio = ratio
+      const w = Math.round(Math.min(width, height * ratio))
+      const h = Math.round(Math.min(height, width / ratio))
+      clip.park = backdrop(this.park, w, h, ratio < 0.95)
+      clip.x = Math.floor((width - w) / 2)
+      clip.y = Math.floor((height - h) / 2)
+      c.fillStyle = '#0a1221'
+      c.fillRect(0, 0, width, height)
+    }
+    if (impact) {
+      clip.impactStart ??= performance.now()
+      clip.impactFrames++
+    }
+    if (impact || Math.abs(game.t - game.pitch.duration) <= 0.16) clip.video.requestFrame?.()
+    const { park, x, y } = clip
+    c.drawImage(park, x, y)
+    c.drawImage(field, x, y, park.width, park.height)
+    if (game.result && !impact && showScore) {
       clip.board ??= scoreboard(game.pitch, game.result)
-      const size = Math.min(width * 0.94, height * 0.84)
+      const size = Math.min(width * 0.94, height * 0.9)
       c.drawImage(clip.board, (width - size) / 2, height * 0.965 - size / 5, size, size / 5)
     }
   }

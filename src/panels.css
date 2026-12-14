@@ -79,3 +79,5 @@
   #panel { max-height:95dvh }
   .stat-grid small { font-size:.7rem; }
 }
+
+@supports not (height:100dvh) { #panel { max-height:90vh; } }

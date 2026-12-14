@@ -1,3 +1,4 @@
+import { offWall, playDistance, sprayLabel } from './flight.js'
 import { $, icon, esc, signed, number } from './icons.js'
 import { PITCHES, makePitch, evaluateSwing } from './physics.js'
 import { ROSTER, AA } from './roster.js'
@@ -46,6 +47,25 @@ export class Panels {
     this.el.oninput=e=>this.oninput(e.target)
     this.el.onclick=e=>this.click(e)
     this.el.onclose=()=>{this.refresh();document.activeElement?.blur()}
+    if(typeof this.el.showModal!=='function'){
+      const panel=this.el
+      panel.classList.add('legacy')
+      panel.showModal=()=>{
+        panel.open=true
+        panel.setAttribute('open','')
+        $('#game').style.pointerEvents='none'
+        panel.querySelector('button')?.focus()
+      }
+      panel.close=()=>{
+        panel.open=false
+        panel.removeAttribute('open')
+        $('#game').style.pointerEvents=''
+        panel.onclose()
+      }
+      document.addEventListener('keydown',e=>{
+        if(panel.open&&e.key==='Escape'){e.stopImmediatePropagation();this.close()}
+      })
+    }
     this.el.addEventListener('pointermove',()=>this.el.querySelector('.pad-focus')?.classList.remove('pad-focus'))
   }
   show(view){
@@ -130,6 +150,7 @@ export class Panels {
     return select('mode','Swing mode',s.mode,['Simple','Hard'])+
       select('batter','Batting side',s.batter,hands)+
       select('hand','Pitching hand',this.p.hand,hands)+
+      select('windup','Windup to release',s.windup,[[1,'1.0 s'],[1.6,'1.6 s'],[2,'2.0 s'],[2.5,'2.5 s']])+
       select('speed','Pitch playback speed',s.speed,[[1,'Real time'],[.75,'75%'],[.5,'50%'],[.25,'25%']])+
       range('batMph',s.batMph,'Bat speed',' mph',45,90)+
       range('volume',s.volume,'Volume','%',0,100)+
@@ -172,21 +193,22 @@ export class Panels {
       <div class="verdict">${record.call||r.outcome}</div>`+
       desc(esc(record.pitch.profile)+' · '+p.hand+'HP · '+esc(record.pitch.mode??'Hard')+' · '+timing(r)+' · '+r.description)+
       trajectory(p,r)+
-      (r.contact?statGrid([['Exit velo',r.exitMph+' mph'],['Launch',r.launchAngle+'°'],['Carry',r.distance+' ft'],['Spray',signed(r.sprayAngle)+'°']]):'')+
+      (r.heightAtWall!=null?desc(`At the ${Math.round(r.wallDistance)} ft fence, the ball was ${r.heightAtWall.toFixed(1)} ft high. The fence is ${r.wallHeight} ft high.`):'')+
+      (r.contact?statGrid([['Exit velo',r.exitMph+' mph'],['Launch',r.launchAngle+'°'],[offWall(r)?'To wall':'Carry',playDistance(r)+' ft'],['Spray',esc(sprayLabel(r.sprayAngle))]]):'')+
       statGrid([['Spin rate',number(p.rpm)],['Arm slot',p.armSlot+'°'],['Horizontal',signed(p.breakX)+'″'],['Vertical',signed(p.breakY)+'″']])+
       desc(TIPS[p.id])+
-      action('replay','Replay at half speed','primary')+
+      action('replay','Replay with slow-motion contact','primary')+
       (this.canRecord?.()?action('save','Record replay & save video'):'')+
       link('log','All pitches')
   }
   controls(){
     const combos=[
       ['Start pitch','A / ✕','Enter'],['Swing','RT / R2','Space / click'],['Simple / Hard','LT / L2','D'],['Aim (Hard)','Left stick','Mouse / arrows'],['Path (Hard)','Right stick ↕','W / S'],
-      ['Blind Mix','B / ○','B'],['Pitch settings','X / □','P'],['Session stats','Y / △','H (history)'],
-      ['Pitcher profiles','D-pad ↑','R'],['Pitch guide','D-pad ↓','G'],['Change pitch','LB / RB','Pitch menu'],
-      ['Settings','Start','Gear icon'],['Controls','View','C'],['Navigate','D-pad','Tab / arrows'],['Select or back','A / B','Enter / Esc']]
-    return `<div class="device">${icon('gamepad')}${this.connected?'Controller connected':'Press any button on your controller to connect'}</div>`+
-      desc('In Simple mode, time your swing and the bat tracks the ball. In Hard mode, aim the barrel through contact and tilt the right stick up to lift the ball or down for a flatter swing.')+
+      ['Blind Mix','B / ○','B'],['Pitch settings','X / □','P'],['Session stats','Y / △','T'],['Pitch history','—','H'],['Last pitch review','—','V'],['Center aim','—','X'],
+      ['Pitcher profiles','D-pad ↑','R'],['Pitch guide','D-pad ↓','G'],['Change pitch','LB / RB','[ / ]'],
+      ['Settings','Start','O'],['Controls','View','C'],['Mute / fullscreen','—','M / F'],['Navigate','D-pad','Tab / arrows'],['Select or back','A / B','Enter / Esc']]
+    return `<div class="device">${icon('gamepad')}${this.connected?'Controller connected':'Keyboard ready · Press a gamepad button to connect'}</div>`+
+      desc('Press Enter to start a pitch and Space to swing. Simple aims for you. Press D for Hard, then use the arrows to aim. Hold W to swing up or S to swing down. Press X to center the barrel.')+
       desc('Start your swing about 120 ms before the ball arrives, or let it pass. On a touch screen, drag to aim and tap Swing.')+
       `<div class="controls-list">${[['Action','Gamepad','Keyboard'],...combos].map(row=>`<div>${row.map(item=>`<span>${item}</span>`).join('')}</div>`).join('')}</div>`+
       desc('Use a standard Xbox or PlayStation controller in a compatible browser. Click once to allow audio. In menus, press up or down to move and left or right to adjust.')+
@@ -205,7 +227,7 @@ export class Panels {
       el.style.setProperty('--pct',(v-el.min)*100/(el.max-el.min)+'%')
     }
     if(this.view==='tune')this.breaks()
-    if(!['volume','batMph','speed'].includes(key)){p.prepare();this.clear()}
+    if(!['volume','batMph','speed','windup'].includes(key)){p.prepare();this.clear()}
     this.refresh()
   }
   click(e){

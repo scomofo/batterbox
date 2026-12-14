@@ -1,0 +1,112 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { swingPose, plateScale } from '../src/swing.js'
+import { flightClock, flightEnd, flightPoint, playDistance } from '../src/flight.js'
+import { evaluateSwing, makePitch } from '../src/physics.js'
+import { trajectory } from '../src/trajectory.js'
+
+function viewport(w=1280,h=720) {
+  const portrait=w/h<.95
+  return {w,h,center:{x:w/2,y:h*(portrait?.545:.653)},scale:Math.min(h*(portrait?.0094:.0103),w*.018)}
+}
+
+const close=(actual,expected,tolerance=.0001)=>assert.ok(Math.abs(actual-expected)<tolerance,actual+' vs '+expected)
+
+test('the contact patch and batted ball meet at the projected plate on both sides',()=>{
+  for(const view of [viewport(),viewport(390,844),viewport(844,390)]){
+    for(const batter of ['R','L']){
+      for(const [x,y] of [[-7,9],[0,0],[8,-9]]){
+        const pitch=makePitch({target:{x,y}})
+        for(const timing of [-.04,0,.02]){
+          const swing={time:pitch.duration+timing,x,y:y-1,attack:8,batter}
+          const result=evaluateSwing(pitch,swing)
+          assert.ok(result.contact)
+          const pose=swingPose(view,{pitch,swing,result,settings:{batter},t:pitch.duration},0)
+          const pt=flightPoint(view,pitch,result,0)
+          close(pt.x,view.center.x+x*view.scale)
+          close(pt.y,view.center.y-y*view.scale)
+          close(pose.sweet.x,pt.x)
+          assert.ok(pose.sweet.y>=pt.y&&pose.sweet.y-pt.y<pt.r)
+          close(pt.r,1.45*plateScale(view))
+          assert.ok(pose.width<pt.r*2&&pose.width>pt.r*1.7)
+        }
+      }
+    }
+  }
+})
+
+test('the bat turns through contact continuously, with both hands on its axis',()=>{
+  const pitch=makePitch()
+  for(const view of [viewport(),viewport(390,844)]){
+    const game={pitch,swing:{time:pitch.duration,x:0,y:0,attack:8},connects:true}
+    let prev
+    for(let i=-119;i<300;i++){
+      game.t=pitch.duration+i/1000
+      const [right,left]=['R','L'].map(batter=>swingPose(view,{...game,settings:{batter}},1000+i))
+      close(right.x+left.x,view.w)
+      close(right.tip.x+left.tip.x,view.w)
+      close(right.tip.y,left.tip.y)
+      assert.ok(right.len>0&&right.width>0)
+      if(prev)assert.ok(Math.hypot(prev.x-right.tip.x,prev.y-right.tip.y)<view.h*.04)
+      prev=right.tip
+      for(const hand of right.hands){
+        const dx=hand.x-right.x,dy=hand.y-right.y
+        close(dx*Math.cos(right.a)+dy*Math.sin(right.a),0)
+        assert.ok(Math.hypot(dx,dy)<right.len*.30)
+      }
+    }
+  }
+})
+
+test('third-base line corresponds to 45 degrees and foul balls stay outside it',()=>{
+  const view=viewport()
+  const pitch=makePitch()
+  for(const angle of [-52,-45,-25,0,25,45,52]){
+    const result=evaluateSwing(pitch,{time:pitch.duration+angle/750})
+    close(result.sprayAngle,angle)
+    assert.equal(result.fair,Math.abs(angle)<=45)
+    for(const fraction of [.2,.6,1]){
+      const p=flightPoint(view,pitch,result,fraction*result.flightTime)
+      const chalk=(.987-p.ground/view.h)*view.w*.566/.482
+      const lateral=Math.abs(p.x-view.w/2)
+      if(Math.abs(angle)===45)close(lateral,chalk)
+      else assert.equal(lateral<chalk,result.fair)
+    }
+  }
+})
+
+test('on-field, replay and chart agree on a lineout, a wall strike and a home run',()=>{
+  const pitch=makePitch()
+  const hit=(time,y=0)=>evaluateSwing(pitch,{time:pitch.duration+time,x:0,y,attack:8})
+  const liner=hit(.001), wall=hit(.008), homer=hit(0,-1)
+  assert.equal(liner.outcome,'Lineout')
+  assert.equal(wall.outcome,'Double')
+  assert.equal(homer.outcome,'Home run')
+  assert.equal(playDistance(wall),Math.round(wall.wallDistance))
+  assert.ok(playDistance(wall)<wall.distance)
+  const view=viewport()
+  for(const r of [liner,wall,homer]){
+    const end=flightEnd(r)
+    for(const replay of [true,false]){
+      let prev=-1, atWall=0
+      for(let i=0;i<1000;i++){
+        const {time,finished}=flightClock(r,i*.02,replay)
+        assert.ok(time>=prev&&time<=end)
+        if(time===r.wallTime)atWall++
+        prev=time
+        if(finished)break
+      }
+      close(prev,end)
+      if(r.clearsWall)assert.ok(atWall>=20)
+    }
+    if(r.wallTime){
+      const point=flightPoint(view,pitch,r,r.wallTime)
+      close(point.high,r.heightAtWall)
+      close(point.d,r.wallDistance)
+      assert.equal(point.y<view.h*.48,r.clearsWall)
+    }
+    const chart=trajectory(pitch,r)
+    assert.ok(!/Infinity|NaN/.test(chart))
+    assert.ok(chart.includes(playDistance(r)+' ft in '+end.toFixed(2)+' s'))
+  }
+})

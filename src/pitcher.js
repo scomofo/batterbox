@@ -321,7 +321,7 @@ function shadow(c, px, driveX, driveY, frontX, frontY, light) {
   contact(frontX+3,frontY,201+9*weight);
 }
 
-export function drawPitcher(c, x, groundY, height, t = -1, leftHanded = false, armSlot = 55, idleSeconds = 0) {
+export function drawPitcher(c, x, groundY, height, t = -1, leftHanded = false, armSlot = 55, idleSeconds = 0, tracking = null) {
   t = Math.max(-1, Math.min(1.4,t));
   const light = leftHanded ? -1 : 1;
   // Blend idle motion out during the rock back, then in as the hands reunite.
@@ -331,8 +331,28 @@ export function drawPitcher(c, x, groundY, height, t = -1, leftHanded = false, a
   const shift = idle*Math.sin(idleSeconds*1.21);
   const lift = 1.65*breath + idle*.35*Math.sin(idleSeconds*3.7);
   let [px,py,sx,sy,tilt,turn,hx,hy] = pose(body,t);
-  const [rkx,rky,rax,ray,rroll,lkx,lky,lax,lay,lroll] = pose(legs,t);
+  let [rkx,rky,rax,ray,rroll,lkx,lky,lax,lay,lroll] = pose(legs,t);
   let [ex,ey,fx,fy,gex,gey,gx,gy,gr] = pose(arms,t);
+  // Step out of the lane after the follow-through. Plant the outside
+  // foot first and let the trailing foot catch up. Reverse on the reset.
+  if (tracking) {
+    const {side,since,returning} = tracking;
+    const progress = Math.min(since-.1, .7-returning);
+    const dir = side*light;
+    const step = ease(progress/.7);
+    const lead = ease(progress/.46), trail = ease((progress-.22)/.48);
+    const right = dir<0?lead:trail, left = dir<0?trail:lead;
+    const shift = dir*65*step;
+    rax += dir*65*right; ray -= 9*Math.sin(Math.PI*right);
+    lax += dir*65*left; lay -= 9*Math.sin(Math.PI*left);
+    rkx += .46*shift + .54*dir*65*right;
+    lkx += .46*shift + .54*dir*65*left;
+    px += shift; sx += shift; ex += shift; fx += shift; gex += shift; gx += shift;
+    turn += (-dir*.76-turn)*step;
+    hx -= dir*5*step;
+    fx -= 17*step; fy += 49*step;
+    gx += 20*step; gy += 54*step;
+  }
   px += .7*shift;
   sx += 1.3*shift;
   sy -= lift*.7;

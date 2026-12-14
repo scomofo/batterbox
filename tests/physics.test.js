@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { PITCHES, ZONE, makePitch, evaluateSwing, releasePoint } from '../src/physics.js'
+import { barrel } from '../src/practice.js'
 
 function near(actual, expected, tolerance = 0.001) {
   assert.ok(Math.abs(actual - expected) < tolerance, actual + ' differs from ' + expected)
@@ -109,18 +110,158 @@ test('chasing, poor aim, timing errors, and foul contact count as strikes', () =
 test('bat speed, aim, timing, and batting side alter the contact result', () => {
   const p = makePitch()
   const swing = options => evaluateSwing(p, { time: p.duration, ...options })
-  const barrel = swing()
-  assert.equal(barrel.outcome, 'Home run')
-  assert.equal(barrel.bases, 4)
-  assert.ok(barrel.fair && barrel.hit && !barrel.strike)
-  assert.ok(barrel.distance > 400 && barrel.distance < 450)
-  assert.ok(barrel.exitMph > 100 && barrel.exitMph < 115)
-  assert.ok(swing({ batMph: 65 }).exitMph < barrel.exitMph)
+  const centered = swing()
+  assert.equal(centered.battedType, 'Line drive')
+  assert.ok(centered.fair && !centered.clearsWall)
+  assert.ok(centered.distance < centered.wallDistance)
+  assert.ok(centered.exitMph > 100 && centered.exitMph < 115)
+  assert.ok(swing({ batMph: 65 }).exitMph < centered.exitMph)
   assert.equal(swing({ y: 4 }).battedType, 'Ground ball')
   assert.equal(swing({ y: -5 }).outcome, 'Popout')
   const early = swing({ time: p.duration - 0.04 })
-  assert.ok(early.sprayAngle < 0 && early.exitMph < barrel.exitMph)
+  assert.ok(early.sprayAngle < 0 && early.exitMph < centered.exitMph)
   near(swing({ time: p.duration - 0.04, batter: 'L' }).sprayAngle, -early.sprayAngle)
+})
+
+test('Simple can drive a fastball out with timing, Hard can lift it with aim or bat path', () => {
+  const p = makePitch()
+  const simple = ms => evaluateSwing(p, { ...barrel(p, 'Simple'), time: p.duration + ms / 1000 })
+  const hard = (y, tilt) => evaluateSwing(p, {
+    ...barrel(p, 'Hard', { x: 0, y }, tilt), time: p.duration,
+  })
+  assert.equal(simple(-20).battedType, 'Ground ball')
+  assert.equal(simple(0).battedType, 'Line drive')
+  assert.equal(hard(1, 0).battedType, 'Ground ball')
+  assert.ok(hard(0, -1).launchAngle < hard(0, 0).launchAngle)
+  for (const r of [simple(12), hard(-1, 0), hard(0, .45)]) {
+    assert.equal(r.outcome, 'Home run')
+    assert.equal(r.bases, 4)
+    assert.ok(r.fair && r.hit && !r.strike && r.clearsWall)
+    assert.ok(r.launchAngle > 20 && r.launchAngle < 35)
+    assert.ok(r.distance > 400 && r.distance < 450)
+    assert.ok(r.wallTime > 0 && r.wallTime < r.flightTime)
+    assert.ok(r.heightAtWall - 1.45 / 12 > r.wallHeight)
+    const atWall = r.flight(r.wallTime)
+    near(Math.hypot(atWall.x / 12, atWall.z), r.wallDistance)
+    near((atWall.y + 30) / 12, r.heightAtWall)
+  }
+})
+
+test('exact wall crossing separates a grazing ball from one narrowly clearing the top', () => {
+  const p = makePitch()
+  const grazing = evaluateSwing(p, { time: p.duration + .00866 })
+  const over = evaluateSwing(p, { time: p.duration + .00870 })
+  assert.equal(grazing.wallHeight, 8)
+  assert.ok(grazing.heightAtWall > 8 && grazing.heightAtWall < 8 + 1.45 / 12)
+  assert.ok(grazing.distance > grazing.wallDistance)
+  assert.equal(grazing.clearsWall, false)
+  assert.equal(grazing.outcome, 'Double')
+  assert.ok(over.heightAtWall > 8 + 1.45 / 12)
+  assert.equal(over.outcome, 'Home run')
+  // The next simulation sample is already below the top of the wall.
+  const next = over.flight(Math.ceil(over.wallTime * 120) / 120)
+  assert.ok((next.y + 30) / 12 < over.wallHeight)
+})
+
+test('rounded carry at the fence is not evidence that the ball reached it', () => {
+  const p = makePitch()
+  const short = evaluateSwing(p, { time: p.duration, attack: 13.4 })
+  assert.equal(short.distance, short.wallDistance)
+  assert.ok(short.flight(short.flightTime).z < short.wallDistance)
+  assert.equal(short.wallTime, null)
+  assert.equal(short.heightAtWall, null)
+  assert.equal(short.clearsWall, false)
+})
+
+test('a ball over the foul pole is fair, an equally deep ball just wide is foul', () => {
+  const p = makePitch({ target: { x: 15, y: 0 } })
+  const drive = ms => evaluateSwing(p, {
+    time: p.duration + ms / 1000, x: 14, attack: 6, batMph: 90,
+  })
+  const line = drive(34.25 / .75)
+  const foul = drive(34.26 / .75)
+  assert.equal(line.sprayAngle, 45)
+  assert.equal(line.wallDistance, 330)
+  assert.equal(line.outcome, 'Home run')
+  assert.equal(foul.sprayAngle, 45.01)
+  assert.ok(foul.distance > 330)
+  assert.equal(foul.outcome, 'Foul ball')
+  assert.ok(!foul.fair && !foul.hit && !foul.clearsWall)
+  assert.equal(foul.heightAtWall, null)
+  assert.equal(foul.wallTime, null)
+  assert.equal(foul.wallDistance, null)
+})
+
+test('a grounder between second and third and a ball down the left line are fair', () => {
+  const p = makePitch()
+  const through = evaluateSwing(p, { time: p.duration - .032, batMph: 88 })
+  assert.equal(through.sprayAngle, -24)
+  assert.equal(through.battedType, 'Ground ball')
+  assert.equal(through.outcome, 'Single')
+  assert.ok(through.fair && through.hit && !through.strike)
+  const line = evaluateSwing(p, { time: p.duration - .060 })
+  assert.equal(line.sprayAngle, -45)
+  assert.ok(line.fair)
+  const outside = evaluateSwing(p, { time: p.duration - .06001 })
+  assert.ok(outside.sprayAngle < -45)
+  assert.equal(outside.outcome, 'Foul ball')
+})
+
+test('center field drives up to 13 degrees either side cannot earn triples', () => {
+  const p = makePitch()
+  const outcomes = new Set()
+  for (const angle of [-13, -9, -4, 0, 4, 9, 13]) {
+    for (const batMph of [50, 65, 74, 82, 90]) {
+      for (const y of [-4, -2, -1, 0, 1, 2]) {
+        const r = evaluateSwing(p, { time: p.duration + angle / 750, y, batMph })
+        near(r.sprayAngle, angle)
+        assert.ok(r.fair)
+        assert.notEqual(r.outcome, 'Triple')
+        outcomes.add(r.outcome)
+      }
+    }
+  }
+  assert.ok(outcomes.has('Double') && outcomes.has('Home run') && outcomes.has('Flyout'))
+})
+
+test('reaching third depends on pursuit and relay time, even at identical spray angles', () => {
+  const p = makePitch()
+  const gap = (batMph, batter) => evaluateSwing(p, { time: p.duration + .023, y: .5, batMph, batter })
+  const right = gap(68, 'R'), left = gap(68, 'L')
+  assert.ok(right.distance > 350 && right.wallTime === null)
+  assert.equal(right.outcome, 'Triple')
+  assert.equal(right.bases, 3)
+  near(right.sprayAngle, -left.sprayAngle)
+  assert.equal(right.distance, left.distance)
+  assert.equal(left.outcome, 'Double')
+  const deeper = gap(72, 'R')
+  assert.equal(deeper.sprayAngle, right.sprayAngle)
+  assert.ok(deeper.distance > right.distance)
+  assert.equal(deeper.outcome, 'Double')
+  // Earlier saves used only distance and a narrow band of spray angles.
+  const old = makePitch({ contactModel: 1 })
+  assert.equal(evaluateSwing(old, { time: old.duration + .024 }).outcome, 'Triple')
+  assert.equal(evaluateSwing(p, { time: p.duration + .024 }).outcome, 'Double')
+})
+
+test('pitch approach changes contact and saved swings replay identically across model versions', () => {
+  const fast = makePitch({ seed: .1 })
+  const curve = makePitch({ id: 'curveball', seed: .1 })
+  const swing = p => evaluateSwing(p, { time: p.duration + .012 })
+  assert.ok(curve.approachAngle > fast.approachAngle)
+  assert.ok(swing(fast).launchAngle > swing(curve).launchAngle)
+  const snapshot = value => JSON.parse(JSON.stringify(value))
+  const saved = snapshot(fast)
+  const replay = swing(makePitch(saved))
+  assert.deepEqual(snapshot(replay), snapshot(swing(fast)))
+  assert.deepEqual(replay.flight(replay.wallTime), swing(fast).flight(replay.wallTime))
+  delete saved.contactModel
+  delete saved.approachAngle
+  const original = evaluateSwing(makePitch(saved), { time: saved.duration })
+  assert.equal(original.launchAngle, 25)
+  assert.equal(original.exitMph, 106.9)
+  assert.equal(original.distance, 412)
+  assert.equal(original.outcome, 'Home run')
 })
 
 test('batted path starts at the contact point and ends at projected carry', () => {

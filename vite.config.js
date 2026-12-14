@@ -12,5 +12,5 @@ export default defineConfig({
       return html.replace('</body>', '<!--\n' + notices.join('\n') + '\n-->\n</body>')
     }
   }],
-  build: { assetsInlineLimit: 5_000_000 },
+  build: { target: 'es2020', assetsInlineLimit: 5_000_000 },
 })

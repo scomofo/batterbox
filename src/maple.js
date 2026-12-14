@@ -89,7 +89,7 @@ export function makeBat(endTilt=.105,roll=0){
     if(decalX>=0&&decalX<260&&decalY>=0&&decalY<680)
       stamp=logo[(decalY*260+decalX)*4+3]/255
     if((y>=826&&y<=832)||(y>=844&&y<=867)||(y>=879&&y<=885)) stamp=1
-    const leather=y>=1810
+    const leather=y>=1770
     const seam=leather?(y-u*9+400)%38:0
     if(leather)stamp=1
     const finish=1-stamp*.52
@@ -129,11 +129,54 @@ export function makeBat(endTilt=.105,roll=0){
   cap.addColorStop(.27,'#ffdc9b')
   cap.addColorStop(.9,'#b67a48')
   cap.addColorStop(1,'#996036')
-  disk(104,cap)
+  disk(103,cap)
   disk(73,'#fbd59a')
   const pocket=c.createLinearGradient(-22,-70,30,70)
   pocket.addColorStop(0,'#ab724a');pocket.addColorStop(.72,'#673c27');pocket.addColorStop(1,'#46281d')
   disk(67,pocket)
   c.restore()
   return bat
+}
+
+// Split the lathe along the shaft. Each band uses its own perspective
+// scale, so the handle, grip and barrel stay together through the turn.
+export function renderBat(c,bat,rolled,pose){
+  const {len,width:w,turn=0,tip,handScale,facing=.105}=pose
+  if(!tip){
+    c.drawImage(bat,-w/2,-len,w,len)
+    return
+  }
+  const near=handScale*23, far=tip.units
+  const slices=20
+  const end=d=>d*near/(d*near+(1-d)*far)
+  const band=t=>2.77*(near+(far-near)*t)
+  const draw=(image,alpha)=>{
+    c.globalAlpha=alpha
+    for(let i=0;i<slices;i++){
+      const a=i/slices,b=(i+1)/slices
+      const u=end(a),v=end(b)
+      const width=band((u+v)/2)
+      c.drawImage(image,0,(1-b)*height,image.width,height/slices,
+        -width/2,-v*len,width,(v-u)*len+.85)
+    }
+  }
+  if(turn<1)draw(bat,1)
+  if(turn>0)draw(rolled,turn)
+  c.globalAlpha=1
+  // The hollow end is only visible when the barrel faces the viewer.
+  if(facing>.04){
+    const r=far*1.19
+    c.save()
+    c.translate(0,-len+far*.28)
+    c.scale(1,facing)
+    const cap=c.createLinearGradient(-r,0,r,0)
+    for(const [stop,color] of [[0,'#ecb274'],[.25,'#ffe3af'],[.82,'#bb7e49'],[1,'#92522b']])cap.addColorStop(stop,color)
+    c.fillStyle=cap
+    c.beginPath();c.arc(0,0,r,0,Math.PI*2);c.fill()
+    const cup=c.createLinearGradient(0,-r,0,r)
+    cup.addColorStop(0,'#4b291a');cup.addColorStop(.65,'#996133');cup.addColorStop(1,'#f3c685')
+    c.fillStyle=cup
+    c.beginPath();c.arc(0,0,r*.68,0,Math.PI*2);c.fill()
+    c.restore()
+  }
 }

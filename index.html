@@ -2,16 +2,18 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#111820">
   <link rel="icon" href="./src/baseball.svg?inline">
   <title>BatterBox • Batting Simulator</title>
+  <noscript><style>#game { display:none }</style></noscript>
 </head>
 <body>
+  <noscript><p>BatterBox needs JavaScript to play. Open this page in a browser with JavaScript enabled.</p></noscript>
   <main id="game">
     <div class="stadium"></div>
     <div class="shade"></div>
-    <canvas id="field" aria-label="Batter's view. Aim with the left stick or move your pointer over the strike zone. Press the right trigger or Space to swing."></canvas>
+    <canvas id="field" aria-label="Batter's view. Enter starts a pitch. Press Space or the right trigger to swing. Aim with arrows, a pointer, or the left stick. C opens controls."></canvas>
     <header>
       <div class="brand">
       <h1 title="BatterBox">
@@ -32,11 +34,11 @@
         <button id="hard" title="Control the barrel and swing path. (LT or D)">Hard</button>
       </div>
       </div>
-      <button class="score" id="count" title="Count and session stats" aria-label="Balls, strikes, outs"></button>
+      <button class="score" id="count" title="Count and session stats (T)" aria-label="Balls, strikes, outs"></button>
       <nav>
         <button class="hud-tool controls" id="controls" title="Controls (C)" aria-label="Controls"><i data-icon="gamepad"></i><span>Controls</span><b class="status"></b></button>
         <button class="hud-tool" id="sound" title="Mute (M)" aria-label="Mute"><i data-icon="sound"></i></button>
-        <button class="hud-tool" id="settings" title="Practice settings" aria-label="Practice settings"><i data-icon="settings"></i></button>
+        <button class="hud-tool" id="settings" title="Practice settings (O)" aria-label="Practice settings"><i data-icon="settings"></i></button>
         <button class="hud-tool" id="fullscreen" title="Enter fullscreen (F)" aria-label="Enter fullscreen"><i data-icon="fullscreen"></i></button>
       </nav>
     </header>
@@ -62,10 +64,10 @@
         </button>
       </section>
       <div class="play">
-        <button id="action" class="primary"><span class="a-key">A</span><span id="actionText">Start Pitch</span></button>
+        <button id="action" class="primary" aria-keyshortcuts="Enter Space"><span class="a-key" aria-hidden="true">Enter</span><span id="actionText">Start Pitch</span></button>
         <div class="hints">
           <span id="aimHint"></span>
-          <span><kbd class="trigger">RT</kbd> Swing</span>
+          <span id="swingHint"></span>
         </div>
       </div>
       <section class="glass stats-card">

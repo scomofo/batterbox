@@ -2,7 +2,7 @@ import { PITCHES, makePitch } from './physics.js'
 import { ROSTER, AA } from './roster.js'
 
 export const defaults = {
-  batter:'R', batMph:74, speed:1, auto:false, volume:80,
+  batter:'R', batMph:74, speed:1, windup:1.6, auto:false, volume:80,
   zone:true, aim:true, trail:true, bat:true, tips:true, vibration:true, mode:'Simple',
 }
 export const heights = { Short:.92, Regular:1, Tall:1.10 }
