@@ -1,0 +1,79 @@
+#panel[data-view="guide"] { width:min(66rem,96vw); }
+#panel[data-view="guide"] .panel-body {
+  padding:0; display:grid; grid-template-columns:16.4rem 1fr;
+  height:40rem; min-height:0; overflow:hidden;
+}
+.lesson-list,#lesson { overflow:auto; scrollbar-width:thin; scrollbar-color:#68717f transparent; overscroll-behavior:contain; }
+.lesson-list { padding:.3rem .7rem 1rem; background:#0e1622; border-right:1px solid var(--line); }
+.lesson-list .caps { margin:1.16rem 0 .52rem .88rem; color:#96a8bf; }
+.lesson-list button {
+  width:100%; justify-content:flex-start; padding:.65rem .78rem; border-radius:.65rem;
+  font-size:.94rem; font-weight:540; text-align:left; gap:.78rem; scroll-margin:.4rem;
+}
+.lesson-list button span {
+  width:2rem; font-size:.78rem; font-weight:700; border-right:1px solid #ffffff2b;
+  color:#9daec5; font-variant-numeric:tabular-nums;
+}
+.lesson-list button:hover { background:#fff1; }
+.lesson-list button[aria-pressed=true] { background:#c0fa371b; font-weight:690; color:var(--accent); }
+.lesson-list button[aria-pressed=true] span { color:inherit; border-color:#c0fa3750; }
+#lesson {
+  display:flex; flex-direction:column; justify-content:space-between;
+  padding:1.5rem 1.75rem; gap:1.3rem; min-width:0; font-size:.97rem; line-height:1.46;
+}
+#lesson p { margin:.3rem 0 0; color:#d3dce8; }
+#lesson strong { display:flex; align-items:center; gap:.48rem; font-weight:680; }
+#lesson strong svg { width:1.12rem; height:1.12rem; }
+.lesson-heading,.lesson-drill { display:flex; justify-content:space-between; gap:1.45rem; align-items:center; }
+.lesson-heading { color:var(--muted); font-size:.89rem; }
+#lesson h3 {
+  font:italic 900 2.18rem/1.05 Barlow,sans-serif; letter-spacing:-.025em;
+  margin:0 0 .34rem; text-transform:uppercase; color:white;
+}
+.lesson-heading .caps { color:var(--accent); margin:0; }
+.lesson-cues { display:grid; grid-template-columns:1fr 1fr; gap:1.65rem; }
+.lesson-cues>div+div { border-left:1px solid var(--line); padding-left:1.5rem; }
+.lesson-comparison {
+  display:grid; grid-template-columns:14.8rem 1fr; align-items:center; gap:1rem 1.35rem;
+  background:#0a1320; border:1px solid #ffffff17; border-radius:1rem; padding:1.18rem 1.2rem 1rem 1rem;
+}
+.lesson-comparison .break-chart { display:block; width:100%; height:auto; }
+.lesson-comparison table { width:100%; font-size:.92rem; border-collapse:collapse; font-variant-numeric:tabular-nums; }
+.lesson-comparison :is(th,td) { padding:.42rem 0 .42rem .3rem; text-align:right; white-space:nowrap; font-weight:570; }
+.lesson-comparison th:first-child { text-align:left; padding-left:0; white-space:normal; }
+.lesson-comparison thead th { padding-top:0; text-transform:uppercase; font-size:.7rem; color:#99abc3; letter-spacing:.05em; }
+.lesson-comparison tbody tr { border-top:1px solid var(--line); }
+.lesson-comparison tbody th { color:var(--accent); }
+.lesson-comparison tbody tr+tr th { color:#79cfff; }
+.lesson-comparison tbody th:before {
+  content:''; display:inline-block; box-sizing:border-box; width:.65rem; height:.65rem;
+  border-radius:50%; background:currentColor; margin-right:.5rem;
+}
+.lesson-comparison tbody tr+tr th:before { border:2px solid; background:none; }
+.lesson-comparison button { color:inherit; font-size:inherit; font-weight:inherit; gap:.18rem; }
+.lesson-comparison button:hover { text-decoration:underline; }
+.lesson-comparison button svg { width:1rem; height:1rem; }
+.lesson-gap { margin-top:.65rem; font-size:.93rem; }
+.lesson-gap svg,.lesson-drill strong svg { color:var(--accent); }
+.lesson-key { grid-column:1/-1; font-size:.85rem; color:#abbad0; padding-top:.85rem; border-top:1px solid var(--line); }
+.lesson-drill>div+div { flex-shrink:0; text-align:center; }
+.lesson-drill small { display:block; color:var(--muted); margin-top:.45rem; }
+@media(max-width:925px){
+  #panel[data-view="guide"] .panel-body { grid-template-columns:14rem 1fr; }
+  .lesson-list button { padding:.55rem .28rem; gap:.35rem; font-size:.86rem; }
+  #lesson { padding:1.25rem; }
+  .lesson-comparison { grid-template-columns:11.5rem 1fr; gap:.9rem; }
+  .lesson-comparison table { font-size:.8rem; }
+}
+@media(max-width:760px){
+  #panel[data-view="guide"] .panel-body { grid-template-columns:1fr; grid-template-rows:auto 1fr; height:76dvh; }
+  .lesson-list { display:flex; border-right:0; border-bottom:1px solid var(--line); padding:.7rem; gap:.55rem; }
+  .lesson-list .caps,.lesson-list button span { display:none; }
+  .lesson-list button { width:auto; white-space:nowrap; padding:.6rem; }
+  .lesson-drill,.lesson-heading { flex-wrap:wrap; gap:.7rem; }
+}
+@media(max-width:550px){
+  .lesson-comparison,.lesson-cues { grid-template-columns:1fr; gap:1rem; }
+  .lesson-cues>div+div { border-left:0; padding-left:0; }
+  .lesson-comparison .break-chart { width:14rem; margin:auto; }
+}

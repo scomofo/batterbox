@@ -199,13 +199,14 @@ function ballFlight(origin, exitMph, launchAngle, sprayAngle, legacy) {
 // These are training estimates, with no baserunners or team-specific shifts.
 const infield = [[55, 0], [100, -37], [138, -14], [138, 14], [100, 37]]
 const outfield = [[287, -31], [317, 0], [287, 31]]
+export const groundSpeed=(exitMph,launchAngle)=>exitMph*FPS*clamp(.65+launchAngle/120,.4,.8)
 function projectPlay({ sprayAngle, launchAngle, exitMph, distance, flightTime, clearsWall, heightAtWall, wallDistance }, legacy) {
   const angle = Math.abs(sprayAngle)
   if (angle > 45) return 'Foul ball'
   if (clearsWall) return 'Home run'
   if (heightAtWall !== null && !legacy) return 'Double'
   if (launchAngle < 10 && distance < 160) {
-    const rollSpeed = exitMph * FPS * clamp(0.65 + launchAngle / 120, 0.4, 0.8)
+    const rollSpeed = groundSpeed(exitMph,launchAngle)
     const fielded = infield.some(([depth, direction]) => {
       const lateral = depth * Math.sin((direction - sprayAngle) * RAD)
       const arrival = depth / rollSpeed

@@ -18,11 +18,11 @@
 #panel .secondary { background:#ffffff0e; border:1px solid #ffffff22; margin-top:.9rem; }
 #panel .primary+button { margin-top:.7rem }
 #panel .secondary:hover { background:#ffffff1b; }
-.row, .panel-link, .profile, .guide-row { display:flex; justify-content:flex-start; width:100%; align-items:center; gap:.8rem; padding:.92rem 0; line-height:1.3; border-bottom:1px solid var(--line); text-align:left; font-weight:580; font-size:.95rem; }
+.row, .panel-link, .profile { display:flex; justify-content:flex-start; width:100%; align-items:center; gap:.8rem; padding:.92rem 0; line-height:1.3; border-bottom:1px solid var(--line); text-align:left; font-weight:580; font-size:.95rem; }
 #panel :is(.panel-link,button.row,.profile):hover, #panel .chosen { color:var(--accent); }
 .row svg:last-child,.panel-link svg:last-child,.profile>svg { margin-left:auto; width:1.1rem; height:1.1rem; }
 .row>.switch { margin-left:auto; }
-.row:last-child, .panel-link:last-child, .profile:last-child, .guide-row:last-child { border-bottom:0; }
+.row:last-child, .panel-link:last-child, .profile:last-child { border-bottom:0; }
 .panel-body .note { color:var(--muted); margin:.9rem 0; font-size:.86rem; line-height:1.48; font-weight:430; }
 .tips-heading { font-size:.8rem; color:var(--muted); }
 .choose { font-weight:680; font-size:1.06rem; }
@@ -71,16 +71,15 @@
   .practice-pitchers small { margin-top:.14rem; }
 }
 .profile div { flex:1; }
-.profile b, .guide-row b { font-weight:650; font-size:1rem; }
-.profile small,.guide-row small,.choice small,.log small { font-size:.79rem; font-weight:500; color:var(--muted); margin-left:.5rem; }
-.profile .note,.guide-row .note { margin:.32rem 0 0; font-size:.87rem; }
+.profile b { font-weight:650; font-size:1rem; }
+.profile small,.choice small,.log small { font-size:.79rem; font-weight:500; color:var(--muted); margin-left:.5rem; }
+.profile .note { margin:.32rem 0 0; font-size:.87rem; }
 .profile>svg { margin-top:.35rem; }
 .arsenal { display:flex; flex-wrap:wrap; gap:.4rem; margin-top:.6rem; }
 .arsenal em { font-style:normal; border-radius:.32rem; padding:.23rem .45rem; font-size:.74rem; background:#ffffff0d; color:#dce6ef; }
 .code { display:inline-grid; place-items:center; width:2.8rem; height:1.98rem; border-radius:.52rem; background:#ffffff0e; font-weight:680; font-size:.8rem; color:var(--accent); flex:none; }
 .choice small,.log>small { margin-left:auto; }
 .choice svg:last-child,.log svg:last-child { margin-left:0; }
-.guide-row { align-items:flex-start; }
 .log b { font-weight:640; }
 .log span>small { margin:.22rem 0 0; display:block; }
 .log>small { text-align:right; }

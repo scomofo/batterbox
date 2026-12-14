@@ -1,6 +1,6 @@
 import { drawHitter } from './hitter.js'
 import { ZONE } from './physics.js'
-import { drawPitcher, releasePoint } from './pitcher.js'
+import { drawPitcher } from './pitcher.js'
 import { makeBat, renderBat } from './maple.js'
 import { drawBaseball } from './ball.js'
 import { swingPose, plateScale } from './swing.js'
@@ -10,6 +10,10 @@ import { grip, gripPose } from './grip.js'
 const clamp = (n, a=0, b=1) => Math.max(a, Math.min(b,n))
 const mix = (a,b,t) => a+(b-a)*t
 const lime = '#c2ff32'
+
+// The same diameter is used in the throwing hand and in the air. Keep the
+// distant ball legible at low resolutions while preserving perspective.
+const releaseRadius=height=>Math.max(2.25,1.45*height/72)
 
 export class Scene {
   constructor(canvas) {
@@ -32,6 +36,7 @@ export class Scene {
     this.canvas.width=Math.round(w*dpi)
     this.canvas.height=Math.round(h*dpi)
     this.ctx.setTransform(dpi,0,0,dpi,0,0)
+    this.resized=true
     this.w=w
     this.h=h
     // Keep the rubber at 55% of the park image on all screens.
@@ -50,19 +55,21 @@ export class Scene {
   // Perspective anchored at the pitcher's fingertips and the near strike plane.
   project(p,pitch) {
     const {ground,w,center,scale}=this
-    const ph=this.ph*pitch.stature
-    const off=releasePoint(pitch.hand==='L',pitch.armSlot)
     const start=pitch.release
     const far=this.ph/72
     const t=p.z/start.z
     const size=scale/Math.max(.44,1+(scale/far-1)*t)
     const mixDepth=t*size/far
     const plateY=this.h*(this.w/this.h<.95?.893:.987)
+    // Interpolate by inverse depth, including the catcher's side of the
+    // plate. At the plate the radius must also match the barrel camera.
+    const radius=releaseRadius(this.ph)
+    const magnification=plateScale(this)*1.45/radius
     return {
-      x:w/2 + p.x*size + mixDepth*(off.x*ph - start.x*far),
-      y:center.y - p.y*size + mixDepth*(ground+off.y*ph - center.y + start.y*far),
+      x:w/2 + p.x*size,
+      y:center.y - p.y*size + mixDepth*(ground-30*far-center.y),
       ground:mix(plateY,ground,clamp(mixDepth)),
-      r:Math.max(3.1,1.45*size + 1.2*clamp(mixDepth)+1.45*(plateScale(this)-scale)*Math.pow(1-clamp(mixDepth),2))
+      r:radius*magnification/Math.max(.44,1+(magnification-1)*t)
     }
   }
   zone(aim,showZone,tilt,showReticle) {
@@ -125,6 +132,7 @@ export class Scene {
   render(game,now) {
     const {w,h,ctx:c}=this
     if(!w||!h)return
+    this.resized=false
     const {pitch,pitchOptions,t,swing,result,settings,aim}=game
     this.behind=settings.camera!=='Eyes'
     if(w/h>=.95)this.center.y=h*(this.behind?.622:.653)
@@ -140,7 +148,7 @@ export class Scene {
       since:t-pitch.duration,
       returning:game.resetAt!=null?t-game.resetAt:0
     }:null
-    drawPitcher(c,w/2-pan,this.ground,this.ph*active.stature,pitch?t:-1,active.hand==='L',active.armSlot,now/1000,tracking,game.coach)
+    drawPitcher(c,w/2-pan,this.ground,this.ph*active.stature,pitch?t:-1,active.hand==='L',active.armSlot,now/1000,tracking,game.coach,releaseRadius(this.ph))
     const follow=result?.contact&&!game.resolved
     const contact=follow&&game.flightTime===0
     const track=swing&&settings.mode==='Simple'?clamp((t-swing.time+.12)/.12):0
@@ -161,16 +169,34 @@ export class Scene {
         c.fillStyle=shadow
         c.fillRect(-1,-1,2,2)
         c.restore()
-        if(settings.trail) {
+        // Sample the solved trajectory over a short exposure. Use less
+        // blur in slow motion so seam rotation and late break stay visible.
+        const rate=game.playbackSpeed??1
+        const exposure=Math.min(t,.004*rate)
+        const from=this.project(pitch.position(t-exposure),pitch)
+        const blur=Math.hypot(from.x-pt.x,from.y-pt.y)
+        if(settings.trail||blur>1){
           c.save()
-          for(let i=10;i>0;i--){
-            const prev=this.project(pitch.position(Math.max(0,t-i*.005)),pitch)
-            c.fillStyle='rgba(255,247,207,'+(.11-i*.01)+')'
-            c.beginPath();c.arc(prev.x,prev.y,prev.r*.95,0,Math.PI*2);c.fill()
+          c.lineCap='round'
+          const path=(length,steps,opacity)=>{
+            let last=pt
+            for(let i=1;i<=steps;i++){
+              const time=t-length*i/steps
+              const prev=this.project(pitch.position(Math.max(0,time)),pitch)
+              c.beginPath()
+              c.moveTo(last.x,last.y);c.lineTo(prev.x,prev.y)
+              c.lineWidth=1.55*prev.r
+              c.strokeStyle='rgba(255,247,225,'+(opacity*(1-i/(steps+1)))+')'
+              c.stroke()
+              if(time<=0)break
+              last=prev
+            }
           }
+          if(settings.trail)path(.036*rate,8,.08)
+          if(blur>1)path(exposure,3,.29)
           c.restore()
         }
-        drawBaseball(c,pt,pitch,t)
+        drawBaseball(c,pt,pitch,t,false,exposure)
       }
       if(follow){
         hitBall=drawFlight(c,this,game)

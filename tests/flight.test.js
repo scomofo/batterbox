@@ -8,6 +8,74 @@ const w=1280, h=720
 const view={w,h,center:{x:w/2,y:h*.653},scale:h*.0103}
 const pitch=makePitch()
 
+test('the ball leaves the barrel at the measured exit velocity in live play and replay',()=>{
+  const plate={...view,behind:true,center:{x:w/2,y:h*.622}}
+  const hard=evaluateSwing(pitch,{time:pitch.duration,batMph:74})
+  const soft=evaluateSwing(pitch,{time:pitch.duration,batMph:45})
+  const fly=evaluateSwing(pitch,{time:pitch.duration+.036,y:1})
+  const chop=evaluateSwing(pitch,{time:pitch.duration,y:3})
+  for(const r of [hard,soft,fly,chop]){
+    const start=flightPoint(plate,pitch,r,0)
+    for(const replay of [true,false])for(const dt of [1/120,1/60]){
+      const {time}=flightClock(r,dt,replay)
+      const next=flightPoint(plate,pitch,r,time)
+      // Allow for drag and gravity within the first display frame.
+      const mph=Math.hypot(next.d,next.high-start.high)/dt*3600/5280
+      assert.ok(Math.abs(mph-r.exitMph)<1,`Expected ${r.exitMph} mph, saw ${mph}`)
+    }
+  }
+  // The flight can be correct in feet but visually crawl under a flat lens.
+  const start=flightPoint(plate,pitch,hard,0)
+  const fast=flightPoint(plate,pitch,hard,.05),slow=flightPoint(plate,pitch,soft,.05)
+  assert.ok(start.y-fast.y>4*start.r,'The hard liner should clear two ball widths in 50 ms')
+  assert.ok(fast.y<slow.y && fast.r<slow.r && fast.r<.7*start.r)
+})
+
+test('long live flights ease into compressed time while replays and short hits keep their pace',()=>{
+  const fly=evaluateSwing(pitch,{time:pitch.duration+.036,y:1})
+  const end=flightEnd(fly)
+  const live=t=>flightClock(fly,t,false).time
+  assert.ok(end>4)
+  for(const t of [0,.04,.12])assert.equal(live(t),t)
+  // Compare playback rates on each side of both ends of the speed ramp.
+  const dt=.001
+  for(const join of [.12,.36]){
+    const before=(live(join)-live(join-dt))/dt
+    const after=(live(join+dt)-live(join))/dt
+    assert.ok(Math.abs(after-before)<.01)
+  }
+  assert.ok(live(1)>1 && live(2.549)<end)
+  assert.deepEqual(flightClock(fly,2.551,false),{time:end,finished:true})
+  const short=evaluateSwing(pitch,{time:pitch.duration+.05,y:4})
+  assert.ok(flightEnd(short)<2.55)
+  for(const [r,replay] of [[fly,true],[short,false],[short,true]]){
+    const duration=flightEnd(r)
+    assert.deepEqual(flightClock(r,duration/2,replay),{time:duration/2,finished:false})
+    assert.deepEqual(flightClock(r,duration,replay),{time:duration,finished:true})
+  }
+})
+
+test('a chopper meets the dirt continuously, skips and rolls without changing recorded carry',()=>{
+  for(const batter of ['R','L']){
+    const r=evaluateSwing(pitch,{time:pitch.duration+.025,y:4,batter})
+    assert.equal(r.outcome,'Groundout')
+    const end=flightEnd(r)
+    const point=t=>flightPoint(view,pitch,r,end+t)
+    const bounce=point(0),skip=point(.1),roll=point(.46)
+    assert.equal(playDistance(r),Math.round(bounce.d))
+    assert.ok(Math.abs(bounce.y+bounce.r-bounce.ground)<1e-6)
+    for(const p of [point(-1e-6),point(1e-6)]){
+      assert.ok(Math.hypot(p.x-bounce.x,p.y-bounce.y)<.01,'Position jumped at first bounce')
+    }
+    assert.ok(skip.y+skip.r<skip.ground && Math.abs(roll.y+roll.r-roll.ground)<1e-6)
+    const side=batter==='R'?1:-1
+    assert.ok(side*(skip.x-bounce.x)>0 && side*(roll.x-skip.x)>0)
+    assert.ok(bounce.d<skip.d && skip.d<roll.d && roll.r<skip.r)
+    assert.deepEqual(point(1),roll)
+    assert.deepEqual(flightClock(r,end+.1,false),{time:end,finished:true})
+  }
+})
+
 test('phone camera tracks the arc, stays within the stadium crop and returns to the plate',()=>{
   const w=390,h=844
   const narrow={w,h,center:{x:w/2,y:h*.545},scale:w*.018}

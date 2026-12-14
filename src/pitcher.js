@@ -384,7 +384,7 @@ function glove(c, x, y, angle, light) {
   c.restore();
 }
 
-function throwingHand(c,x,y,ex,ey,light,t) {
+function throwingHand(c,x,y,ex,ey,light,t,radius) {
   c.save();
   c.translate(x,y);
   c.rotate(Math.atan2(x-ex,ey-y));
@@ -397,7 +397,7 @@ function throwingHand(c,x,y,ex,ey,light,t) {
     pearl.addColorStop(0,'#fffdf3');
     pearl.addColorStop(.66,'#f4eadb');
     pearl.addColorStop(1,'#a1959b');
-    oval(c,0,0,4.2,4.2,pearl);
+    oval(c,0,0,radius,radius,pearl);
     ink(c,'M-3 -3 Q0 0 -3 3 M3 -3 Q0 0 3 3',null,'#a12a2e',.65);
     ink(c,'M-5 1 L-3 -4 L-1 -5 M4 2 L5 -1 L4 -4',null,'#c78555',1.6);
     ink(c,'M-4.5 -.7 L-3.2 -3.4 M4.9 .3 L4.8 -2.5',null,'#ffca8aac',.82);
@@ -427,7 +427,7 @@ function shadow(c, px, driveX, driveY, frontX, frontY, light) {
   contact(frontX+3,frontY,201+9*weight);
 }
 
-export function drawPitcher(c, x, groundY, height, t = -1, leftHanded = false, armSlot = 55, idleSeconds = 0, tracking = null, coach = false) {
+export function drawPitcher(c, x, groundY, height, t = -1, leftHanded = false, armSlot = 55, idleSeconds = 0, tracking = null, coach = false, radius = height*.021) {
   t = Math.max(-1, Math.min(1.4,t));
   const light = leftHanded ? -1 : 1;
   // Blend idle motion out during the rock back, then in as the hands reunite.
@@ -527,7 +527,7 @@ export function drawPitcher(c, x, groundY, height, t = -1, leftHanded = false, a
   }
   const throwArm = () => {
     arm(c,armX,armY,...elbow,...hand,light,jersey);
-    throwingHand(c,...hand,...elbow,light,t);
+    throwingHand(c,...hand,...elbow,light,t,200*radius/height);
   };
   const acrossBody = t >= .025 && t < .75;
   if(!acrossBody) throwArm();

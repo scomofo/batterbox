@@ -1,9 +1,10 @@
+import { drawLoad } from './loadFrames.js'
 import './style.css'
 import { Scene } from './scene.js'
 import { Practice, pitchNames, barrel } from './practice.js'
 import { BP_COACH } from './roster.js'
 import { evaluateSwing, makePitch, makesContact } from './physics.js'
-import { TIPS } from './tips.js'
+import { pitchCue, movementRead } from './tips.js'
 import { Session, umpireCall } from './stats.js'
 import { BallparkAudio } from './audio.js'
 import { Panels } from './panels.js'
@@ -16,17 +17,18 @@ const practice=new Practice()
 const session=new Session()
 const audio=new BallparkAudio()
 const scene=new Scene($('#field'))
+scene.drawLoad=drawLoad
 const recorder=new PitchRecorder($('#field'),$('.stadium'),audio)
 const settings=practice.settings
 const game={
-  settings, live:false, pitch:null, result:null, swing:null, aim:{x:0,y:0}, path:0, t:-1,
+  settings, playbackSpeed:1, live:false, pitch:null, result:null, swing:null, aim:{x:0,y:0}, path:0, t:-1,
   get pitchOptions(){return practice.pitchOptions},
   get coach(){return replay?replay.pitch.profile===BP_COACH.name:practice.profile===BP_COACH}
 }
 const panels=new Panels(practice,session,refresh,clearPlay,setVolume)
 panels.replay=replayPitch
 panels.canRecord=()=>recorder.supported
-let replay=null, replayUntil=0, playbackSpeed=1, playedSwing=false
+let replay=null, replayUntil=0, playedSwing=false
 let impactAt,flightStarted,landedAt
 let autoTimer, noticeTimer, releaseTime, released=false, lastVolume=80
 let keys=new Set()
@@ -148,7 +150,7 @@ function clearPlay(){
   replay=null
   game.settings=settings
   recorder.cancel()
-  game.pitch=game.result=game.swing=null
+  game.pitch=game.result=game.swing=game.record=null
   game.t=-1
   game.aim={x:0,y:0}
   banner.hidden=read.hidden=true
@@ -170,7 +172,7 @@ function open(view){
   game.path=0
   tabFocus=false
   panels.padMode=lastInput==='pad'
-  panels.show(view)
+  panels.show(view,view==='guide'&&game.result&&game.resolved?game.record:null)
 }
 function changePitch(delta) {
   if(game.live||practice.blind)return
@@ -202,7 +204,7 @@ function start(){
   cancelAuto()
   replay=null
   game.settings=settings
-  playbackSpeed=settings.speed
+  game.playbackSpeed=settings.speed
   banner.hidden=read.hidden=true
   game.pitch=practice.next()
   game.pitch.mode=settings.mode
@@ -220,7 +222,7 @@ function timeAt(now){
   // Give the set and leg lift more time. Keep the arm whip at full speed
   // and leave every pitch's release velocity and time to plate unchanged.
   if(dt<-.22)return -.22+(dt+.22)*.78/(settings.windup-.22)
-  return dt<0?dt:dt*playbackSpeed
+  return dt<0?dt:dt*game.playbackSpeed
 }
 function replayPitch(record,save){
   cancelAuto()
@@ -232,7 +234,7 @@ function replayPitch(record,save){
   game.result=null
   replay=record
   replayUntil=0
-  playbackSpeed=.5
+  game.playbackSpeed=.5
   released=playedSwing=false
   banner.hidden=read.hidden=true
   game.t=-1
@@ -283,6 +285,9 @@ function atPlate(now){
   // Pin the collision to the same render tick for both moving objects,
   // even when a frame boundary fell on either side of the plate.
   impactAt=now
+  // The collision is visible for one rendered frame. Start live flight
+  // on that same clock tick so the next draw shows the full exit speed.
+  if(!replay)flightStarted=now
   game.t=pitch.duration
   root.classList.add('in-play')
   audio.contact(r)
@@ -291,7 +296,7 @@ function atPlate(now){
 function advanceFlight(now){
   const {result:r,pitch}=game
   if(flightStarted==null){
-    if(now-impactAt<(replay?CONTACT_HOLD_MS:35)||recorder.holdingImpact(now))return
+    if(now-impactAt<CONTACT_HOLD_MS||recorder.holdingImpact(now))return
     flightStarted=now
   }
   const elapsed=(now-flightStarted)/1000
@@ -314,6 +319,7 @@ function complete(){
   if(r.contact)audio.crowdReaction(r)
   root.classList.remove('in-play')
   const record=replay||session.add(pitch,r,swing)
+  game.record=record
   const {call,count}=record
   const ruling=umpireCall(record)
   if(ruling && settings.umpire)audio.umpire(ruling)
@@ -340,7 +346,7 @@ function complete(){
     open('record')
   }
   banner.hidden=false
-  read.innerHTML=`<b>${icon('idea')} Reading the ${pitchNames[pitch.id]} ${icon('open')}</b><span>${TIPS[pitch.id]}</span>`
+  read.innerHTML=`<b>${icon('idea')} Reading the ${pitchNames[pitch.id]} ${icon('open')}</b><span>${pitchCue(pitch,r)}</span><small>${movementRead(pitch)}</small>`
   read.hidden=!settings.tips
   if(replay){
     replayUntil=performance.now()+1800
@@ -382,13 +388,13 @@ function frame(now){
         }
         if(game.t>=0&&!released) {
           released=true
-          audio.pitch(Math.max(.01,game.pitch.duration-game.t)/playbackSpeed,game.pitch.mph,game.pitch.rpm)
+          audio.pitch(Math.max(.01,game.pitch.duration-game.t)/game.playbackSpeed,game.pitch.mph,game.pitch.rpm)
         }
         if(game.t>=game.pitch.duration+(game.connects?0:.035))atPlate(now)
       }
     }
   }
-  scene.render(game,now)
+  if(!activePanel()||scene.resized)scene.render(game,now)
   if(recorder.active)recorder.frame(game,{showScore:game.resolved,impact:game.result?.contact&&game.flightTime===0,pan:scene.pan/scene.w})
   if(replay&&replayUntil&&now>=replayUntil)endReplay()
   requestAnimationFrame(frame)

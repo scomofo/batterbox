@@ -16,15 +16,32 @@ try{
   const page=await browser.newPage({viewport:{width:1152,height:720}})
   const failures=[]
   page.on('pageerror',err=>failures.push(err.message))
-  page.on('request',r=>{if(!r.url().endsWith('/batterbox/')&&!r.url().startsWith('data:'))failures.push(r.url())})
+  const origin='http://127.0.0.1:'+server.address().port
+  // Inline workers are served from a same-origin local blob, even offline.
+  page.on('request',r=>{
+    if(r.url()!==origin+'/batterbox/'&&!r.url().startsWith('data:')&&!r.url().startsWith('blob:'+origin+'/'))failures.push(r.url())
+  })
   page.setDefaultTimeout(18000)
   await page.clock.install()
   await page.addInitScript(()=>{
+    // Check the first two rendered ball positions, including the live
+    // collision tick. A hold in main.js would escape a clock-only test.
+    window.contactFrames=[]
+    const gradient=CanvasRenderingContext2D.prototype.createRadialGradient
+    CanvasRenderingContext2D.prototype.createRadialGradient=function(...args){
+      const [x,y,,,,r]=args
+      if(this.canvas.id==='field'&&x===-r*.4&&y===-r*.48&&
+        window.contactFrames.length<2&&document.querySelector('#game.in-play')){
+        const pt=this.getTransform()
+        window.contactFrames.push({x:pt.e,y:pt.f,r})
+      }
+      return gradient.apply(this,args)
+    }
     window.testPad={connected:true,axes:[0,0,0,0],buttons:Array.from({length:17},()=>({pressed:false,value:0}))}
     navigator.getGamepads=()=>[window.testPad]
     window.tapKey=i=>{window.testPad.buttons[i].pressed=true;setTimeout(()=>window.testPad.buttons[i].pressed=false,150)}
   })
-  await page.goto('http://127.0.0.1:'+server.address().port+'/batterbox/')
+  await page.goto(origin+'/batterbox/')
   await page.waitForSelector('.connected')
   await page.click('#field',{position:{x:100,y:180}})
   await page.clock.pauseAt(new Date(Date.now()+60000))
@@ -43,6 +60,9 @@ try{
   await page.clock.runFor(190)
   assert.ok(await page.locator('#game.in-play').count())
   assert.equal(await page.isVisible('#result'),false)
+  const [impact,next]=await page.evaluate(()=>window.contactFrames)
+  assert.ok(next&&next.r<impact.r&&Math.hypot(next.x-impact.x,next.y-impact.y)>10,
+    'Live exit should be visible on the frame immediately after contact')
   await page.clock.runFor(3900)
   await page.clock.resume()
   await page.waitForSelector('#review')
@@ -66,10 +86,14 @@ try{
   await page.waitForSelector('#review')
   assert.ok((await page.textContent('.reveal')).includes('mph'))
   assert.equal(await page.textContent('#pitches'),'2')
-  const tapPad=async button=>{
-    await page.evaluate(i=>window.tapKey(i),button)
-    await page.waitForTimeout(240)
-  }
+  // Ensure the game polls both press and release even on slow renderers.
+  const tapPad=button=>page.evaluate(async i=>{
+    const frame=()=>new Promise(resolve=>requestAnimationFrame(()=>resolve()))
+    window.testPad.buttons[i].pressed=true
+    await frame()
+    window.testPad.buttons[i].pressed=false
+    await frame()
+  },button)
   await tapPad(12)
   const selected=()=>page.locator('#panel .pad-focus')
   assert.equal(await selected().getAttribute('data-profile'),'bp-coach')

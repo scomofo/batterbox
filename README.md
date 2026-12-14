@@ -37,13 +37,19 @@ Open **Choose pitcher** with **R** or **D-pad ↑**. Select **BP Coach** to prac
 
 Hall of Fame and Double-A pitchers start in Blind Mix. The simulator prepares a hidden batch of 24 pitches and identifies each after delivery. Select a pitch to repeat it. Choose **Custom pitcher** for all 17 pitches. Use the sliders beside the pitch name to adjust speed, RPM, spin axis, arm slot, throwing hand, body size, and location. The mixed location setting includes pitches outside the strike zone.
 
+Press **G** or **D-pad ↓** to study pitch recognition. After a delivery, the guide opens on your recorded pitch. Use up and down to explore all 17 types. Move right to study a lookalike or select **Repeat** to practice a pitch from the current arsenal. Repeat leaves Blind Mix and keeps the current location settings. Opening the guide alone leaves the hidden sequence intact.
+
+Each lesson gives an early cue, a typical finish, and a practice drill. The chart compares movement against a matching throw under gravity alone. Positive vertical movement means less drop. The table compares release speed, spin and time to the plate. For past pitches, use **H** to select the pitch and open its lesson from the review.
+
 After a catch, the umpire calls balls and strikes, including ball four and strike three. The result shows the count, and a green or yellow ring marks the pitch location. A swing and miss counts as a strike even outside the zone. Use **O → Umpire voice** to silence the [synthesized calls](src/calls/README.md) while keeping the other sounds. Replays use the original call and count.
 
 The default camera is **Behind home plate**. Press **O** and select **Camera** to switch to **Batter’s eyes**. Batting side moves the hitter between boxes. The arms and legs have fixed lengths, the hands share a 33-inch bat, and the rear cleat pivots on the front spike. In first person you can disable **Gloves in first person** to see the bat alone. The same camera selection is used for replays and recordings.
 
 In **Behind home plate**, WebGL 2 draws the hitter, uniform, gloves and maple bat in 3D under stadium lighting. The neck extends inside the collar and the helmet moves with the head. The flight chart fades in after the swing so you can see the footwork. Browsers without WebGL 2 use a 2D drawing of the same pose.
 
-The ball trail follows the simulated height and distance. The camera fits the arc between contact and the catch, landing point or fence. On a caught ball, the chart shows the catch location and the projected carry to the ground. On narrow displays it pans toward the hit and returns to home plate.
+The delivery uses a 360 Hz physics simulation. Ball position, apparent size and seam rotation follow the pitch clock from the fingertips to the plate. Slow motion shortens the simulated camera exposure. On slow WebGL renderers with worker support the game prepares the hitter’s stride during the windup so the pitch can update independently.
+
+The ball leaves the bat on the next live frame. The first 120 ms of a hit run at the simulated exit speed before long flights gradually speed up. Short grounders skip and roll after first touching the dirt. The ball trail follows the simulated height and distance. The camera fits the arc between contact and the catch, landing point or fence. On a caught ball, the chart shows the catch location and the projected carry to the ground. On narrow displays it pans toward the hit and returns to home plate.
 
 ## Review and save
 
@@ -63,6 +69,6 @@ The current pitch log, running count, totals and previous session summaries use 
 
 Use Node.js 22.12 or later. Run `npm ci`, then `npm run dev` for development. Run `npm run pages` to refresh `docs/index.html` for publishing. Run `npm test` for unit tests, `npm run build` to rebuild the standalone file, and `npm run preview` for the production preview. Both servers use port 3000.
 
-For a browser smoke test after building, run `node checks/play.mjs` with a Playwright Chromium installation, or set `CHROMIUM_PATH` to a local Chromium executable. This test uses simulated controller events on a nested project URL. Set `PAGES_URL` to the served build and run `node checks/hitter.mjs` to check 3D rendering, left and right batter placement and the Canvas fallback. Run `node checks/keyboard.mjs`, `node checks/profiles.mjs`, `node checks/pages.mjs` and `node checks/umpire.mjs` for keyboard play, pitcher selection, layouts, spoken calls and replay counts.
+For a browser smoke test after building, run `node checks/play.mjs` with a Playwright Chromium installation, or set `CHROMIUM_PATH` to a local Chromium executable. This test uses simulated controller events on a nested project URL. Set `PAGES_URL` to the served build and run `node checks/hitter.mjs` to check 3D rendering, left and right batter placement and the Canvas fallback. Run `node checks/recognition.mjs` to check pitch comparisons, controller navigation and Blind Mix. Run `node checks/keyboard.mjs`, `node checks/profiles.mjs`, `node checks/pages.mjs` and `node checks/umpire.mjs` for keyboard play, pitcher selection, layouts, spoken calls and replay counts.
 
 The build embeds font and icon license notices in the page. The stadium artwork is included in the source package.

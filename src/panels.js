@@ -2,7 +2,8 @@ import { distanceLabel, playDistance, sprayLabel } from './flight.js'
 import { $, icon, esc, signed, number } from './icons.js'
 import { PITCHES, makePitch, evaluateSwing } from './physics.js'
 import { ROSTER, AA, BP_COACH } from './roster.js'
-import { TIPS } from './tips.js'
+import { pitchCue } from './tips.js'
+import { guide, lesson } from './guide.js'
 import { trajectory } from './trajectory.js'
 import { locations, pitchNames, profileSize } from './practice.js'
 import baseball from './baseball.svg'
@@ -34,8 +35,6 @@ function select(key,label,value,items){
 const hands=[['R','Right'],['L','Left']]
 const timing=r=>r.swung?(r.timingMs===0?'On time':Math.abs(r.timingMs)+' ms '+(r.timingMs>0?'late':'early')):'Take'
 const statTabs=view=>tabs(view,{stats:'Session',log:'Pitch history',progress:'Progress'})
-const guideRow=(p,i)=>`<div class="guide-row" tabindex="0"><span class="code">${p.abbr}</span><div><b>${pitchNames[p.id]}</b> <small>${p.mph} mph</small>${desc(TIPS[p.id])}</div></div>`
-
 export class Panels {
   constructor(practice,session,refresh,clear,setVolume){
     this.p=practice
@@ -46,6 +45,10 @@ export class Panels {
     this.el=$('#panel')
     this.el.oninput=e=>this.oninput(e.target)
     this.el.onclick=e=>this.click(e)
+    this.el.onkeydown=e=>{
+      if(this.view!=='guide'||!e.key.startsWith('Arrow'))return
+      if(this.navigateGuide(e.target,e.key.slice(5)))e.preventDefault()
+    }
     this.el.onclose=()=>{this.refresh();document.activeElement?.blur()}
     if(typeof this.el.showModal!=='function'){
       const panel=this.el
@@ -68,12 +71,16 @@ export class Panels {
     }
     this.el.addEventListener('pointermove',()=>this.el.querySelector('.pad-focus')?.classList.remove('pad-focus'))
   }
-  show(view){
+  show(view,record=null){
+    if(view==='guide'){
+      this.guideFromReview=this.el.open&&this.view==='record'
+      this.guideRecord=record
+    }
     const inRoster=this.el.open && (this.view==='roster'||this.view==='aa')
     if(view==='roster' && !inRoster && AA.includes(this.p.profile))view='aa'
     this.view=view
     const [title,ico]=names[view]
-    const back=view==='record'?'log':view==='new'?'stats':null
+    const back=view==='guide'&&this.guideFromReview?'record':view==='record'?'log':view==='new'?'stats':null
     const p=this.p
     let content
     switch(view){
@@ -81,7 +88,7 @@ export class Panels {
       case 'roster':case 'aa':content=this.roster(view);break
       case 'tune':content=this.tune();break
       case 'settings':content=this.settings();break
-      case 'guide':content=this.guide();break
+      case 'guide':content=guide(p,record?.pitch.id??p.id,record);break
       case 'stats':content=this.stats();break
       case 'log':content=this.log();break
       case 'progress':content=this.progress();break
@@ -96,6 +103,7 @@ export class Panels {
     if(!this.el.open)this.el.showModal()
     this.el.querySelector('.panel-body').scrollTop=0
     if(view==='tune')this.breaks()
+    if(view==='guide')return this.selectLesson(record?.pitch.id??p.id,false)
     if(this.padMode){
       const tab=inRoster && this.el.querySelector('.tabs .active')
       this.focus(tab||this.el.querySelector('.panel-body button,.panel-body input,.panel-body [tabindex]'))
@@ -170,9 +178,39 @@ export class Panels {
       [['auto','Auto pitch every 3.5 seconds'],['tips','Pitch recognition tips'],['vibration','Controller vibration'],['bat','Show hitter and bat'],['gloves','Gloves in first person'],['zone','Strike zone'],['aim','Aim reticle'],['trail','Ball trail']].map(([k,l])=>toggle(k,s[k],l)).join('')+
       link('tune',icon('sliders')+' Pitch settings')+link('roster',icon('shirt')+' Pitcher profiles')+link('guide',icon('book')+' Pitch recognition tips')
   }
-  guide(){
-    return desc('Pick up the ball at release. Compare its speed and movement with the fastball. A righty’s arm side is your left. Reverse that for a lefty. These cues describe typical pitches at their preset speeds.')+
-      PITCHES.map(guideRow).join('')+link('pitches','Choose pitch')
+  selectLesson(id,redraw=true){
+    const list=this.el.querySelector('.lesson-list')
+    let selected
+    for(const button of list.querySelectorAll('button')){
+      const active=button.dataset.lesson===id
+      if(active)selected=button
+      button.setAttribute('aria-pressed',String(active))
+      button.tabIndex=active?0:-1
+    }
+    if(redraw){
+      const pane=this.el.querySelector('#lesson')
+      pane.innerHTML=lesson(this.p,id,this.guideRecord)
+      pane.scrollTop=0
+    }
+    this.focus(selected)
+  }
+  navigateGuide(el,key){
+    const list=[...this.el.querySelectorAll('.lesson-list button')]
+    const options=[...this.el.querySelectorAll('#lesson button')]
+    const i=list.indexOf(el)
+    if(i<0&&!options.includes(el))return false
+    if(i>=0&&(key==='Up'||key==='Down')){
+      const next=(i+list.length+(key==='Up'?-1:1))%list.length
+      this.selectLesson(list[next].dataset.lesson)
+    }else if(key==='Left'||(key==='Up'&&el===options[0])){
+      this.focus(list.find(b=>b.tabIndex===0))
+    }else if(i>=0)this.focus(options[0])
+    else {
+      const next=options[options.indexOf(el)+(key==='Up'?-1:1)]
+      if(next)this.focus(next)
+      else return false
+    }
+    return true
   }
   stats(){
     const {totals:t,count:c,records}=this.s
@@ -209,9 +247,10 @@ export class Panels {
       (r.heightAtWall!=null?desc(`At the ${Math.round(r.wallDistance)} ft fence, the ball was ${r.heightAtWall.toFixed(1)} ft high. The fence is ${r.wallHeight} ft high.`):'')+
       (r.contact?statGrid([['Exit velo',r.exitMph+' mph'],['Launch',r.launchAngle+'°'],[distanceLabel(r),playDistance(r)+' ft'],['Spray',esc(sprayLabel(r.sprayAngle))]]):'')+
       statGrid([['Spin rate',number(p.rpm)],['Arm slot',p.armSlot+'°'],['Horizontal',signed(p.breakX)+'″'],['Vertical',signed(p.breakY)+'″']])+
-      desc(TIPS[p.id])+
+      desc(pitchCue(p,r))+
       action('replay','Replay with slow-motion contact','primary')+
       (this.canRecord?.()?action('save','Record replay & save video'):'')+
+      link('guide',icon('book')+' Read the '+pitchNames[p.id])+
       link('log','All pitches')
   }
   controls(){
@@ -253,6 +292,8 @@ export class Panels {
     if(!el)return
     const {action:a,toggle,pitch,profile,review}=el.dataset
     const p=this.p
+    if(el.dataset.lesson)return this.selectLesson(el.dataset.lesson)
+    if(a==='guide')return this.show('guide',this.view==='record'?this.s.records[this.index]:null)
     if(toggle){
       if(toggle==='blind'){p.toggleBlind();this.clear();this.close()}
       else p.settings[toggle]=!p.settings[toggle]
@@ -288,6 +329,12 @@ export class Panels {
   }
   input(code){
     this.padMode=true
+    if(this.view==='guide'){
+      if(code===1&&this.guideFromReview)return this.show('record')
+      const active=this.el.querySelector('.pad-focus')||this.el.querySelector('.lesson-list [aria-pressed=true]')
+      if(code===0&&active.closest('.lesson-list'))return this.navigateGuide(active,'Right')
+      if(code>=12&&code<=15&&this.navigateGuide(active,['Up','Down','Left','Right'][code-12]))return
+    }
     if(code===1||code===9){this.close();return}
     const all=[...this.el.querySelectorAll('button,select,input,[tabindex="0"]')]
     let el=this.el.querySelector('.pad-focus')

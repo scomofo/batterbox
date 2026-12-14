@@ -1,0 +1,70 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { Scene } from '../src/scene.js'
+import { PITCHES, makePitch, evaluateSwing } from '../src/physics.js'
+import { releasePoint } from '../src/pitcher.js'
+import { plateScale } from '../src/swing.js'
+import { flightPoint } from '../src/flight.js'
+
+// Run the real projection without creating a DOM canvas or a WebGL context.
+function view(w,h,behind){
+  return Object.assign(Object.create(Scene.prototype), {
+    w,h,behind,ground:h*.552,ph:h*.16,scale:h*.0103,
+    center:{x:w/2,y:h*(behind?.622:.653)}
+  })
+}
+const close=(a,b,eps=1e-6)=>assert.ok(Math.abs(a-b)<eps,`${a} vs ${b}`)
+
+test('the ball leaves either set of fingertips at a consistent size regardless of pitcher height',()=>{
+  for(const camera of [view(960,540,true),view(1920,1080,false)]){
+    for(const hand of ['L','R'])for(const armSlot of [-30,0,55,90])for(const stature of [.9,1,1.12]){
+      const pitch=makePitch({hand,armSlot,stature})
+      const point=camera.project(pitch.position(0),pitch)
+      const finger=releasePoint(hand==='L',armSlot)
+      close(point.x,camera.center.x+finger.x*camera.ph*stature)
+      close(point.y,camera.ground+finger.y*camera.ph*stature)
+      close(point.ground,camera.ground)
+      close(point.r,Math.max(2.25,1.45*camera.ph/72))
+    }
+  }
+})
+
+for(const behind of [true,false])test(`all incoming pitches mirror smoothly through contact in the ${behind?'plate':'eyes'} camera`,()=>{
+  const camera=view(1280,720,behind)
+  for(const {id} of PITCHES)for(const [armSlot,stature,y] of [[-30,.9,-10],[55,1,0],[90,1.12,10]]){
+    // Identical seeds mirror even the knuckleball's irregular motion.
+    const pair=['R','L'].map(hand=>makePitch({id,hand,stature,armSlot,seed:.375,
+      target:{x:hand==='R'?-7:7,y}}))
+    const project=(pitch,fraction)=>camera.project(pitch.position(fraction*pitch.duration),pitch)
+    const release=project(pair[0],0)
+    const radius=1.45*plateScale(camera)
+    let previous=release
+    for(let frame=1;frame<=60;frame++){
+      const [right,left]=pair.map(p=>project(p,frame/60))
+      close(right.x+left.x,camera.w)
+      close(right.y,left.y)
+      close(right.r,left.r)
+      assert.ok(right.r>previous.r && right.ground>previous.ground)
+      // Inverse radius follows physical depth, even as drag slows the ball.
+      const p=pair[0],depth=p.position(p.duration*frame/60).z/p.release.z
+      close(1/right.r,depth/release.r+(1-depth)/radius)
+      previous=right
+    }
+    for(const pitch of pair){
+      const {target,duration}=pitch
+      const plate=camera.plate(target.x,target.y)
+      const incoming=project(pitch,1)
+      close(incoming.x,plate.x)
+      close(incoming.y,plate.y)
+      close(incoming.r,radius)
+      const result=evaluateSwing(pitch,{time:duration,...target,batter:pitch.hand,attack:8})
+      assert.ok(result.contact)
+      const outgoing=flightPoint(camera,pitch,result,0)
+      for(const key of ['x','y','ground','r'])close(outgoing[key],incoming[key])
+      // A taken pitch continues toward the catcher without snapping at z=0.
+      const after=camera.project(pitch.position(duration+1e-7),pitch)
+      assert.ok(after.r>incoming.r)
+      for(const key of ['x','y','r'])close(after[key],incoming[key],.002)
+    }
+  }
+})

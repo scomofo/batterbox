@@ -113,7 +113,7 @@ function seams(ctx, radius, basis, blur) {
   }
 }
 
-export function drawBaseball(c, pos, pitch, t, marker = false) {
+export function drawBaseball(c, pos, pitch, t, marker = false, exposure = .001) {
   const {x, y, r} = pos
   if (!(r > 0)) return
   const speed = pitch.rpm * TAU / 60
@@ -133,6 +133,13 @@ export function drawBaseball(c, pos, pitch, t, marker = false) {
   c.shadowColor = '#081322c9'
   c.shadowBlur = marker ? 5 : 2.5
   c.shadowOffsetY = .7
+  // A narrow ambient shadow preserves separation over the pitcher's
+  // white jersey. Fade it with distance as the leather resolves.
+  if(!marker && r<9){
+    c.strokeStyle = 'rgba(12,23,39,'+(.72*Math.min(1,(9-r)/4))+')'
+    c.lineWidth = 1.6
+    c.stroke()
+  }
   c.fillStyle = leather
   c.fill()
   c.shadowColor = 'transparent'
@@ -144,8 +151,8 @@ export function drawBaseball(c, pos, pitch, t, marker = false) {
   if (r >= 12) grain(c, r, basis)
 
   // A short exposure softens fast spin without blurring the silhouette.
-  if (!marker && speed > 40 && r >= 5) {
-    const offset = Math.min(.145, speed * .00045)
+  if (!marker && speed*exposure > .05 && r >= 4) {
+    const offset = speed * exposure * .4
     seams(c, r, rotation(pitch, angle - offset), true)
     seams(c, r, rotation(pitch, angle + offset), true)
   }
