@@ -1,145 +1,11 @@
 import { ZONE } from './physics.js'
 import { drawPitcher, releasePoint } from './pitcher.js'
-import baseball from './baseball.svg'
+import { makeBat } from './maple.js'
+import { drawBaseball } from './ball.js'
 
-const ball = new Image()
-ball.src = baseball
 const clamp = (n, a=0, b=1) => Math.max(a, Math.min(b,n))
 const mix = (a,b,t) => a+(b-a)*t
 const lime = '#c2ff32'
-
-/** Bake the bat just once. The growth rings follow the taper of the wood. */
-function makeBat() {
-  const bat = document.createElement('canvas')
-  bat.width = 280
-  bat.height = 2600
-  const c = bat.getContext('2d')
-  let seed = 646
-  const rand = () => ((seed = Math.imul(1664525, seed) + 1013904223 >>> 0) / 4294967296)
-  const across = (width=260) => c.createLinearGradient(140-width/2,0,140+width/2,0)
-  const wood = across()
-  for (const [off,color] of [[0,'#6a3f27'],[.025,'#a4663c'],[.115,'#d58d55'],[.245,'#f5bd80'],[.38,'#fdd39a'],[.54,'#edb778'],[.72,'#bf804c'],[.91,'#754332'],[.99,'#4c2d22'],[1,'#eca964']]) wood.addColorStop(off,color)
-  c.beginPath()
-  c.moveTo(10,72)
-  c.bezierCurveTo(10,20,46,4,140,4)
-  c.bezierCurveTo(234,4,270,20,270,72)
-  c.bezierCurveTo(268,590,262,742,235,951)
-  c.bezierCurveTo(202,1200,180,1470,180,2110)
-  c.lineTo(180,2580)
-  c.lineTo(100,2580)
-  c.lineTo(100,2110)
-  c.bezierCurveTo(100,1470,78,1200,45,951)
-  c.bezierCurveTo(18,742,12,590,10,72)
-  c.closePath()
-  c.clip()
-  c.fillStyle = wood
-  c.fillRect(0,0,280,2600)
-  for(let i=0;i<930;i++){
-    const x = rand()*275
-    const y = -440+rand()*2400
-    const h = 120+rand()*730
-    const drift = Math.sin(3*x/280) * 8 + Math.sin(y/300)*14
-    c.lineWidth = rand()**4*4+.3
-    c.strokeStyle = rand()<.66 ? 'rgba(100,42,15,'+(rand()*.16)+')' : 'rgba(255,228,164,'+(rand()*.21)+')'
-    c.beginPath()
-    c.moveTo(x,y)
-    c.bezierCurveTo(x+drift,y+h*.4,x+drift*1.3,y+h*.82,x+drift*.92,y+h)
-    c.stroke()
-  }
-  // Curved grain, knots and tiny open pores
-  for(let i=0;i<36;i++){
-    const x=rand()*300,y=rand()*1400
-    for(let j=1;j<7;j++){
-      c.strokeStyle='rgba(106,51,26,'+rand()*.16+')'
-      c.lineWidth=1+rand()*2.5
-      c.beginPath()
-      c.moveTo(x-3*j,y+j*90)
-      c.bezierCurveTo(x-j*3,y-j*40,x+j*3,y-j*40,x+j*2,y+j*90)
-      c.stroke()
-    }
-  }
-  for(let i=0;i<18000;i++){
-    c.fillStyle='rgba(55,19,13,'+rand()*.14+')'
-    c.fillRect(rand()*280,rand()*2000,.5+rand()*2,rand()*5)
-  }
-  // End bevel and a dark ink foil stamp on the barrel
-  const edge=c.createLinearGradient(0,0,0,66)
-  edge.addColorStop(0,'#73442b')
-  edge.addColorStop(.19,'#ffc983')
-  edge.addColorStop(.4,'#ffe5b7ab')
-  edge.addColorStop(1,'#e2935500')
-  c.fillStyle=edge
-  c.fillRect(0,0,280,81)
-  c.beginPath()
-  c.ellipse(140,24,97,17,0,0,Math.PI*2)
-  c.fillStyle='#efbb79'
-  c.fill()
-  c.beginPath()
-  c.ellipse(140,23,66,11,0,0,Math.PI*2)
-  c.fillStyle='#6c412a'
-  c.fill()
-  c.strokeStyle='#ffe7b7'
-  c.lineWidth=3
-  c.stroke()
-  c.fillStyle='#251b18'
-  function stripe(y,h){
-    c.beginPath()
-    c.moveTo(0,y)
-    c.quadraticCurveTo(140,y-26,280,y)
-    c.lineTo(280,y+h)
-    c.quadraticCurveTo(140,y+h-26,0,y+h)
-    c.fill()
-  }
-  stripe(835,7)
-  stripe(852,25)
-  stripe(888,7)
-  c.save()
-  c.translate(137,467)
-  c.rotate(-Math.PI/2)
-  c.textAlign='center'
-  c.font='italic 900 82px Barlow, sans-serif'
-  c.fillText('BATTERBOX',0,23,456)
-  c.font='700 26px Barlow, sans-serif'
-  c.letterSpacing='6px'
-  c.fillText('PRO MAPLE  •  33',0,62)
-  c.restore()
-  const gloss=across()
-  for(const [off,a] of [[0,.3],[.04,.12],[.11,0],[.21,.03],[.24,.16],[.3,.03],[.4,0],[.53,.04],[.64,.12],[.72,.07],[.84,0],[.96,.13],[1,.85]])gloss.addColorStop(off,'rgba(255,249,223,'+a+')')
-  c.fillStyle=gloss
-  c.fillRect(0,0,280,2060)
-  for(let y=100;y<1900;y++){
-    const t=clamp((y-350)/1280)
-    const width=260-174*t*t*(3-2*t)
-    const shade=across(width)
-    shade.addColorStop(0,'#91552e75')
-    shade.addColorStop(.07,'#ffca7e7f')
-    shade.addColorStop(.21,'#ffedb181')
-    shade.addColorStop(.32,'#ffebb21a')
-    shade.addColorStop(.5,'#ffa75800')
-    shade.addColorStop(.77,'#642f132e')
-    shade.addColorStop(.97,'#200d0ca0')
-    shade.addColorStop(1,'#ffc58e8a')
-    c.fillStyle=shade
-    c.globalAlpha=clamp((y-100)/120)
-    c.fillRect(0,y,280,1)
-  }
-  c.globalAlpha=1
-  const grip=across(88)
-  grip.addColorStop(0,'#131413')
-  grip.addColorStop(.32,'#484744')
-  grip.addColorStop(1,'#080b10')
-  c.fillStyle=grip
-  c.fillRect(0,1850,280,750)
-  for(let i=1860;i<2570;i+=42){
-    c.strokeStyle='#1114'
-    c.lineWidth=6
-    c.beginPath()
-    c.moveTo(75,i)
-    c.lineTo(210,i+35)
-    c.stroke()
-  }
-  return bat
-}
 
 // Two batting gloves wrap the handle. Anchor the forearms off the batter's
 // side of the screen so the hands stay attached throughout the follow-through.
@@ -157,16 +23,34 @@ function grip(c,pose,w,h,side,front) {
       const dy=h-py+(upper?0:h*.26)
       const long=Math.hypot(dx,dy)
       c.rotate(Math.atan2(dy,dx))
-      const sleeve=c.createLinearGradient(0,-52*s,0,58*s)
-      for(const [k,color] of [[0,'#11192d'],[.25,'#293956'],[.68,'#111c2e'],[1,'#090e1d']])sleeve.addColorStop(k,color)
+      const sleeve=c.createLinearGradient(0,-60*s,0,66*s)
+      for(const [k,color] of [[0,'#101b31'],[.2,'#445373'],[.47,'#1d2d46'],[.76,'#121d31'],[1,'#060c19']])sleeve.addColorStop(k,color)
       c.fillStyle=sleeve
       c.beginPath()
-      c.moveTo(0,-38*s);c.lineTo(long,-76*s);c.lineTo(long,76*s);c.lineTo(0,36*s)
+      c.moveTo(0,-38*s)
+      c.bezierCurveTo(long*.32,-36*s,long*.63,-93*s,long,-84*s)
+      c.lineTo(long,85*s)
+      c.bezierCurveTo(long*.56,87*s,long*.39,37*s,0,36*s)
+      c.closePath()
       c.fill()
-      c.fillStyle='#d0d5dc'
-      c.fillRect(s*32,-41*s,34*s,82*s)
-      c.fillStyle='#161f31'
-      c.fillRect(s*42,-41*s,8*s,82*s)
+      c.save()
+      c.clip()
+      c.strokeStyle='#bdc8de42';c.lineWidth=s
+      for(let i=0;i<6;i++){
+        c.beginPath()
+        const u=(70+i*16)*s
+        c.moveTo(u,-48*s);c.quadraticCurveTo(u+12*s,-28*s,u-25*s,s*(14-i*7))
+        c.stroke()
+      }
+      c.restore()
+      const cuff=c.createLinearGradient(0,-42*s,0,42*s)
+      for(const [k,color] of [[0,'#707587'],[.21,'#fff0d8'],[.61,'#c9cdd1'],[1,'#484756']])cuff.addColorStop(k,color)
+      c.fillStyle=cuff
+      c.beginPath();c.roundRect(s*26,-42*s,49*s,84*s,7*s);c.fill()
+      c.fillStyle='#13213d'
+      c.fillRect(s*42,-42*s,19*s,84*s)
+      c.fillStyle='#e7ebf6'
+      c.fillRect(s*46,-41*s,2*s,82*s)
     }else{
       c.rotate(a)
       c.scale(side<0?s:-s,s)
@@ -175,12 +59,23 @@ function grip(c,pose,w,h,side,front) {
       c.beginPath()
       c.roundRect(-55,-51,90,102,28)
       c.fillStyle='#121b30';c.fill()
-      c.fillStyle=palm
       for(let j=0;j<4;j++){
+        c.save()
+        c.translate(0,-38+24*j)
+        c.rotate((j-1.5)*.079)
         c.beginPath()
-        c.roundRect(-25,-49+24*j,60-j,23,10)
+        c.roundRect(-34,-11,71-j*1.6,23,10)
+        c.fillStyle=palm
         c.fill()
-        c.strokeStyle='#6e7a9055';c.lineWidth=2;c.stroke()
+        c.strokeStyle='#070e1ebf';c.lineWidth=2;c.stroke()
+        c.strokeStyle='#d6dcdfbb';c.lineWidth=1.3
+        c.beginPath();c.moveTo(-28,-5);c.quadraticCurveTo(3,-12,20,-5);c.stroke()
+        c.fillStyle='#0b16346b'
+        c.beginPath();c.roundRect(-12,-6,16,13,5);c.fill()
+        c.strokeStyle='#b6c3e488'
+        c.setLineDash([2,2])
+        c.beginPath();c.moveTo(18,-6);c.lineTo(18,5);c.stroke()
+        c.restore()
       }
       c.rotate(-.44)
       c.fillStyle=palm
@@ -197,8 +92,11 @@ export class Scene {
   constructor(canvas) {
     this.canvas=canvas
     this.ctx=canvas.getContext('2d')
-    this.bat=makeBat()
-    document.fonts.ready.then(()=>this.bat=makeBat())
+    // Bake two views to account for the barrel rolling over at contact.
+    document.fonts.load('italic 900 80px Barlow').catch(()=>{}).then(()=>{
+      this.bat=makeBat()
+      this.rolled=makeBat(.025,-.95)
+    })
     new ResizeObserver(()=>this.resize()).observe(canvas)
     this.resize()
   }
@@ -309,30 +207,18 @@ export class Scene {
     }
     c.restore()
   }
-  drawBall(pos,spin,marker=false) {
-    const c=this.ctx
-    c.save()
-    c.translate(pos.x,pos.y)
-    c.rotate(spin)
-    const r=pos.r
-    c.shadowColor='#0b0e15ce'
-    c.shadowBlur=marker?5:2
-    if(ball.naturalWidth) c.drawImage(ball,-r,-r,2*r,2*r)
-    else { c.fillStyle='#fff'; c.beginPath(); c.arc(0,0,r,0,Math.PI*2); c.fill() }
-    c.restore()
-  }
   batPose(game,now) {
     const {w,h}=this
     const {swing,t,settings}=game
     const side=settings.batter==='R'?-1:1
-    const idle=!game.live||t<-0.45
-    const bob=idle?Math.sin(now*.0022)*.004:0
+    const load=clamp((t+.53)/.64)*clamp((.68-t)/.32)
+    const bob=Math.sin(now*.0022)*.005-load*.085
     const portrait=w/h<.95
     const height=portrait?Math.min(h*.79,w*1.78):h*.963
     const spread=portrait?w*.59:Math.min(w*.433,height*1.07)
     const readyX=w/2+side*spread
-    const readyY=portrait?h*.94:this.center.y+height*.51
-    const angle=-side*(Math.min(.35,(spread-w*.21)/height)+bob)
+    const readyY=(portrait?h*.94:this.center.y+height*.51)-load*height*.036
+    const angle=-side*(clamp((spread-w*.21)/height,.23,.35)+bob)
     const rest={x:readyX, y:readyY, a:angle,len:height}
     if(!swing) return rest
     const delta=t-swing.time
@@ -340,14 +226,14 @@ export class Scene {
     const barrel=this.plate(swing.x,swing.y)
     const reach=Math.min(w*.315,height*.594)
     const incline=(swing.attack??8)*Math.PI/180
-    const out={x:barrel.x+reach*side*Math.cos(incline), y:barrel.y+Math.sin(incline)*reach, a:-side*(Math.PI/2-incline),len:reach*1.25}
+    const out={x:barrel.x+reach*side*Math.cos(incline), y:barrel.y+Math.sin(incline)*reach, a:-side*(Math.PI/2-incline),len:reach*1.25,roll:1}
     if(delta<=0){
       const v=clamp(1+delta/.12)**2
-      return {x:mix(readyX,out.x,v),y:mix(readyY,out.y,v),a:mix(angle,out.a,v),len:mix(height,out.len,v)}
+      return {x:mix(readyX,out.x,v),y:mix(readyY,out.y,v),a:mix(angle,out.a,v),len:mix(height,out.len,v),roll:v}
     }
     if(delta<.28){
       const v=1-(1-delta/.28)**2
-      return {x:out.x-side*v*reach*1.32,y:out.y-h*v*(.12+Math.sin(incline)*.65),a:out.a+side*1.13*v,len:out.len*(1+v*.19),alpha:clamp(3-4*v)}
+      return {x:out.x-side*v*reach*1.32,y:out.y-h*v*(.12+Math.sin(incline)*.65),a:out.a+side*1.13*v,len:out.len*(1+v*.19),alpha:clamp(3-4*v),roll:1}
     }
     const v=clamp((delta-.28)/.21)
     return {x:readyX+side*.35*w*(1-v)**2, y:readyY,a:angle,len:height,alpha:v}
@@ -357,7 +243,7 @@ export class Scene {
     const {pitch,pitchOptions,t,swing,result,settings,aim}=game
     c.clearRect(0,0,w,h)
     const active=pitch||pitchOptions
-    drawPitcher(c,w/2,this.ground,this.ph*active.stature,pitch?t:-1,active.hand==='L',active.armSlot)
+    drawPitcher(c,w/2,this.ground,this.ph*active.stature,pitch?t:-1,active.hand==='L',active.armSlot,now/1000)
     const hitTime=result?.contact?t-pitch.duration:-1
     const flightDuration=result?.contact?Math.min(1.65,result.flightTime):0
     const follow=hitTime>=0 && hitTime<flightDuration
@@ -366,9 +252,18 @@ export class Scene {
     const tilt=settings.mode==='Hard'?(settings.batter==='R'?-1:1)*(swing?(swing.attack-8)/27:game.path)*.47:0
     this.zone(reticle,settings.zone&&!follow,tilt,settings.aim&&!follow)
     if(pitch && t>=0){
-      const spin=t*pitch.rpm*.10472
       if(!result && t<pitch.duration+.044){
-        const pt=this.project(pitch.position(t),pitch)
+        const position=pitch.position(t)
+        const pt=this.project(position,pitch)
+        c.save()
+        const shadowY=mix(this.ground,h*(w/h<.95?.785:.88),clamp((pt.r-3)/(this.scale*1.49-3)))
+        c.translate(pt.x+pt.r*.74,shadowY)
+        c.scale(pt.r*1.95,pt.r*.46)
+        const shadow=c.createRadialGradient(0,0,0,0,0,1)
+        shadow.addColorStop(0,'#160b0780');shadow.addColorStop(1,'#28160600')
+        c.fillStyle=shadow
+        c.fillRect(-1,-1,2,2)
+        c.restore()
         if(settings.trail) {
           c.save()
           for(let i=10;i>0;i--){
@@ -378,7 +273,7 @@ export class Scene {
           }
           c.restore()
         }
-        this.drawBall(pt,spin)
+        drawBaseball(c,pt,pitch,t)
       }
       if(follow) {
         const progress=hitTime/flightDuration
@@ -398,12 +293,12 @@ export class Scene {
           prev=point
         }
         c.restore()
-        this.drawBall(prev,spin)
+        drawBaseball(c,prev,pitch,t)
       } else if(result && settings.zone) {
-        this.drawBall({...this.plate(pitch.target.x,pitch.target.y),r:Math.max(8,this.scale*1.46)},0,true)
+        drawBaseball(c,{...this.plate(pitch.target.x,pitch.target.y),r:Math.max(8,this.scale*1.46)},pitch,t,true)
       }
     }
-    if(settings.bat) {
+    if(settings.bat&&this.bat) {
       const pose=this.batPose(game,now)
       const {x,y,a,len,alpha}=pose
       const side=settings.batter==='R'?-1:1
@@ -414,7 +309,8 @@ export class Scene {
       c.translate(x,y)
       c.rotate(a)
       const width=len*(w/h<.95?.083:.116)
-      c.drawImage(this.bat,-width/2,-len,width,len)
+      c.imageSmoothingQuality='high'
+      c.drawImage(pose.roll>.6?this.rolled:this.bat,-width/2,-len,width,len)
       c.restore()
       grip(c,pose,w,h,side,true)
       c.restore()
