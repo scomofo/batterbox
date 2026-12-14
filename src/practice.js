@@ -1,8 +1,10 @@
 import { PITCHES, makePitch } from './physics.js'
+import { TRACKED } from './statcast.js'
 import { ROSTER, AA, BP_COACH } from './roster.js'
 
 export const defaults = {
   batter:'R', camera:'Plate', batMph:74, speed:1, windup:1.6, auto:false, volume:80,
+  screenWidth:60, eyeDistance:60, extension:6.4, calibratedTrail:false, fadeGuides:true,
   zone:true, aim:true, trail:true, bat:true, gloves:true, tips:true, vibration:true, umpire:true, mode:'Simple',
 }
 export const heights = { Short:.92, Regular:1, Tall:1.10 }
@@ -39,6 +41,7 @@ function location(index) {
 export class Practice {
   constructor(){
     this.profile=null
+    this.tracked=null
     this.blind=false
     this.hand='R'
     this.armSlot=55
@@ -59,6 +62,7 @@ export class Practice {
     try{localStorage.setItem('batterbox.options',JSON.stringify(this.settings))}catch{}
   }
   useProfile(id){
+    this.tracked=null
     const profile=[BP_COACH,...ROSTER,...AA].find(p=>p.id===id)??null
     this.profile=profile
     this.hand=profile?.hand||'R'
@@ -70,16 +74,31 @@ export class Practice {
     this.target=this.blind?2:0
     this.prepare()
   }
+  useTrack(key,calibrate=true){
+    const pitch=TRACKED.find(row=>row.key===key)
+    if(!pitch)return
+    this.useProfile(null)
+    this.tracked=pitch
+    this.hand=pitch.hand
+    this.armSlot=pitch.armSlot
+    this.id=pitch.id
+    if(calibrate){
+      this.settings.camera='Calibrated'
+      this.settings.speed=1
+    }
+  }
   pickPitch(id){
     if(!this.repertoire.some(p=>p.id===id)) return
+    this.tracked=null
     this.id=id
     this.blind=false
     this.sequence=[]
   }
   get repertoire(){return this.profile?.pitches??PITCHES}
-  get pitchOptions(){return this.options(this.id)}
+  get pitchOptions(){return this.tracked??this.options(this.id)}
   options(id){
     return {...PITCHES.find(p=>p.id===id),...this.repertoire.find(p=>p.id===id),
+      ...(this.settings.camera==='Calibrated'?{extension:this.settings.extension}:{}),
       ...this.tuning[id],armSlot:this.armSlot,hand:this.hand,stature:heights[this.size]}
   }
   prepare(){
@@ -94,6 +113,7 @@ export class Practice {
     }
   }
   toggleBlind(){
+    this.tracked=null
     this.blind=!this.blind
     if(this.blind&&this.target===0&&this.profile!==BP_COACH) this.target=2
     this.prepare()
@@ -112,6 +132,7 @@ export class Practice {
     return options
   }
   next(){
+    if(this.tracked)return {...makePitch(this.tracked),profile:'Statcast'}
     if(this.blind&&!this.sequence.length)this.prepare()
     const pitch=makePitch(this.blind?this.sequence.shift():this.plan(this.id))
     pitch.profile=this.profile?.name||'Custom'

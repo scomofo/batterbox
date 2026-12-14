@@ -124,7 +124,7 @@ function afterContact(basis,spray,angle){
   })
 }
 
-export function drawBaseball(c, pos, pitch, t, marker = false, exposure = .001, hit = null) {
+export function drawBaseball(c, pos, pitch, t, marker = false, exposure = .001, hit = null, calibrated = false) {
   const {x, y, r} = pos
   if (!(r > 0)) return
   const speed = (hit ? hit.spin : pitch.rpm) * TAU / 60
@@ -146,11 +146,11 @@ export function drawBaseball(c, pos, pitch, t, marker = false, exposure = .001, 
   leather.addColorStop(.96, '#a8b0bc')
   leather.addColorStop(1, '#8a919c')
   c.shadowColor = '#081322c9'
-  c.shadowBlur = marker ? 5 : 2.5
-  c.shadowOffsetY = .7
+  c.shadowBlur = calibrated ? 0 : marker ? 5 : 2.5
+  c.shadowOffsetY = calibrated ? 0 : .7
   // A narrow ambient shadow preserves separation over the pitcher's
   // white jersey. Fade it with distance as the leather resolves.
-  if(!marker && r<9){
+  if(!calibrated && !marker && r<9){
     c.strokeStyle = 'rgba(12,23,39,'+(.72*Math.min(1,(9-r)/4))+')'
     c.lineWidth = 1.6
     c.stroke()

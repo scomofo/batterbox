@@ -36,6 +36,7 @@
       </div>
       <button class="score" id="count" title="Count and session stats (T)" aria-label="Balls, strikes, outs"></button>
       <nav>
+        <button class="hud-tool controls" id="lab" title="Pitch lab (K)" aria-label="Pitch lab" aria-keyshortcuts="K" aria-haspopup="dialog" aria-controls="panel"><i data-icon="focus"></i><span>Pitch lab</span></button>
         <button class="hud-tool controls" id="controls" title="Controls (C)" aria-label="Controls"><i data-icon="gamepad"></i><span>Controls</span><b class="status"></b></button>
         <button class="hud-tool" id="sound" title="Mute (M)" aria-label="Mute"><i data-icon="sound"></i></button>
         <button class="hud-tool" id="settings" title="Practice settings (O)" aria-label="Practice settings"><i data-icon="settings"></i></button>
@@ -62,9 +63,9 @@
           <button class="squared" id="tune" title="Pitch settings (P)" aria-label="Pitch settings"><i data-icon="sliders"></i></button>
         </div>
         <button class="metrics" id="attributes" title="Adjust pitch settings" aria-label="Adjust velocity, spin rate and arm slot">
-          <span><small>Velocity</small><b id="mph">95</b> <em>mph</em></span>
+          <span><small>Release</small><b id="mph">95</b> <em>mph</em></span>
           <span><small>Spin rate</small><b id="rpm">2,350</b> <em>rpm</em></span>
-          <span><small>Arm slot</small><b id="armSlot">55°</b></span>
+          <span><small id="slotLabel">Arm slot</small><b id="armSlot">55°</b></span>
         </button>
       </section>
       <div class="play">

@@ -1,5 +1,6 @@
 import { drawHitter } from './hitter.js'
-import { ZONE } from './physics.js'
+import { ZONE, BALL_RADIUS, RUBBER_TO_FRONT, releasePoint } from './physics.js'
+import { pitchLens, projectPitch } from './optics.js'
 import { drawPitcher } from './pitcher.js'
 import { makeBat, renderBat } from './maple.js'
 import { drawBaseball } from './ball.js'
@@ -39,12 +40,18 @@ export class Scene {
     this.resized=true
     this.w=w
     this.h=h
+    this.configure({camera:'Plate'})
+  }
+  configure(settings){
+    const {w,h}=this
+    this.behind=settings.camera!=='Eyes'
+    this.lens=settings.camera==='Calibrated'?pitchLens(w,h,settings):null
     // Keep the rubber at 55% of the park image on all screens.
     const portrait = w/h < .95
     this.ground=h*(portrait?.458:.552)
     this.ph=Math.min(h*.16,w*.285)
-    this.center={x:w/2,y:h*(portrait?.545:.653)}
-    this.scale=Math.min(h*(portrait?.0094:.0103),w*.018)
+    this.center=this.lens?.center??{x:w/2,y:h*(portrait?.545:this.behind?.622:.653)}
+    this.scale=this.lens?.scale??Math.min(h*(portrait?.0094:.0103),w*.018)
   }
   fromScreen(x,y) {
     return {x:(x-this.center.x)/this.scale,y:(this.center.y-y)/this.scale}
@@ -54,6 +61,7 @@ export class Scene {
   }
   // Perspective anchored at the pitcher's fingertips and the near strike plane.
   project(p,pitch) {
+    if(this.lens)return projectPitch(this.lens,p)
     const {ground,w,center,scale}=this
     const start=pitch.release
     const far=this.ph/72
@@ -134,8 +142,7 @@ export class Scene {
     if(!w||!h)return
     this.resized=false
     const {pitch,pitchOptions,t,swing,result,settings,aim}=game
-    this.behind=settings.camera!=='Eyes'
-    if(w/h>=.95)this.center.y=h*(this.behind?.622:.653)
+    this.configure(settings)
     c.clearRect(0,0,w,h)
     const pan=fieldPan(this,game)
     if(pan!==this.pan){
@@ -148,13 +155,44 @@ export class Scene {
       since:t-pitch.duration,
       returning:game.resetAt!=null?t-game.resetAt:0
     }:null
-    drawPitcher(c,w/2-pan,this.ground,this.ph*active.stature,pitch?t:-1,active.hand==='L',active.armSlot,now/1000,tracking,game.coach,releaseRadius(this.ph))
+    let release, radius=releaseRadius(this.ph)
+    if(this.lens||active.trackId){
+      const start=active.release??{
+        ...releasePoint(active.hand,active.armSlot,active.stature),
+        z:RUBBER_TO_FRONT-active.extension
+      }
+      release=this.project(start,active)
+      if(this.lens){
+        this.ph=72*release.r/BALL_RADIUS
+        this.ground=release.ground
+        radius=release.r
+      }
+      if(pitch&&Math.abs(t)<.02){
+        const next=this.project(pitch.position(.001),pitch)
+        release.vx=(next.x-release.x)*1000
+        release.vy=(next.y-release.y)*1000
+      }
+      release.x-=pan
+    }
+    drawPitcher(c,w/2-pan,this.ground,this.ph*active.stature,pitch?t:-1,active.hand==='L',active.armSlot,now/1000,tracking,game.coach,radius,release)
     const follow=result?.contact&&!game.resolved
     const contact=follow&&game.flightTime===0
     const track=swing&&settings.mode==='Simple'?clamp((t-swing.time+.12)/.12):0
     const reticle=track?{x:mix(0,swing.x,track),y:mix(0,swing.y,track)}:aim
     const tilt=settings.mode==='Hard'?(settings.batter==='R'?-1:1)*(swing?(swing.attack-8)/27:game.path)*.47:0
-    this.zone(reticle,settings.zone&&!follow,tilt,settings.aim&&!follow)
+    // A physical-size pitch can be just a few pixels wide at release.
+    // Dim the grid before the arm comes through. Hard mode keeps its aim.
+    const fade=this.lens&&settings.fadeGuides&&pitch&&!result?clamp((t+.25)/.15):0
+    c.save()
+    c.globalAlpha=1-.84*fade
+    this.zone(reticle,settings.zone&&!follow,tilt,settings.aim&&!follow&&!fade)
+    c.restore()
+    if(fade&&settings.aim&&(settings.mode==='Hard'||fade<1)){
+      c.save()
+      c.globalAlpha=settings.mode==='Hard'?1:1-fade
+      this.zone(reticle,false,tilt,true)
+      c.restore()
+    }
     // A ball that has passed the hitter can disappear behind the body.
     // Deflections back toward the camera stay in front of the silhouette.
     const hitter=this.behind&&settings.bat&&this.bat
@@ -179,7 +217,8 @@ export class Scene {
         const exposure=Math.min(t,.004*rate)
         const from=this.project(pitch.position(t-exposure),pitch)
         const blur=Math.hypot(from.x-pt.x,from.y-pt.y)
-        if(settings.trail||blur>1){
+        const trail=this.lens?settings.calibratedTrail:settings.trail
+        if(trail||blur>1){
           c.save()
           c.lineCap='round'
           const path=(length,steps,opacity)=>{
@@ -196,11 +235,11 @@ export class Scene {
               last=prev
             }
           }
-          if(settings.trail)path(.036*rate,8,.08)
+          if(trail)path(.036*rate,8,.08)
           if(blur>1)path(exposure,3,.29)
           c.restore()
         }
-        drawBaseball(c,pt,pitch,t,false,exposure)
+        drawBaseball(c,pt,pitch,t,false,exposure,null,!!this.lens)
       }
       if(follow){
         hitBall=drawFlight(c,this,game)

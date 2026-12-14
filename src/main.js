@@ -2,6 +2,7 @@ import { drawLoad } from './loadFrames.js'
 import './style.css'
 import { Scene } from './scene.js'
 import { Practice, pitchNames, barrel } from './practice.js'
+import { TRACKED } from './statcast.js'
 import { BP_COACH } from './roster.js'
 import { evaluateSwing, makePitch, makesContact } from './physics.js'
 import { pitchCue, movementRead } from './tips.js'
@@ -29,7 +30,7 @@ const panels=new Panels(practice,session,refresh,clearPlay,setVolume)
 panels.replay=replayPitch
 panels.canRecord=()=>recorder.supported
 let replay=null, replayUntil=0, playedSwing=false
-let impactAt,flightStarted,landedAt
+let impactAt,flightStarted,landedAt,lastPitchFrame
 let autoTimer, noticeTimer, releaseTime, released=false, lastVolume=80
 let keys=new Set()
 let lastInput=window.matchMedia?.('(pointer: coarse)').matches?'touch':'keyboard'
@@ -60,6 +61,7 @@ const pad=new Controller({
       case 7: swing(); break
       case 8: open('controls'); break
       case 9: open('settings'); break
+      case 11: open('lab'); break
       case 12: open('roster'); break
       case 13: open('guide'); break
       case 14: changePitch(-1); break
@@ -111,15 +113,23 @@ function score(){
   $('#count').setAttribute('aria-label',`Inning ${inning}, ${balls} balls, ${strikes} strikes, ${outs} outs. Session stats`)
   for(const field of ['pitches','swings','hits','hr']) byId(field).textContent=number(session.totals[field])
 }
+function showCamera(){
+  const calibrated=game.settings.camera==='Calibrated'
+  root.classList.toggle('calibrated',calibrated)
+  $('#lab span').textContent=calibrated?'Calibrated · '+(replay?game.playbackSpeed:settings.speed)+'×':'Pitch lab'
+}
 function refresh(){
   const pitch=practice.pitchOptions
   const blind=practice.blind
-  $('#profileName').textContent=practice.profile?.name||'Custom '+practice.hand+'HP'
+  showCamera()
+  $('#profileName').textContent=practice.tracked?'Statcast '+pitch.hand+'HP':practice.profile?.name||'Custom '+practice.hand+'HP'
   $('#mix').setAttribute('aria-pressed',String(blind))
   $('#pitchName').textContent=blind?'Hidden pitch':pitchNames[pitch.id]
   $('#mph').textContent=blind?'—':pitch.mph
   $('#rpm').textContent=blind?'—':number(pitch.rpm)
-  $('#armSlot').textContent=pitch.armSlot+'°'
+  $('#slotLabel').textContent=practice.tracked?'To plate':'Arm slot'
+  $('#armSlot').textContent=practice.tracked?Math.round(pitch.duration*1000)+' ms':pitch.armSlot+'°'
+  $('#attributes').setAttribute('aria-label',practice.tracked?'Tracked pitch details':'Adjust velocity, spin rate and arm slot')
   root.classList.toggle('blind',blind)
   const simple=settings.mode==='Simple'
   $('#simple').setAttribute('aria-pressed',simple)
@@ -176,6 +186,12 @@ function open(view){
 }
 function changePitch(delta) {
   if(game.live||practice.blind)return
+  if(practice.tracked){
+    const i=TRACKED.indexOf(practice.tracked)
+    practice.useTrack(TRACKED[(i+TRACKED.length+delta)%TRACKED.length].key,false)
+    clearPlay();refresh()
+    return
+  }
   const pitches=practice.repertoire
   const i=pitches.findIndex(p=>p.id===practice.id)
   practice.pickPitch(pitches[(i+pitches.length+delta)%pitches.length].id)
@@ -209,6 +225,11 @@ function start(){
   game.pitch=practice.next()
   game.pitch.mode=settings.mode
   game.pitch.batter=settings.batter
+  game.pitch.camera=settings.camera
+  if(settings.camera==='Calibrated'){
+    game.pitch.display={speed:settings.speed,frames:0,gapMs:0}
+    lastPitchFrame=0
+  }
   game.result=game.swing=null
   game.t=-1
   if(settings.mode==='Simple'||(lastInput==='pad'&&!pad.moving)) game.aim={x:0,y:0}
@@ -228,13 +249,15 @@ function replayPitch(record,save){
   cancelAuto()
   audio.unlock()
   game.pitch=makePitch(record.pitch)
-  game.settings={...settings,mode:record.pitch.mode,batter:record.pitch.batter??settings.batter}
+  game.settings={...settings,mode:record.pitch.mode,batter:record.pitch.batter??settings.batter,
+    camera:record.pitch.camera??settings.camera}
   game.swing=record.swing
   game.aim=record.swing&&record.pitch.mode==='Hard'?{x:record.swing.x,y:record.swing.y}:{x:0,y:0}
   game.result=null
   replay=record
   replayUntil=0
   game.playbackSpeed=.5
+  showCamera()
   released=playedSwing=false
   banner.hidden=read.hidden=true
   game.t=-1
@@ -254,6 +277,7 @@ async function endReplay(){
   game.settings=settings
   game.aim={x:0,y:0}
   setPhase(false)
+  refresh()
   if(!recorder.active)return
   try{
     const clip=await recorder.finish()
@@ -343,6 +367,7 @@ function complete(){
     ${r.contact?`<div class="contact">${metric('Exit velo',r.exitMph+' mph')}${metric('Launch',r.launchAngle+'°')}${metric(distanceLabel(r),playDistance(r)+' ft')}</div>`:''}
     ${wall?`<p class="wall-read">${wall}</p>`:''}
     <p class="reveal">${pitchNames[pitch.id]} · ${pitch.mph} mph · ${number(pitch.rpm)} rpm</p>
+    ${game.settings.camera==='Calibrated'||pitch.trackId?`<p class="arrival">${pitch.plateMph.toFixed(1)} mph at plate · ${Math.round(pitch.duration*1000)} ms flight</p>`:''}
     <button id="review">${icon('pulse')} Flight &amp; replay ${icon('right')}</button>`
   $('#review').onclick=()=>{
     panels.index=session.records.indexOf(record)
@@ -381,6 +406,16 @@ function frame(now){
         else game.t=game.pitch.duration+(now-flightStarted)/1000
       }else game.t=timeAt(now)
       if(game.live&&!game.result){
+        // Count actual animation callbacks in the release-to-plate interval.
+        // Include gaps at both boundaries, even if a slow frame skips a pitch.
+        const {display,duration}=game.pitch
+        if(display&&!replay&&game.t>=0&&lastPitchFrame<duration){
+          const sample=Math.min(game.t,duration)
+          const gap=(sample-lastPitchFrame)*1000/display.speed
+          display.gapMs=Math.max(display.gapMs,Math.round(gap))
+          if(game.t<duration)display.frames++
+          lastPitchFrame=sample
+        }
         if(!replay&&game.swing&&settings.mode==='Hard'&&game.t<=game.swing.time){
           Object.assign(game.swing,barrel(game.pitch,'Hard',game.aim,game.path))
           game.connects=makesContact(game.pitch,game.swing)
@@ -402,7 +437,7 @@ function frame(now){
   if(replay&&replayUntil&&now>=replayUntil)endReplay()
   requestAnimationFrame(frame)
 }
-const surfaces={controls:'controls',settings:'settings',selectPitch:'pitches',roster:'roster',tune:'tune',attributes:'tune',counts:'stats',log:'log',count:'stats',session:'stats',read:'guide'}
+const surfaces={lab:'lab',controls:'controls',settings:'settings',selectPitch:'pitches',roster:'roster',tune:'tune',attributes:'tune',counts:'stats',log:'log',count:'stats',session:'stats',read:'guide'}
 for(const [id,key] of Object.entries(surfaces))byId(id).onclick=()=>open(key)
 $('#mix').onclick=toggleMix
 $('#simple').onclick=()=>switchMode('Simple')
@@ -478,6 +513,7 @@ document.addEventListener('keydown',e=>{
     case 'BracketRight': changePitch(1);break
     case 'KeyT': open('stats');break
     case 'KeyO': open('settings');break
+    case 'KeyK': open('lab');break
     case 'KeyV':
       if(session.records.length){
         panels.index=session.records.length-1
@@ -520,4 +556,5 @@ document.addEventListener('visibilitychange',()=>{
 })
 refresh()
 setPhase(false)
+if(location.hash==='#pitch-lab')open('lab')
 requestAnimationFrame(frame)

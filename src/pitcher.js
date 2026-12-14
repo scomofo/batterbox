@@ -427,7 +427,7 @@ function shadow(c, px, driveX, driveY, frontX, frontY, light) {
   contact(frontX+3,frontY,201+9*weight);
 }
 
-export function drawPitcher(c, x, groundY, height, t = -1, leftHanded = false, armSlot = 55, idleSeconds = 0, tracking = null, coach = false, radius = height*.021) {
+export function drawPitcher(c, x, groundY, height, t = -1, leftHanded = false, armSlot = 55, idleSeconds = 0, tracking = null, coach = false, radius = height*.021, releasePixel = null) {
   t = Math.max(-1, Math.min(1.4,t));
   const light = leftHanded ? -1 : 1;
   // Blend idle motion out during the rock back, then in as the hands reunite.
@@ -495,8 +495,20 @@ export function drawPitcher(c, x, groundY, height, t = -1, leftHanded = false, a
   // Match physical release coordinates exactly even with foreshortening.
   const release = releasePoint(false,slot);
   const snap = ease(1-Math.abs(t)/.017);
-  hand[0] += snap*(release.x*200-hand[0]);
-  hand[1] += snap*(200+release.y*200-hand[1]);
+  const rx = release.x*200, ry = 200+release.y*200;
+  let adjustX = snap*(rx-hand[0]), adjustY = snap*(ry-hand[1]);
+  if (releasePixel && load > 0) {
+    // Carry the tracked release offset through the arm circle. Near release,
+    // blend onto the projected ball's tangent (px/s) so its speed and direction
+    // survive the handoff. Both weights have zero slope at t = 0.
+    const units = 200/height;
+    adjustX += load*((releasePixel.x-x)*light*units-rx) + snap*t*(releasePixel.vx ?? 0)*light*units;
+    adjustY += load*(200+(releasePixel.y-groundY)*units-ry) + snap*t*(releasePixel.vy ?? 0)*units;
+    elbow[0] += adjustX*.5;
+    elbow[1] += adjustY*.5;
+  }
+  hand[0] += adjustX;
+  hand[1] += adjustY;
 
   c.save();
   c.translate(x,groundY-height);

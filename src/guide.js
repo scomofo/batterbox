@@ -31,15 +31,15 @@ function matchup(practice,id,record,compare){
   const saved=record?.pitch?.id===id ? record.pitch : null
   const profile=saved ? [BP_COACH,...ROSTER,...AA].find(p=>p.name===saved.profile) : practice.profile
   const own=practice.repertoire.some(p=>p.id===id)
-  const options=saved??practice.options(id)
+  const options=saved??(practice.tracked?.id===id?practice.tracked:practice.options(id))
   const primary=makePitch({...options,seed:options.seed??.5})
   const {hand,armSlot,stature,target}=primary
   const reference=profile?.pitches.find(p=>p.id===compare)
   const second=saved?reference:practice.options(compare)
-  const other=makePitch({...second,id:compare,hand,armSlot,stature,target,seed:.5})
-  const source=saved ? 'Recorded pitch' : own ? 'Current settings' : 'Preset'
+  const other=makePitch({...second,id:compare,hand,armSlot,stature,target,extension:primary.extension,seed:.5})
+  const source=saved ? 'Recorded pitch' : primary.trackId?'Statcast':own ? 'Current settings' : 'Preset'
   const batter=saved?.batter??practice.settings.batter
-  const repeat=own && (!saved || saved.profile===(practice.profile?.name??'Custom'))
+  const repeat=primary.trackId||own && (!saved || saved.profile===(practice.profile?.name??'Custom'))
   return {primary,other,source,batter,repeat,profile:profile?.name,reference}
 }
 
@@ -60,7 +60,7 @@ export function lesson(practice,id,record){
   const pitcher=profile && source!=='Preset'?profile+' · ':''
   return `<div class="lesson-heading">
       <div><h3 id="lesson-name">${pitchNames[id]}</h3>
-        <div>${pitcher}${p.hand}HP · ${p.armSlot}° slot · ${batter==='L'?'Left':'Right'}-handed batter</div>
+        <div>${pitcher}${p.hand}HP · ${p.trackId?'Est. ':''}${p.armSlot}° slot · ${batter==='L'?'Left':'Right'}-handed batter</div>
       </div>
       <span class="caps">${source}</span>
     </div>
@@ -83,7 +83,7 @@ export function lesson(practice,id,record){
     </div>
     <div class="lesson-drill">
       <div><strong>${icon('target')} Practice drill</strong><p>${drill}</p></div>
-      ${repeat?`<div><button class="primary" data-pitch="${id}">Repeat ${pitchNames[id]}</button>
+      ${repeat?`<div><button class="primary" ${p.trackId?'data-track="'+p.trackId+'"':'data-pitch="'+id+'"'}>Repeat ${pitchNames[id]}</button>
         ${practice.blind?'<small>Turns off Blind Mix</small>':''}</div>`:''}
     </div>`
 }

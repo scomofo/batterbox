@@ -130,7 +130,7 @@ export function trajectory(pitch, result) {
   const heading = isCatch ? 'Caught at ' + round(end.distance) + ' ft  ·  ' + round(end.height) + ' ft high'
     : foul ? (end.forward < 0 ? 'Foul behind home' : end.across < 0 ? 'Foul · third-base side' : 'Foul · first-base side')
     : hit ? 'Ball flight' : 'Pitch flight'
-  const time = duration.toFixed(2) + ' s'
+  const time = !hit&&pitch.extension!=null ? Math.round(duration*1000)+' ms' : duration.toFixed(2)+' s'
   const description = isCatch
     ? `Fielder catches a ball with a projected carry of ${carry} in ${time}, ${round(end.distance)} ft from home and ${round(end.height)} ft high`
     : foul ? `${heading} with a projected carry of ${carry} in ${time}`

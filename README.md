@@ -1,6 +1,6 @@
 # BatterBox
 
-[Play on GitHub Pages](https://scomofo.github.io/batterbox/)
+[Play on GitHub Pages](https://scomofo.github.io/batterbox/) · [Open the Pitch lab](https://scomofo.github.io/batterbox/#pitch-lab)
 
 BatterBox runs in a browser. The entire playable release is in [docs/index.html](docs/index.html), including the stadium, game code, fonts, and icons. It needs no backend, API key or player installation.
 
@@ -26,6 +26,7 @@ Press **Enter** to start and **Space** to swing. Press **C** to see the controls
 | Session stats | Y | △ | T |
 | Pitcher profiles | D-pad up | D-pad up | R |
 | Pitch recognition guide | D-pad down | D-pad down | G |
+| Pitch lab | Click right stick | R3 | K |
 | Cycle manual pitch | LB or RB | L1 or R1 | [ or ] |
 | Practice settings | Menu | Options | O |
 
@@ -43,11 +44,24 @@ Each lesson gives an early cue, a typical finish, and a practice drill. The char
 
 After a catch, the umpire calls balls and strikes, including ball four and strike three. The result shows the count, and a green or yellow ring marks the pitch location. A swing and miss counts as a strike even outside the zone. Use **O → Umpire voice** to silence the [synthesized calls](src/calls/README.md) while keeping the other sounds. Replays use the original call and count.
 
-The default camera is **Behind home plate**. Press **O** and select **Camera** to switch to **Batter’s eyes**. Batting side moves the hitter between boxes. The arms and legs have fixed lengths, the hands share a 33-inch bat, and the rear cleat pivots on the front spike. In first person you can disable **Gloves in first person** to see the bat alone. The same camera selection is used for replays and recordings.
+The default camera is **Behind home plate**. Press **O** and select **Camera** to switch to **Batter’s eyes** or **Calibrated**. Batting side moves the hitter between boxes. The arms and legs have fixed lengths, the hands share a 33-inch bat, and the rear cleat pivots on the front spike. In first person you can disable **Gloves in first person** to see the bat alone. New replays and recordings remember the original camera and use your current display measurements.
+
+## Pitch lab
+
+1. Choose your window size first. **F** toggles fullscreen. Press **K** or click the right stick.
+2. Set **Game width** to the visible width of the game in centimeters, or adjust it until the green line measures 5 cm. Set **Eyes to screen** to your viewing distance. Both start at 60 cm. Recheck the line after changing zoom, window size or display.
+3. Choose a **Statcast** delivery to face it at 1×, or choose **Use calibrated view** to keep practicing against your current pitcher. Start each pitch normally. The bumpers or **[** and **]** cycle through the eight tracked deliveries. **P** shows the selected pitch and lets you return to custom pitching. Custom and roster pitches in calibrated view have adjustable extension from 3 to 9 ft.
+4. Press **V** after the pitch. Check the release speed, speed at the plate, flight time and number of frames the game drew. Long gaps can make a correctly timed pitch look choppy. For smoother playback on a slow computer, try turning off **Show hitter and bat** in **O**.
+
+The calibrated camera looks out from 112 inches behind the front of the plate, 39 inches above the ground. The pitcher’s release, ball, zone and contact point share a perspective projection. A 2.9-inch baseball grows in proportion to inverse depth without a minimum size. With a 1280-pixel-wide view and equal screen width and viewing distance, the 105.5 mph pitch grows from 5.0 to 33.1 pixels across. The grid dims before release and the pitch trail starts off. Adjust both in **O**. A flat screen cannot reproduce binocular depth, a batter’s moving viewpoint, or the time between display refreshes. A narrow field of view can crop the hitter or part of the zone.
+
+The [eight recorded pitches](src/statcast.js) come from the [MLB game feed for September 3, 2024](https://statsapi.mlb.com/api/v1.1/game/746185/feed/live). Each uses its fitted velocity and acceleration, recorded extension and plate coordinates. The 105.5 mph four-seamer left 6.75 ft in front of the rubber and traveled 52.34 ft to the front of the plate in about 357 ms, arriving at 95.2 mph. MLB’s plateTime field for that pitch rounds to 360 ms. Across these eight fits, that field appears to use a common starting distance near 52.72 ft. The game starts its clock at the reconstructed release. The generic pitcher’s build and arm slot are estimates. Seam orientation and spin efficiency are illustrative.
+
+## Ball flight and rendering
 
 In **Behind home plate**, WebGL 2 draws the hitter, uniform, gloves and maple bat in 3D under stadium lighting. The neck extends inside the collar and the helmet moves with the head. The flight chart fades in after the swing so you can see the footwork. Browsers without WebGL 2 use a 2D drawing of the same pose.
 
-The delivery uses a 360 Hz physics simulation. Ball position, apparent size and seam rotation follow the pitch clock from the fingertips to the plate. Slow motion shortens the simulated camera exposure. On slow WebGL renderers with worker support the game prepares the hitter’s stride during the windup so the pitch can update independently.
+Custom and roster deliveries use a 360 Hz physics simulation. Ball position, apparent size and seam rotation follow the pitch clock from the fingertips to the plate. Slow motion shortens the simulated camera exposure. On slow WebGL renderers with worker support the game prepares the hitter’s stride during the windup so the pitch can update independently.
 
 The ball leaves the bat on the next live frame. The first 120 ms of a hit run at the simulated exit speed before long flights gradually speed up. Short grounders skip and roll after first touching the dirt. The ball trail follows the simulated height and distance. The camera fits the arc between contact and the catch, landing point or fence. On a caught ball, the chart shows the catch location and the projected carry to the ground. On narrow displays it pans toward the hit and returns to home plate.
 
@@ -61,7 +75,7 @@ The current pitch log, running count, totals and previous session summaries use 
 
 ## Simulation assumptions
 
-- Gravity, drag, spin-induced lift and low-spin flutter determine the pitch path. The release is 54.5 ft from the plate. The 17 × 24 inch zone is centered 30 inches above the ground.
+- Gravity, drag, spin-induced lift and low-spin flutter determine the simulated pitch path. Standard cameras keep the original 54.5 ft simulated distance. Calibrated simulation and tracked pitches use 60.5 ft minus 17 inches of plate depth and the release extension. The 17 × 24 inch zone is centered 30 inches above the ground.
 - Historical pitch mixes are illustrative prime-career estimates. The delivery uses a generic animated pitcher with selectable size, throwing hand and arm slot. The eight fictional Double-A profiles add command and spin variability.
 - Contact and fielding outcomes are estimates based on timing, barrel placement, bat speed, attack angle, pitch velocity, projected flight and generic defenders. An uncaught drive in the gap can earn a triple if an estimated runner beats the outfield relay to third. The foul lines at 45° either side of center are fair.
 - The park has 330–398 ft fences. A home run requires the entire ball to cross above the 8 ft fence in fair territory. Carry measures projected distance to first ground contact. Drives that strike the wall show distance to the fence instead. Baserunners and team scoring are outside this batting drill.
@@ -72,5 +86,7 @@ The current pitch log, running count, totals and previous session summaries use 
 Use Node.js 22.12 or later. Run `npm ci`, then `npm run dev` for development. Run `npm run pages` to refresh `docs/index.html` for publishing. Run `npm test` for unit tests, `npm run build` to rebuild the standalone file, and `npm run preview` for the production preview. Both servers use port 3000.
 
 For a browser smoke test after building, run `node checks/play.mjs` with a Playwright Chromium installation, or set `CHROMIUM_PATH` to a local Chromium executable. This test uses simulated controller events on a nested project URL. Set `PAGES_URL` to the served build and run `node checks/hitter.mjs` to check 3D rendering, left and right batter placement and the Canvas fallback. Run `node checks/fouls.mjs` to verify live foul travel, the count and slow replay. Run `node checks/recognition.mjs` to check pitch comparisons, controller navigation and Blind Mix. Run `node checks/keyboard.mjs`, `node checks/profiles.mjs`, `node checks/pages.mjs` and `node checks/umpire.mjs` for keyboard play, pitcher selection, layouts, spoken calls and replay counts.
+
+Run `node checks/calibration.mjs` against the served build to compare canvas positions and radii with the tracking fit on the browser clock. It also checks the calibrated contact frame, recorded timings, controller input and replay persistence.
 
 The build embeds font and icon license notices in the page. The stadium artwork is included in the source package.

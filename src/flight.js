@@ -166,7 +166,9 @@ export function flightPoint(view, pitch, result, t){
     const field=lerp(startY,endY,k)-rise*arcScale
     y=lerp(field,local,direct)
   }
-  return {x,y,r,d,high,ground,pan,seconds:Math.min(t,end)+roll,behindCamera:z<=-.92*camera}
+  // Fade the physical contact-plane shadow into the park's painted dirt.
+  const shadow=view.lens?lerp(center.y+30*scale,ground,smooth(d/8)):ground
+  return {x,y,r,d,high,ground:shadow,pan,seconds:Math.min(t,end)+roll,behindCamera:z<=-.92*camera}
 }
 
 function displayTime(game){

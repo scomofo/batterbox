@@ -1,8 +1,11 @@
+import { trackedPitch } from './statcast.js'
+
 // The camera looks from home plate toward the mound. Public x/y are inches
 // right/up from the zone center. Positive z is feet toward center field.
 export const ZONE = { width: 17, height: 24 }
 const ZONE_HEIGHT = 30
-const BALL_RADIUS = 1.45
+export const BALL_RADIUS = 1.45
+export const RUBBER_TO_FRONT = 60.5 - 17/12
 const RAD = Math.PI / 180
 const FPS = 5280 / 3600
 const G = 32.174
@@ -70,12 +73,19 @@ function interpolate(samples, t, dt) {
  * Pass a numeric seed to reproduce a knuckleball's seam flutter.
  */
 export function makePitch(options = {}) {
+  if(options.trackId){
+    const tracked=trackedPitch(options.trackId,PITCHES)
+    if(tracked)return tracked
+  }
   const preset = PITCHES.find(p => p.id === options.id) ?? PITCHES[0]
   const hand = options.hand === 'L' ? 'L' : 'R'
   const sign = hand === 'L' ? -1 : 1
   const armSlot = clamp(options.armSlot ?? 55, -30, 90)
   const stature = clamp(options.stature ?? 1, .9, 1.12)
   const release = releasePoint(hand, armSlot, stature)
+  // Retain the old 54.5 ft plane for legacy records and standard practice.
+  const extension=Number.isFinite(options.extension)?clamp(options.extension,3,9):null
+  if(extension!=null)release.z=RUBBER_TO_FRONT-extension
   const target = { x: options.target?.x ?? 0, y: options.target?.y ?? 0 }
   const mph = clamp(options.mph ?? preset.mph, 45, 105)
   const rpm = clamp(options.rpm ?? preset.rpm, 0, 4000)
@@ -147,6 +157,7 @@ export function makePitch(options = {}) {
 
   return {
     ...preset, hand, armSlot, stature, mph, rpm, axis, effectiveAxis, efficiency, seed, target, release, contactModel,
+    ...(extension==null?{}:{extension}),
     position, duration: end.t, plateMph: Math.hypot(end.vx, end.vy, end.vz) / FPS,
     approachAngle: Math.atan2(-end.vy, Math.hypot(end.vx, end.vz)) / RAD,
     breakX: end.x - baseline.x, breakY: end.y - baseline.y,

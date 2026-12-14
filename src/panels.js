@@ -1,6 +1,8 @@
 import { distanceLabel, playDistance, sprayLabel } from './flight.js'
 import { $, icon, esc, signed, number } from './icons.js'
 import { PITCHES, makePitch, evaluateSwing } from './physics.js'
+import { TRACKED } from './statcast.js'
+import { pitchLens, projectPitch } from './optics.js'
 import { ROSTER, AA, BP_COACH } from './roster.js'
 import { pitchCue } from './tips.js'
 import { guide, lesson } from './guide.js'
@@ -10,6 +12,7 @@ import baseball from './baseball.svg'
 import './panels.css'
 
 const names={
+  lab:['Pitch lab','focus'],
   pitches:['Choose pitch','target'],tune:['Pitch settings','sliders'],settings:['Practice settings','settings'],
   roster:['Pitcher profiles','shirt'],aa:['Pitcher profiles','shirt'],controls:['Controls','gamepad'],
   stats:['Session stats','stats'],log:['Pitch history','history'],progress:['Progress','trend'],
@@ -33,6 +36,10 @@ function select(key,label,value,items){
   }).join('')}</select></label>`
 }
 const hands=[['R','Right'],['L','Left']]
+const cameras=[['Plate','Behind home plate'],['Eyes','Batter’s eyes'],['Calibrated','Calibrated']]
+const labLink=()=>link('lab',icon('focus')+' Pitch lab · Statcast & calibration')
+const flightStats=p=>statGrid([['Release',p.mph+' mph'],['Plate',p.plateMph.toFixed(1)+' mph'],
+  ['Extension',p.extension.toFixed(2)+' ft'],['Flight',Math.round(p.duration*1000)+' ms']])
 const timing=r=>r.swung?(r.timingMs===0?'On time':Math.abs(r.timingMs)+' ms '+(r.timingMs>0?'late':'early')):'Take'
 const statTabs=view=>tabs(view,{stats:'Session',log:'Pitch history',progress:'Progress'})
 export class Panels {
@@ -50,6 +57,9 @@ export class Panels {
       if(this.navigateGuide(e.target,e.key.slice(5)))e.preventDefault()
     }
     this.el.onclose=()=>{this.refresh();document.activeElement?.blur()}
+    window.addEventListener('resize',()=>{
+      if(this.el.open&&this.view==='lab')this.previewLens()
+    })
     if(typeof this.el.showModal!=='function'){
       const panel=this.el
       panel.classList.add('legacy')
@@ -84,6 +94,7 @@ export class Panels {
     const p=this.p
     let content
     switch(view){
+      case 'lab':content=this.lab();break
       case 'pitches':content=this.pitches();break
       case 'roster':case 'aa':content=this.roster(view);break
       case 'tune':content=this.tune();break
@@ -103,10 +114,12 @@ export class Panels {
     if(!this.el.open)this.el.showModal()
     this.el.querySelector('.panel-body').scrollTop=0
     if(view==='tune')this.breaks()
+    if(view==='lab')this.previewLens()
     if(view==='guide')return this.selectLesson(record?.pitch.id??p.id,false)
     if(this.padMode){
       const tab=inRoster && this.el.querySelector('.tabs .active')
-      this.focus(tab||this.el.querySelector('.panel-body button,.panel-body input,.panel-body [tabindex]'))
+      const firstTrack=view==='lab'&&this.el.querySelector('[data-track]')
+      this.focus(tab||firstTrack||this.el.querySelector('.panel-body button,.panel-body input,.panel-body [tabindex]'))
     }
   }
   close(){
@@ -117,11 +130,12 @@ export class Panels {
     const isAA=view==='aa'
     const roster=isAA?AA:ROSTER
     const coach=this.p.profile===BP_COACH
+    const custom=!this.p.profile&&!this.p.tracked
     return `<div class="practice-pitchers">
       <button class="row ${coach?'chosen':''}" data-profile="${BP_COACH.id}" aria-pressed="${coach}">
         ${icon('target')}<span>${BP_COACH.name}<small>${BP_COACH.pitches[0].mph} mph · Down the middle</small></span>${check(coach)}
       </button>
-      ${action('custom',icon('sliders')+'<span>Custom pitcher<small>All '+PITCHES.length+' pitches</small></span>'+check(!this.p.profile),'row custom'+(!this.p.profile?' chosen':''))}
+      ${action('custom',icon('sliders')+'<span>Custom pitcher<small>All '+PITCHES.length+' pitches</small></span>'+check(custom),'row custom'+(custom?' chosen':''))}
       </div>`+
       tabs(view,{roster:'Hall of Fame',aa:'Double-A'})+
       desc(isAA?'These fictional Double-A pitchers vary in command, speed and spin. Each starts in Blind Mix.':'Estimated speeds, spin and usage from each pitcher’s prime. Each starts in Blind Mix.')+
@@ -133,29 +147,75 @@ export class Panels {
   pitches(){
     const p=this.p
     return link('tune',icon('sliders')+' Adjust pitch settings')+
+      labLink()+
       toggle('blind',p.blind,icon('shuffle')+' Blind Mix')+
       desc('Blind Mix plans 24 pitches at a time and reveals each after it reaches the plate. Choose a pitch below to repeat it.')+
       (p.profile?link('roster',p.profile.name+' repertoire · Change pitcher'):'')+
       p.repertoire.map(preset=>{
         const opt=p.options(preset.id)
-        const on=!p.blind&&p.id===opt.id
+        const on=!p.blind&&!p.tracked&&p.id===opt.id
         return `<button data-pitch="${opt.id}" class="row choice ${on?'chosen':''}"><span class="code">${opt.abbr}</span>
           <span>${pitchNames[opt.id]}</span><small>${opt.mph} mph</small>${check(on)}</button>`
       }).join('')+link('guide',icon('book')+' Pitch recognition tips')
   }
+  lab(){
+    const p=this.p,s=p.settings
+    return `<div class="lab-grid">
+      <section>
+        <h3>Calibrate your screen</h3>
+        ${select('camera','Camera',s.camera,cameras)}
+        ${desc('Measure the game from left to right, or adjust the width until the green line measures 5 cm. Then enter your viewing distance.')}
+        ${range('screenWidth',s.screenWidth,'Game width',' cm',20,160)}
+        <div class="measure"><span></span>5 cm</div>
+        ${range('eyeDistance',s.eyeDistance,'Eyes to screen',' cm',25,200)}
+        <div class="lens-readout"></div>
+        ${action('calibrate','Use calibrated view · 1×','primary')}
+        ${desc('Keep your current pitcher. The camera sits 9 ft 4 in behind the plate. Check the line again after resizing.')}
+      </section>
+      <section>
+        <h3>Statcast pitches</h3>
+        ${desc('Pick a delivery to face it at full speed in calibrated view. Press Enter to throw it again.')}
+        ${TRACKED.map(t=>`<button data-track="${t.key}" aria-pressed="${t===p.tracked}" class="row choice ${t===p.tracked?'chosen':''}">
+          <span class="code">${t.hand}HP</span><span>${pitchNames[t.id]}</span><small><b>${t.mph.toFixed(1)}</b> mph</small>${check(t===p.tracked)}</button>`).join('')}
+        ${desc('MLB tracking data · September 3, 2024. The pitcher is a generic model.')}
+        ${p.tracked?action('manual','Return to custom pitches'):''}
+      </section></div>`
+  }
+  previewLens(){
+    const s=this.p.settings
+    const w=innerWidth,h=innerHeight
+    const lens=pitchLens(w,h,s)
+    const sample=this.p.tracked??TRACKED[0]
+    const release=projectPitch(lens,sample.release)
+    const arrival=projectPitch(lens,{...sample.target,z:0})
+    const fov=Math.round(360/Math.PI*Math.atan(w/(2*lens.focal)))
+    const bar=this.el.querySelector('.measure span')
+    bar.style.width=5*w/s.screenWidth+'px'
+    this.el.querySelector('.lens-readout').innerHTML=
+      `<strong>${fov}° field of view</strong><span>${sample.mph} mph · Ball diameter</span>
+      <div><i style="width:${release.r*2}px"></i>${(release.r*2).toFixed(1)} px ${icon('right')}
+      <i style="width:${arrival.r*2}px"></i>${(arrival.r*2).toFixed(1)} px</div>`+
+      (lens.center.y+14*lens.scale>h?'<small>The bottom of the zone may be off screen. A wider window or closer seat gives you a wider view.</small>':'')
+  }
   tune(){
     const p=this.p, opt=p.pitchOptions
+    if(p.tracked)return `<h3>Statcast · ${pitchNames[p.id]} · ${p.hand}HP</h3>`+
+      flightStats(opt)+`<div id="breaks" class="stat-grid"></div>`+
+      desc('This pitch repeats its recorded path and location. Switch to custom pitching to adjust speed, spin, location or release.')+
+      labLink()+action('manual','Switch to custom pitching')+link('guide',icon('book')+' Pitch recognition tips')
     return `<button data-action="pitches" class="row choose"><img src="${baseball}" class="baseball" alt="">${pitchNames[opt.id]}${icon('down')}</button>`+
       (p.blind?desc('Blind Mix is on. These are settings for a pitch in the mix. Selecting a pitch switches to repeat practice.'):'')+
       range('mph',opt.mph,'Velocity',' mph',45,105)+
       range('rpm',opt.rpm,'Spin rate',' rpm',0,4000,5)+
       range('axis',opt.axis,'Base spin axis','°',0,359)+
       range('armSlot',opt.armSlot,'Arm slot','°',-30,90)+
+      (opt.extension!=null?range('extension',opt.extension,'Release extension',' ft',3,9,.1):'')+
       `<div id="breaks" class="stat-grid"></div>`+
       desc('Movement is relative to gravity alone. Axis starts at vertical and turns clockwise for a righty at 55°. Lower the arm slot to tilt the break, or switch hands to mirror it.')+
       select('hand','Pitching hand',p.hand,hands)+
       select('size','Pitcher height',p.size,['Short','Regular','Tall'])+
       select('target','Pitch location',p.target,locations.map((v,i)=>[i,v]))+
+      labLink()+
       link('roster',icon('shirt')+(p.profile?.name||'Choose pitcher profile'))+
       link('guide',icon('book')+' Pitch recognition tips')+
       action('restore',icon('reset')+' Restore pitch defaults')
@@ -168,14 +228,14 @@ export class Panels {
     const s=this.p.settings
     return select('mode','Swing mode',s.mode,['Simple','Hard'])+
       select('batter','Batting side',s.batter,hands)+
-      select('camera','Camera',s.camera,[['Plate','Behind home plate'],['Eyes','Batter’s eyes']])+
-      select('hand','Pitching hand',this.p.hand,hands)+
+      select('camera','Camera',s.camera,cameras)+labLink()+
+      (this.p.tracked?'':select('hand','Pitching hand',this.p.hand,hands))+
       select('windup','Windup to release',s.windup,[[1,'1.0 s'],[1.6,'1.6 s'],[2,'2.0 s'],[2.5,'2.5 s']])+
       select('speed','Pitch playback speed',s.speed,[[1,'Real time'],[.75,'75%'],[.5,'50%'],[.25,'25%']])+
       range('batMph',s.batMph,'Bat speed',' mph',45,90)+
       range('volume',s.volume,'Volume','%',0,100)+
       toggle('umpire',s.umpire,'Umpire voice')+
-      [['auto','Auto pitch every 3.5 seconds'],['tips','Pitch recognition tips'],['vibration','Controller vibration'],['bat','Show hitter and bat'],['gloves','Gloves in first person'],['zone','Strike zone'],['aim','Aim reticle'],['trail','Ball trail']].map(([k,l])=>toggle(k,s[k],l)).join('')+
+      [['auto','Auto pitch every 3.5 seconds'],['tips','Pitch recognition tips'],['vibration','Controller vibration'],['bat','Show hitter and bat'],['gloves','Gloves in first person'],['zone','Strike zone'],['aim','Aim reticle'],['trail','Ball trail · Standard cameras'],['calibratedTrail','Pitch trail · Calibrated camera'],['fadeGuides','Fade guides during calibrated pitches']].map(([k,l])=>toggle(k,s[k],l)).join('')+
       link('tune',icon('sliders')+' Pitch settings')+link('roster',icon('shirt')+' Pitcher profiles')+link('guide',icon('book')+' Pitch recognition tips')
   }
   selectLesson(id,redraw=true){
@@ -239,6 +299,7 @@ export class Panels {
   review(){
     const record=this.s.records[this.index]
     const p=makePitch(record.pitch)
+    const display=record.pitch.display
     const r=evaluateSwing(p,record.swing)
     return `<h3>#${this.index+1} · ${pitchNames[p.id]} · ${p.mph} mph</h3>
       <div class="verdict">${record.call||r.outcome}</div>`+
@@ -246,6 +307,10 @@ export class Panels {
       trajectory(p,r)+
       (r.heightAtWall!=null?desc(`At the ${Math.round(r.wallDistance)} ft fence, the ball was ${r.heightAtWall.toFixed(1)} ft high. The fence is ${r.wallHeight} ft high.`):'')+
       (r.contact?statGrid([['Exit velo',r.exitMph+' mph'],['Launch',r.launchAngle+'°'],[distanceLabel(r),playDistance(r)+' ft'],['Spray',esc(sprayLabel(r.sprayAngle))]]):'')+
+      (p.extension!=null?flightStats(p):'')+
+      (display?desc(`At ${Number(display.speed)}× the game drew ${Number(display.frames)} pitch frames. Longest gap was ${Number(display.gapMs)} ms.`+
+        (display.gapMs>40?' For smoother flight, turn off the hitter in Practice settings.':'')):'')+
+      (p.trackId?desc(`The fitted path covers ${p.release.z.toFixed(2)} ft from release to the front of the plate. MLB lists ${Math.round(p.plateTime*1000)} ms, apparently using a fixed starting distance. Arm slot is estimated.`):'')+
       statGrid([['Spin rate',number(p.rpm)],['Arm slot',p.armSlot+'°'],['Horizontal',signed(p.breakX)+'″'],['Vertical',signed(p.breakY)+'″']])+
       desc(pitchCue(p,r))+
       action('replay',r.contact&&!r.fair?'Replay foul · ¼ speed off the bat':'Replay with slow-motion contact','primary')+
@@ -258,6 +323,7 @@ export class Panels {
       ['Start pitch','A / ✕','Enter'],['Swing','RT / R2','Space / click'],['Simple / Hard','LT / L2','D'],['Aim (Hard)','Left stick','Mouse / arrows'],['Path (Hard)','Right stick ↕','W / S'],
       ['Blind Mix','B / ○','B'],['Pitch settings','X / □','P'],['Session stats','Y / △','T'],['Pitch history','—','H'],['Last pitch review','—','V'],['Center aim','—','X'],
       ['Pitcher profiles','D-pad ↑','R'],['Pitch guide','D-pad ↓','G'],['Change pitch','LB / RB','[ / ]'],
+      ['Pitch lab','Click right stick','K'],
       ['Settings','Start','O'],['Controls','View','C'],['Mute / fullscreen','—','M / F'],['Navigate','D-pad','Tab / arrows'],['Select or back','A / B','Enter / Esc']]
     return `<div class="device">${icon('gamepad')}${this.connected?'Controller connected':'Keyboard ready · Press a gamepad button to connect'}</div>`+
       desc('Press Enter to start a pitch and Space to swing. Simple aims for you. Press D for Hard, then use the arrows to aim. Hold W to swing up or S to swing down. Press X to center the barrel.')+
@@ -279,7 +345,11 @@ export class Panels {
       el.style.setProperty('--pct',(v-el.min)*100/(el.max-el.min)+'%')
     }
     if(this.view==='tune')this.breaks()
-    if(!['volume','batMph','speed','windup'].includes(key)){p.prepare();this.clear()}
+    if(this.view==='lab')this.previewLens()
+    if(!['volume','batMph','speed','windup'].includes(key)){
+      if(!['screenWidth','eyeDistance'].includes(key))p.prepare()
+      this.clear()
+    }
     this.refresh()
   }
   click(e){
@@ -290,7 +360,7 @@ export class Panels {
     }
     const el=e.target.closest('button')
     if(!el)return
-    const {action:a,toggle,pitch,profile,review}=el.dataset
+    const {action:a,toggle,pitch,profile,review,track}=el.dataset
     const p=this.p
     if(el.dataset.lesson)return this.selectLesson(el.dataset.lesson)
     if(a==='guide')return this.show('guide',this.view==='record'?this.s.records[this.index]:null)
@@ -299,6 +369,19 @@ export class Panels {
       else p.settings[toggle]=!p.settings[toggle]
       el.setAttribute('aria-pressed',String(p.settings[toggle]??p.blind))
       this.refresh()
+    }else if(track||a==='calibrate'){
+      if(track)p.useTrack(track)
+      else{
+        if(p.settings.camera!=='Calibrated'){
+          p.settings.camera='Calibrated'
+          p.prepare()
+        }
+        p.settings.speed=1
+      }
+      this.clear();this.refresh();this.close()
+    }else if(a==='manual'){
+      p.pickPitch(p.id)
+      this.clear();this.refresh();this.show('tune')
     }else if(pitch||profile||a==='custom'){
       if(pitch)p.pickPitch(pitch)
       else p.useProfile(profile)
@@ -308,6 +391,7 @@ export class Panels {
       p.armSlot=p.profile?.armSlot??55
       p.size=profileSize(p.profile)
       p.hand=p.profile?.hand||'R'
+      p.settings.extension=6.4
       p.prepare();this.clear();this.refresh();this.show('tune')
     }else if(review!=null||a==='last'){
       this.index=Number(review??this.s.records.length-1)
@@ -346,7 +430,7 @@ export class Panels {
     if(code===0&&el.tagName==='BUTTON')el.click()
     else if((code===14||code===15||code===0)&&['SELECT','INPUT'].includes(el.tagName)){
       if(el.type==='range') {
-        const delta=el.dataset.key==='rpm'?25:el.dataset.key==='volume'?5:1
+        const delta=el.dataset.key==='rpm'?25:el.dataset.key==='volume'?5:Number(el.step)
         el.value=Number(el.value)+dir*delta
       } else el.selectedIndex=(el.selectedIndex+dir+el.options.length)%el.options.length
       this.oninput(el)
