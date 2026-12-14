@@ -1,21 +1,11 @@
 import { renderBat } from './maple.js'
-import { hitterPose, projectHitter, rearSpike } from './hitterPose.js'
+import { drawPlayer3d } from './player3d.js'
+import { drawFooting,drawDust } from './footing.js'
+import { hitterPose } from './hitterPose.js'
 import { jersey } from './hitterJersey.js'
 import { head } from './hitterHead.js'
 import { arm,hand } from './hitterArms.js'
 import { legs,belt } from './hitterLegs.js'
-
-function shadow(c,point,w,h,opacity){
-  c.save()
-  c.translate(point.x,point.y)
-  c.scale(w,h)
-  const shade=c.createRadialGradient(0,0,0,0,0,1)
-  shade.addColorStop(0,'rgba(20,10,18,'+opacity+')')
-  shade.addColorStop(1,'rgba(20,10,18,0)')
-  c.fillStyle=shade
-  c.fillRect(-1,-1,2,2)
-  c.restore()
-}
 
 function maple(c,bat,p,scale){
   // The rasterizer works in display pixels. Undo the body scale while
@@ -41,12 +31,17 @@ export function drawHitter(c,view,game,now,bat){
   c.translate(center.x-pan,center.y)
   c.scale(p.mirror?-scale:scale,scale)
   c.lineCap=c.lineJoin='round'
-  const ground=foot=>projectHitter({...foot,y:26.6})
-  const rear=ground(p.world.trailAnkle),front=ground(p.world.leadAnkle)
-  shadow(c,{x:rear.x+1,y:rear.y-3},18,5,.32)
-  shadow(c,projectHitter(rearSpike),4.6,1.12,.92)
-  shadow(c,{x:rear.x+2,y:rear.y},9,1.85,.82-.58*p.pivot)
-  shadow(c,{x:front.x+2,y:front.y},7+p.lift*2,1.5+p.lift,.78-.5*p.lift)
+  drawFooting(c,p,scale)
+  // A short exposure in simulation time has the same length in replay.
+  // Leave the pinned collision frame sharp for checking barrel position.
+  const previous=p.tau>-.12&&p.tau<.19&&Math.abs(p.tau)>.002
+    ?hitterPose({...game,t:game.t-.0034},now):null
+  if(!drawPlayer3d(c,p,scale,previous))drawCanvasHitter(c,p,bat,scale)
+  drawDust(c,p,scale)
+  c.restore()
+}
+
+function drawCanvasHitter(c,p,bat,scale){
   legs(c,p)
   const nearLead=p.turn>Math.PI/2
   const handsBack=p.leadHand.z+p.trailHand.z>2*(p.chest.z+2)
@@ -85,5 +80,4 @@ export function drawHitter(c,view,game,now,bat){
   arm(c,p,nearLead)
   c.restore()
   if(!handsBack)grip()
-  c.restore()
 }

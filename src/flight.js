@@ -179,7 +179,7 @@ function overhead(c,result,d){
   c.restore()
 }
 
-function inset(c,view,result,elapsed,point){
+function inset(c,view,result,elapsed,point,opacity){
   const {w,h}=view
   const width=Math.min(w*.94,h*.938,690)
   const k=width/500
@@ -194,7 +194,7 @@ function inset(c,view,result,elapsed,point){
   c.save()
   c.translate((w-width)*.5,top)
   c.scale(k,k)
-  c.globalAlpha=clamp(elapsed/Math.min(.12,end))
+  c.globalAlpha=opacity
   c.fillStyle='#08121eec'
   c.beginPath()
   if(c.roundRect)c.roundRect(0,0,500,127,14)
@@ -259,7 +259,12 @@ export function drawFlight(c,view,game){
       c.restore()
       tracer(c,point,t,settings.trail)
     }
-    if(t>=Math.min(.065,flightEnd(result)*.6))inset(c,view,result,t,point)
+    // Leave the feet and follow-through visible before bringing up the chart.
+    // Short grounders still get the whole chart by the end of the play.
+    const elapsed=game.t-pitch.duration
+    const progress=t/flightEnd(result)
+    const opacity=clamp(Math.max((elapsed-.26)/.14,(progress-.44)/.34))
+    if(opacity>0)inset(c,view,result,t,point,opacity)
     if(beyond)return null
   }
   return p

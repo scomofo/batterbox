@@ -131,10 +131,10 @@ export function head(c,p){
   const x=(neck.x-h.x)/k,y=(neck.y-h.y)/k
   c.save()
   c.translate(x,y)
-  const n=new Path2D(`M${-x-24} ${12-y} Q-24 -12 -27 -6 Q-18 6 8 5L25 -1 Q21 -12 ${-x+19} ${13-y}Z`)
+  const n=new Path2D(`M${-x-25} ${7-y} Q-22 -17 -30 2 Q-15 14 6 13L26 6 Q21 -15 ${-x+19} ${7-y}Z`)
   draw(c,n,tint(c.createLinearGradient(-28,0,19,-4),[[0,'#e59b63'],[.11,'#9d5436'],[.46,'#522b2a'],[1,'#201428']]))
-  draw(c,'M-29 -8C-20 2 8 8 25 -3L29 2Q12 14 -29 -2Z','#0b1b42')
-  draw(c,'M-28 -3Q-7 8 20 5Q-4 11 -27 0Z','#5975a2')
+  draw(c,'M-30 -4C-20 6 8 12 25 -2L32 10Q10 26 -35 8Z','#0b1b42')
+  draw(c,'M-30 3Q-7 14 22 6Q-4 14 -30 6Z','#5975a2')
   c.restore()
   c.rotate(tilt*(.32+.68*f))
   // Short hair and a shadow under the rear helmet rim.

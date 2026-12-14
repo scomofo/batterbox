@@ -127,6 +127,7 @@ export class Scene {
     if(!w||!h)return
     const {pitch,pitchOptions,t,swing,result,settings,aim}=game
     this.behind=settings.camera!=='Eyes'
+    if(w/h>=.95)this.center.y=h*(this.behind?.622:.653)
     c.clearRect(0,0,w,h)
     const pan=fieldPan(this,game)
     if(pan!==this.pan){
@@ -201,22 +202,22 @@ export class Scene {
       c.imageSmoothingQuality='high'
       renderBat(c,this.bat,pose)
       c.restore()
-      if(contact && hitBall){
-        // A soft shadow falls down and right from the leather onto the
-        // barrel. Only shade the already painted surface at the impact point.
-        c.save()
-        const r=hitBall.r
-        c.translate(hitBall.x+r*.25,hitBall.y+r*.38)
-        c.globalCompositeOperation='source-atop'
-        const shade=c.createRadialGradient(0,0,r*.5,0,0,r*1.4)
-        shade.addColorStop(0,'#331703b0')
-        shade.addColorStop(.48,'#3b180876')
-        shade.addColorStop(1,'#391a0600')
-        c.fillStyle=shade
-        c.fillRect(-1.4*r,-1.4*r,2.8*r,2.8*r)
-        c.restore()
-      }
       if(frame)grip(c,frame,w,h,side,true)
+      c.restore()
+    }
+    if(contact&&hitBall&&settings.bat&&this.bat){
+      // A soft shadow falls down and right from the leather onto the
+      // barrel. Only shade the already painted surface at the impact point.
+      c.save()
+      const r=hitBall.r
+      c.translate(hitBall.x+r*.25,hitBall.y+r*.38)
+      c.globalCompositeOperation='source-atop'
+      const shade=c.createRadialGradient(0,0,r*.5,0,0,r*1.4)
+      shade.addColorStop(0,'#331703b0')
+      shade.addColorStop(.48,'#3b180876')
+      shade.addColorStop(1,'#391a0600')
+      c.fillStyle=shade
+      c.fillRect(-1.4*r,-1.4*r,2.8*r,2.8*r)
       c.restore()
     }
     // The ball is visible on the front of the barrel in the impact frame.

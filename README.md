@@ -41,6 +41,8 @@ After a catch, the umpire calls balls and strikes, including ball four and strik
 
 The default camera is **Behind home plate**. Press **O** and select **Camera** to switch to **Batter’s eyes**. Batting side moves the hitter between boxes. The arms and legs have fixed lengths, the hands share a 33-inch bat, and the rear cleat pivots on the front spike. In first person you can disable **Gloves in first person** to see the bat alone. The same camera selection is used for replays and recordings.
 
+In **Behind home plate**, WebGL 2 draws the hitter, uniform, gloves and maple bat in 3D under stadium lighting. The neck extends inside the collar and the helmet moves with the head. The flight chart fades in after the swing so you can see the footwork. Browsers without WebGL 2 use a 2D drawing of the same pose.
+
 The ball trail follows the simulated height and distance. The camera fits the arc between contact and the catch, landing point or fence. On a caught ball, the chart shows the catch location and the projected carry to the ground. On narrow displays it pans toward the hit and returns to home plate.
 
 ## Review and save
@@ -61,6 +63,6 @@ The current pitch log, running count, totals and previous session summaries use 
 
 Use Node.js 22.12 or later. Run `npm ci`, then `npm run dev` for development. Run `npm run pages` to refresh `docs/index.html` for publishing. Run `npm test` for unit tests, `npm run build` to rebuild the standalone file, and `npm run preview` for the production preview. Both servers use port 3000.
 
-For a browser smoke test after building, run `node checks/play.mjs` with a Playwright Chromium installation, or set `CHROMIUM_PATH` to a local Chromium executable. This test uses simulated controller events on a nested project URL. Run `node checks/keyboard.mjs`, `node checks/profiles.mjs` `node checks/pages.mjs` and `node checks/umpire.mjs` with `PAGES_URL` set to the served build to test keyboard play, pitcher selection, layouts, spoken calls and replay counts.
+For a browser smoke test after building, run `node checks/play.mjs` with a Playwright Chromium installation, or set `CHROMIUM_PATH` to a local Chromium executable. This test uses simulated controller events on a nested project URL. Set `PAGES_URL` to the served build and run `node checks/hitter.mjs` to check 3D rendering, left and right batter placement and the Canvas fallback. Run `node checks/keyboard.mjs`, `node checks/profiles.mjs`, `node checks/pages.mjs` and `node checks/umpire.mjs` for keyboard play, pitcher selection, layouts, spoken calls and replay counts.
 
 The build embeds font and icon license notices in the page. The stadium artwork is included in the source package.

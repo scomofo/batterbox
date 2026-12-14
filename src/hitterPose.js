@@ -49,7 +49,7 @@ export function projectHitter(point){
 export function cleatPose(pivot){
   return {angle:.44*pivot,width:1-.4*pivot}
 }
-export const rearSpike=pt(-32.1,25.8,-14.5)
+export const rearSpike=pt(-32.1,25.8,-18.5)
 function rearFoot(pivot){
   const {angle,width}=cleatPose(pivot)
   const dx=width*(7.6*Math.cos(angle)-2.8*Math.sin(angle))
@@ -64,6 +64,8 @@ export function hitterPose(game,now=0){
   const connects=!!swing&&(result?.contact??game.connects)
   const duration=pitch?.duration??.42
   const impact=swing?(connects?duration:swing.time):duration
+  const sinceImpact=swing?t-impact:-1
+  const sincePlant=pitch?t-duration*.69:-1
   const start=swing?swing.time-.12:Infinity
   const elapsed=!swing?-.12:t<impact?Math.max(-.12,-.12*(impact-t)/(impact-start)):t-impact
   // Stay balanced and watch a live ball instead of taking a second cut
@@ -78,45 +80,50 @@ export function hitterPose(game,now=0){
   const pivot=moving?phase(tau,-.042,.058)*(1-phase(tau,.49,.725)):0
   const take=phase(t,duration+.04,duration+.5)
   const settle=swing?reset:take
-  const coil=phase(t,-.4,.125)*(1-settle)
+  const coil=phase(t,-.51,-.025)*(1-settle)
   const plant=Math.max(phase(t,-.01,duration*.69),phase(tau,-.12,-.042))
   const stepBack=swing?phase(tau,.74,1.04):take
   const stride=plant*(1-stepBack)
-  const lift=phase(t,-.28,.032)*(1-plant)+Math.sin(Math.PI*stepBack)*.14
-  const bounce=Math.sin(now*.0029)*.39*(1-coil)
+  const lift=phase(t,-.31,.032)*(1-plant)+Math.sin(Math.PI*stepBack)*.18
+  const bounce=Math.sin(now*.0029)*.43*(1-coil)*(1-drive)
+  const waggle=Math.sin(now*.0058)*(1-coil)*(1-drive)
   const weight=coil*(1-stride)
-  const ready=pt(-20.6-1.1*coil,-23-1.1*coil+bounce,-12-4.4*coil)
-  const startYaw=-125-8*coil
-  const startRise=64-9*coil+2*bounce
+  const ready=pt(-16.5-1.9*coil,-22-1.4*coil+bounce,-11.8-6.2*coil+.5*waggle)
+  const startYaw=-93-8*coil+6*waggle
+  const startRise=72-10*coil+4*waggle
   const aim=(connects?pitch?.target:swing)??{x:0,y:0}
   const x=aim.x*sign,y=aim.y
   const attack=(swing?.attack??8)-8
-  const tilt=clamp(24-y*.97,10,43)
-  const timing=swing?clamp((duration-swing.time)*190,-14,14):0
+  const tilt=clamp(28-y*.98,10,45)
+  const timing=swing?clamp((duration-swing.time)*110,-8,8):0
   // High inside pitches require earlier extension. Clear the near shoulder
   // before taking the hands across the chest to the inside of the ball.
   const tight=phase(7-x,0,16)*phase(y,-3,11)
-  const angle=mix(timing-x*.65,-24,tight)
+  const angle=mix(-18+timing+x*.36,-28,tight)
   const axis=(yaw,elevation)=>pt(Math.cos(yaw*rad)*Math.cos(elevation*rad),-Math.sin(elevation*rad),Math.sin(yaw*rad)*Math.cos(elevation*rad))
   const gripAt=4.05
-  const sweetAt=26.5+clamp(x*.5+(x-(swing?.x??0)*sign)*.22,-7.6,4.6)
   const offset=connects?clamp(.65+(y-swing.y)*.22,-1.2,1.5):0
+  // For a pitch just above the dirt catch it nearer the end cap, keeping
+  // the end of the barrel clear of the ground even on an inside pitch.
+  const barrel=25.2+clamp(x*.57+(x-(swing?.x??0)*sign)*.22,-7.6,5.9)
+  const sweetAt=Math.max(barrel,Math.min(31.5,33-(23.5+y-offset)/Math.sin(tilt*rad)))
   const meet=add(pt(x,-y+offset,0),axis(angle,-tilt),gripAt-sweetAt)
   const [gx,gy,gz,yaw,elevation]=sample(tau,[
     [-.12,ready.x,ready.y,ready.z,startYaw,startRise],
-    [-.077,-20.4,-20.3,-13.5,-115,25],
-    [-.045,-17.7,mix(-16,meet.y,.36),-9.6,-84,1-tilt*.4],
-    [-.021,mix(-17.9,meet.x,.61*(1-tight)),meet.y-1.2,meet.z-5.6,angle-42,-tilt-2+attack*.22],
+    [-.077,-19.4,-21.8,-15.8,-111,24],
+    [-.045,-16,mix(-16,meet.y,.36),-8.4,-86,1-tilt*.36],
+    [-.021,mix(-15.4,meet.x,.55*(1-tight)),meet.y-2.2,meet.z-6.2,angle-38,-tilt-2+attack*.22],
     [0,meet.x,meet.y,meet.z,angle,-tilt],
-    [.032,mix(meet.x,-24,.56),meet.y-2.6-attack*.08,10,angle+65,-tilt*.48+attack*.24],
-    [.069,-32,-15.6-y*.18-attack*.13,14.6,116,14+attack*.29],
-    [.122,-44,-23.2,10.5,163,36],
-    [.202,-48,-30.1,1.2,221,27],
-    [.315,-45.5,-29.5,-3,269,8],
-    [.515,-45.8,-28.5,-3,264,8],
-    [.685,-31,-14,9,183,38],
-    [.805,-19,-15.5,3,120,55],
-    [.91,-18,-21,-9,166,82],
+    [.032,mix(meet.x,-17,.56),meet.y-2.6-attack*.08,12,angle+64,-tilt*.48+attack*.24],
+    [.075,-28,-18-y*.2-attack*.13,16.5,115,18+attack*.29],
+    [.122,-42,-25,13,171,48],
+    [.202,-48,-31.7,5.5,235,31],
+    [.315,-47.4,-31.5,.8,266,6],
+    [.515,-47.1,-30.2,1.5,261,8],
+    [.61,-41,-23,9,237,64],
+    [.685,-32,-15,12,181,74],
+    [.805,-18,-15.5,5,120,76],
+    [.91,-17,-21,-9,166,82],
     [1.04,ready.x,ready.y,ready.z,360+startYaw,startRise],
   ])
   const dir=axis(yaw,elevation)
@@ -125,14 +132,19 @@ export function hitterPose(game,now=0){
   const tip=add(knob,dir,33)
   const leadHand=add(center,dir,-1.72),trailHand=add(center,dir,1.72)
 
-  const hips=-.08-.23*weight+phase(tau,-.117,.028)*(1-settle)*1.85
-  const turn=-.29-.29*coil+(moving?phase(tau,-.099,.086)*(1-reset)*2.52:0)
+  // The pelvis starts opening at foot strike. The shoulders stay closed
+  // for another beat, then catch up and turn past the hips in the finish.
+  const hips=-.05-.31*weight+.25*stride+phase(tau,-.119,.021)*(1-settle)*1.49
+  const finish=phase(tau,.02,.2)*(1-reset)
+  const turn=mix(-.19-.34*coil,1.89+.19*finish,phase(tau,-.102,.061)*(1-reset))
   const reach=phase(tau,-.09,-.005)*(1-phase(tau,.012,.096))
   const low=clamp(-y/14)*reach
-  const hip=pt(-35.6+drive*.9,-8.4+weight*1.5+low*4.2-drive*.8,-3.7-4.6*weight+stride*3+drive*2)
-  const lean=5.8+low*3.2+reach*clamp(x*.13,-1,2)-drive*3
-  let chest=add(hip,pt(lean,-Math.sqrt(17**2-lean**2)+bounce,-1.8+drive*1.4))
-  const slope=.06+reach*.36+.12*drive
+  const hip=pt(-38.3-1.1*weight+2.4*drive,-8.2+weight*1.65+low*3.8-drive*.85,
+    -7.1-4.4*weight+stride*1.9+drive*3.4)
+  const lean=6.9+weight*.85+low*2.8+reach*clamp(x*.15,-1.4,2.2)-finish*2.7
+  const back=.5+reach*3.8+drive*1.2-finish*2.9
+  let chest=add(hip,pt(lean,-Math.sqrt(17**2-lean**2-back**2)+bounce,-back))
+  const slope=-.045+reach*.44+.15*drive
   const shoulderAxis=pt(-Math.sin(turn)*Math.cos(slope),-Math.sin(slope),Math.cos(turn)*Math.cos(slope))
   // Keep both arms within reach on the edges of the zone. A low or away
   // ball draws the chest forward and bends the legs, never lengthens a limb.
@@ -147,29 +159,52 @@ export function hitterPose(game,now=0){
   const hipAxis=pt(-Math.sin(hips),0,Math.cos(hips))
   const pelvis=add(hip,pt(0,4,0))
   const leadHip=add(pelvis,hipAxis,3.9),trailHip=add(pelvis,hipAxis,-3.9)
-  const leadAnkle=pt(-32.9+2.4*lift-.6*stride,23-7*lift,8-3*lift+8*stride)
+  const leadAnkle=pt(-34.2+2.6*lift-.5*stride,23-8.5*lift,4-3.6*lift+10.5*stride)
   const trailAnkle=rearFoot(pivot)
   const leadKnee=hinge(leadHip,leadAnkle,pt(1,0,.6+stride),17.8,16.4)
-  const trailKnee=hinge(trailHip,trailAnkle,pt(1-pivot*.65,0,-.25+pivot*1.75),17.8,16.4)
+  const bend=pt(1-pivot*.65,0,-.25+pivot*1.75)
+  const trailKnee=hinge(trailHip,trailAnkle,bend,17.8,16.4)
+  // The flat shoe drawing foreshortens only in X. On the solid model the
+  // heel also moves toward the camera as it turns around the planted toe.
+  const {angle:heelRise,width}=cleatPose(pivot)
+  const heelDepth=(7.6*Math.cos(heelRise)-2.8*Math.sin(heelRise))*Math.sqrt(1-width*width)
+  const trailHeel=add(trailAnkle,pt(0,0,-heelDepth))
+  const pivotKnee=hinge(trailHip,trailHeel,bend,17.8,16.4)
   const leadShoulder=add(chest,shoulderAxis,7.55)
   const trailShoulder=add(chest,shoulderAxis,-7.55)
-  const neck=add(chest,pt(1.15,-2,1.1))
-  const head=add(neck,pt(1.25,-5.05,1.6))
-  const look=1.33-.8*phase(t,duration-.23,duration+.01)*(1-phase(t,duration+.08,duration+.33))
-  const nod=.075+.26*phase(t,duration-.21,duration)*(1-phase(t,duration+.03,duration+.32))
-  function wrist(shoulder,hand){
-    const delta=sub(hand,shoulder)
-    return add(shoulder,norm(delta),clamp(length(delta)-1.58,3.5,24.4))
+  const neck=add(chest,pt(.64,-1.65,.52))
+  const head=add(neck,pt(.86+reach*.36,-4.48+.56*reach,1.26))
+  let look=1.33-.8*phase(t,duration-.23,duration+.01)*(1-phase(t,duration+.08,duration+.33))
+  const dip=clamp(.26-(pitch?.target?.y??0)*.009,.08,.35)
+  let nod=.075+dip*phase(t,duration-.21,duration)*(1-phase(t,duration+.03,duration+.32))
+  // Keep the chin down through contact. Then follow the same trajectory
+  // shown on the field, with the eyes taking the last part of the turn.
+  // Only rotate the head here. Its anchor always moves with the shoulders.
+  if(result?.contact&&result.flight&&game.flightTime>0){
+    const ball=result.flight(game.flightTime)
+    const dx=ball.x*sign-head.x,dz=ball.z*12-head.z
+    const elevationToBall=Math.atan2(ball.y+head.y,Math.hypot(dx,dz))
+    const watch=phase(sinceImpact,.065,.32)*(1-reset)
+    look=mix(look,clamp(Math.atan2(dz,dx),.58,2.22),watch)
+    nod=mix(nod,clamp(.04-.74*elevationToBall,-.35,.25),watch)
   }
-  const leadWrist=wrist(leadShoulder,leadHand)
-  const trailWrist=wrist(trailShoulder,trailHand)
-  const recovery=phase(tau,.29,.49)*(1-phase(tau,.67,.9))
-  const leadElbow=hinge(leadShoulder,leadWrist,pt(.5-1.4*drive,.85,1.4-.82*drive-1.46*recovery),13,11.5)
-  const trailElbow=hinge(trailShoulder,trailWrist,pt(-.35,.58+.86*reach,-1.32+drive*2.1),13,11.5)
-  const world={hip,leadHip,trailHip,leadAnkle,trailAnkle,leadKnee,trailKnee,chest,neck,head,
+  // Solve all the way to the grip, so each wrist follows its forearm
+  // instead of swivelling toward the shoulder as the elbow folds.
+  function arm(shoulder,hand,pole){
+    const elbow=hinge(shoulder,hand,pole,13,11.5+1.85)
+    const wrist=add(hand,sub(elbow,hand),1.85/(11.5+1.85))
+    return [elbow,wrist]
+  }
+  const [leadElbow,leadWrist]=arm(leadShoulder,leadHand,pt(.4-1.6*drive,.7-.7*reach,1.5-.78*drive+.63*reach))
+  // Keep the rear elbow tucked by the ribs until the hands have cleared
+  // the belt. Inside pitches need a little extra room for the forearm.
+  const trailPole=pt(.49+.6*drive-reach*(1.4-.38*tight),
+    .53+.73*reach+.6*finish,-1.4+drive*2.28-.12*reach+1.1*finish)
+  const [trailElbow,trailWrist]=arm(trailShoulder,trailHand,trailPole)
+  const world={hip,leadHip,trailHip,leadAnkle,trailAnkle,leadKnee,trailKnee,trailHeel,pivotKnee,chest,neck,head,
     leadShoulder,trailShoulder,leadElbow,trailElbow,leadWrist,trailWrist,leadHand,trailHand,
     knob,tip,sweet:add(knob,dir,sweetAt)}
-  const pose={mirror,turn,hips,look,tilt:nod,stride,pivot,lift,drive,tau,world}
+  const pose={mirror,turn,hips,look,tilt:nod,stride,pivot,lift,drive,tau,sinceImpact,sincePlant,world}
   for(const key in world)pose[key]=projectHitter(world[key])
   return pose
 }
