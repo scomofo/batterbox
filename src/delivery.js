@@ -1,0 +1,357 @@
+// Pose in inches, in a right-handed pitcher's frame. X runs to the
+// catcher's right, Y is up from the rubber and Z is toward home plate.
+// Mirror *after* solving. All clocks are in seconds from ball release.
+import {pt,add,sub,dot,unit,length,lerp,mul,mix,cross} from './mesh.js'
+import {releasePoint} from './physics.js'
+
+const rad=Math.PI/180, up=pt(0,1,0)
+const clamp=(v,lo=0,hi=1)=>Math.max(lo,Math.min(hi,v))
+const ease=v=>clamp(v)**2*(3-2*clamp(v))
+const ramp=(t,a,b)=>ease((t-a)/(b-a))
+const sin=a=>Math.sin(a*rad),cos=a=>Math.cos(a*rad)
+
+// Piecewise cubic interpolation with harmonic tangents. In particular,
+// a constant interval (a cleat on the ground) stays exactly constant.
+function channels(keys,t){
+  let i=1
+  while(i<keys.length-1&&keys[i][0]<t)i++
+  const a=keys[i-2]??keys[i-1],b=keys[i-1],c=keys[i],d=keys[i+1]??c
+  const dt=c[0]-b[0],u=clamp((t-b[0])/dt)
+  const tangent=(l,r)=>l*r>0?2*l*r/(l+r):0
+  return b.slice(1).map((v,j)=>{
+    j++
+    const slope=(c[j]-v)/dt
+    const m=tangent((v-a[j])/(b[0]-a[0]||1),slope)
+    const n=tangent(slope,(d[j]-c[j])/(d[0]-c[0]||1))
+    return mix(v,c[j],ease(u))+dt*u*(1-u)*(m*(1-u)-n*u)
+  })
+}
+
+// The hips load over the rubber, then start down the slope while the
+// shoulders are still closed. The stride leg braces before trunk rotation.
+const body=[
+  // sec   hip X, Y, Z   pelvis yaw, chest yaw, forward flex, lateral tilt
+  [-1,      0,36,  3,     18, 23,  5,  0],
+  [-.86,   -2,35,  3,     25, 32,  6, -1],
+  [-.73,   -5,36,  4,     59, 67,  4, -1],
+  [-.58,   -6,37,  5,     87, 88,  1, -2],
+  [-.49,   -6,37,  6,     94, 94, -1, -2],
+  [-.37,   -5,35,  9,     85, 90, -3, -4],
+  [-.27,   -4,31, 15,     75, 85, -5, -5],
+  [-.19,   -4,26, 23,     59, 82, -7, -4],
+  [-.142,  -4,23, 29,     39, 72, -7,  0],
+  [-.09,   -4,24, 33,     16, 51, -1,  6],
+  [-.05,   -4,25, 36,      1, 28, 10, 12],
+  [-.022,  -4,27, 38.5,   -9,  9, 22, 15],
+  [0,      -4,28.7,41,   -15, -7, 31, 16],
+  [.035,   -3,29.5,44,   -24,-32, 46, 17],
+  [.09,    -1,31, 48,    -37,-56, 65, 16],
+  [.17,     2,32, 51,    -52,-68, 77, 13],
+  [.24,     3,33, 52,    -55,-62, 73, 10],
+  [.35,     4,33, 53,    -43,-46, 56,  8],
+  [.48,     2,32, 53,    -24,-24, 33,  6],
+  [.62,    -2,30, 52,      0, -6, 17,  3],
+  [.77,    -4,30, 48,     11,  5, 10,  0],
+  [.95,    -3,31, 34,     34, 24,  5, -1],
+  [1.10,    2,32, 22,     22, 18,  5,  0],
+  [1.31,    0,35,  6,     15, 19,  6,  0],
+  [1.5,     0,36,  3,     18, 23,  5,  0]
+]
+
+// Ankle centres and cleat yaw / toe-down pitch. The stride foot stays in
+// one place from landing through the high kick. The recovery has two steps.
+const stride=[
+  [-1,     6, 3,  6, 10, 0],
+  [-.86,   6, 3,  6, 10, 0],
+  [-.72,  -1,10, 14,-41,36],
+  [-.59,  -7,25, 15,-81,66],
+  [-.5,   -9,29, 15,-88,71],
+  [-.4,   -8,24, 17,-78,60],
+  [-.32,  -6,14, 25,-55,48],
+  [-.23,   1, 8, 43,-39,28],
+  [-.175,  4, 3, 54,-14, 8],
+  [-.142,  5,-1, 57, -5,-4],
+  [-.124,  5,-1, 57, -5, 0],
+  [.775,   5,-1, 57, -5, 0],
+  [.92,   10, 6, 42, 10,25],
+  [1.077,  7, 2, 20, 19, 0],
+  [1.26,   7, 2, 20, 19, 0],
+  [1.36,   7, 6, 13, 16,14],
+  [1.48,   6, 3,  6, 10, 0]
+]
+const push=[
+  [-1,    -6, 3,  0,-78, 0],
+  [-.205, -6, 3,  0,-78, 0],
+  [-.146, -6, 5,  1,-76,15],
+  [-.10,  -6, 8,  4,-69,44],
+  [-.05,  -7, 9, 10,-58,65],
+  [0,     -9,10, 16,-52,72],
+  [.06,  -14,17, 21,-60,86],
+  [.12,  -16,32, 25,-69,102],
+  [.195, -19,43, 32,-37,126],
+  [.26,  -19,42, 36,-28,129],
+  [.37,  -20,31, 42,-41,99],
+  [.5,   -20,12, 43,-42,58],
+  [.61,  -14, 0, 44,-18, 0],
+  [.996, -14, 0, 44,-18, 0],
+  [1.155,-12, 7, 24,-47,22],
+  [1.31,  -6, 3,  0,-78, 0]
+]
+
+// Intersect two spheres at a chosen bend plane. No frame history is
+// needed, so a slow replay and a skipped frame give the identical pose.
+function hinge(root,tip,pole,a,b){
+  const span=sub(tip,root),dist=length(span),axis=unit(span)
+  const bend=unit(add(pole,axis,-dot(axis,pole)))
+  const along=(a*a-b*b+dist*dist)/(2*dist)
+  return add(add(root,axis,along),bend,Math.sqrt(Math.max(0,a*a-along*along)))
+}
+function shoe(yaw,dip){
+  return {toe:pt(sin(yaw)*cos(dip),-sin(dip),cos(yaw)*cos(dip)),right:pt(cos(yaw),0,-sin(yaw))}
+}
+
+function trunk(t,slot,coach,idle,tracking){
+  const [x,y,z,hips,turn,flex,tilt]=channels(body,t)
+  let [ax,ay,az,yaw,pitch]=channels(stride,t)
+  let [bx,by,bz,twist,roll]=channels(push,t)
+  const load=ramp(t,-.32,-.045)*ramp(t,.23,.035)
+  const low=clamp((55-slot)/85),high=clamp((slot-55)/35)
+  const moving=ramp(t,-.86,-.47)*ramp(t,.85,.29)
+  const ready=1-ramp(t,-1,-.77)*ramp(t,1.5,1.22)
+  const breath=ready*Math.sin(idle*1.85)
+  const sway=ready*Math.sin(idle*1.21)
+  const kick=ramp(t,-.05,.16)*ramp(t,.61,.25)
+  const scale=coach?.72:1
+  const effort=coach?.48:1
+  // Vary the gather by delivery, keeping it the same across the entire
+  // pitch mix so the windup never gives away a hidden pitch selection.
+  const gather=ramp(t,-.87,-.57)*ramp(t,-.21,-.45)
+  const coil=coach?0:(high-1.4*low)*gather
+  const pelvis=hips+5*coil-(coach?moving*18:0)
+  const hip=pt(x+.36*sway+4.3*low**2*load,y+(coach?moving*2.1:0),z*scale)
+  const axis=pt(cos(pelvis),0,sin(pelvis))
+  const lead=pt(ax,ay,az*scale),drive=pt(bx,by,bz*scale)
+  lead.y+=4.5*coil
+  lead.x-=1.4*coil
+  if(coach){
+    const lift=ramp(t,-.86,-.55)*ramp(t,-.15,-.44)
+    lead.y-=19*lift
+    lead.x+=8*lift
+    pitch*=1-.69*lift
+    drive.x+=10*kick
+    drive.y-=25*kick
+    roll-=57*kick
+  }
+  // Clearance under the two front spikes and toe of a tilted shoe.
+  // On a short step the ankle travels lower and needs to roll earlier.
+  for(const [ankle,dip] of [[lead,pitch],[drive,roll]]){
+    const sole=Math.max(9.35*sin(dip)+1.67*cos(dip),8.12*sin(dip)+2.8*cos(dip),3)
+    ankle.y=Math.max(ankle.y,sole-.07*ankle.z)
+  }
+
+  // Clear the sightline for a long batted ball with a two-step shuffle.
+  let step=0
+  if(tracking){
+    const travel=Math.min(tracking.since-.14,.74-tracking.returning)
+    const dir=tracking.side
+    step=ramp(travel,0,.74)
+    hip.x+=dir*23*step
+    for(const foot of [drive,lead]){
+      const delay=(foot===lead)===(dir>0)?0:.24
+      const u=ramp(travel,delay,.5+delay)
+      foot.x+=dir*23*u
+      foot.y+=4*Math.sin(u*Math.PI)
+    }
+  }
+
+  // Let the pelvis settle between the two planted cleats. When the rear
+  // foot unloads, drag the toe forward along the dirt before lifting it.
+  const thigh=17.9,shin=17.7,max=thigh+shin-.055
+  const driveHip=add(hip,axis,-3.8),leadHip=add(hip,axis,3.8)
+  function settle(h,f){
+    const dz=h.z-f.z,dx=h.x-f.x
+    return f.y+Math.sqrt(Math.max(.1,max*max-dx*dx-dz*dz))
+  }
+  if(t>-.17&&t<.57){
+    const delta=sub(driveHip,drive)
+    const drag=Math.sqrt(Math.max(.1,max*max-delta.x**2-delta.y**2))
+    drive.z+=Math.max(0,delta.z-drag)
+  }
+  hip.y=Math.min(hip.y,settle(leadHip,lead),settle(driveHip,drive))
+  driveHip.y=leadHip.y=hip.y
+  const lift=ramp(t,-.82,-.6)*ramp(t,-.18,-.43)
+  const brace=ramp(t,-.44,-.14)*ramp(t,.95,.68)
+  const drivePole=pt(-1+.86*brace,-1.62*kick,.29+.85*ramp(t,-.19,.05)-.77*kick)
+  const leadPole=pt(.32-1.42*lift-.25*brace, .27*lift,1-.72*lift)
+  const driveKnee=hinge(driveHip,drive,drivePole,thigh,shin)
+  const leadKnee=hinge(leadHip,lead,leadPole,thigh,shin)
+  const a=shoe(yaw,pitch),b=shoe(twist,roll)
+
+  // The torso tilts with the arm slot. A low slot has more forward flex
+  // and a lower throwing shoulder. The head keeps its gaze on the plate.
+  const lean=tilt+load*(6*high-36*low**1.48)+.62*sway
+  const bend=flex+load*(12*low-6*high)-kick*(1-effort)*48
+  const yawChest=turn+7*coil-(coach?moving*14:0)+step*16
+  const spine=pt(sin(lean),cos(lean)*cos(bend),cos(lean)*sin(bend))
+  const flank=pt(cos(lean),-sin(lean)*cos(bend),-sin(lean)*sin(bend))
+  const front=cross(flank,spine)
+  const shoulders=add(mul(flank,cos(yawChest)),front,sin(yawChest))
+  const chest=add(hip,spine,20.65+.18*breath)
+  const shoulder=add(chest,shoulders,-8.05),gloveShoulder=add(chest,shoulders,8.05)
+  const head=add(chest,unit(add(spine,up,.22+.43*kick)),9.75)
+  return {t,coach,hip,driveHip,leadHip,driveKnee,leadKnee,driveAnkle:drive,leadAnkle:lead,
+    driveToe:b.toe,driveRight:b.right,leadToe:a.toe,leadRight:a.right,
+    chest,head,shoulder,gloveShoulder,spine,shoulders,step,breath,coil}
+}
+
+// Glove pocket relative to the sternum. Reach toward the target, then
+// fold the elbow against the ribs as the throwing shoulder comes through.
+const fielding=[
+  // sec   centre              direction from wrist to pocket
+  [-1,      0,-5,14,           -.25, 1,.18],
+  [-.84,   -2,-6,14,           -.31, 1,.14],
+  [-.62,  -10, 0,11,           -.46, 1,.25],
+  [-.5,   -11, 1,10,           -.64, 1,.23],
+  [-.36,  -10,-8,12,           -.7,.6,.22],
+  [-.28,   -1,-9,19,           -.1,.3,1],
+  [-.205,   5, 0,27,            .32,-.65,1],
+  [-.155,   7, 0,31,            .32,-.65,1],
+  [-.11,    8,-4,25,           -.26,.12,1],
+  [-.064,   7,-7,15,           -.77,.12,.69],
+  [-.018,   6,-8, 8,           -1,.42,.04],
+  [.052,    5,-7, 6,           -.9,.43,-.3],
+  [.17,     6,-7,-1,           -.61,.27,-1],
+  [.29,     7,-8, 0,           -.62,.09,-1],
+  [.52,    12,-17,6,           -.07,-1,.13],
+  [.8,     12,-24,4,            .15,-1,.07],
+  [1.16,    7,-19,8,          -.47,-.8,.55],
+  [1.5,     0,-5,14,          -.25,1,.18]
+]
+
+// These are directions, not absolute screen positions. The humerus
+// leads the forearm into layback. The hand accelerates around it and
+// rolls down across the planted leg after separation.
+const circle=[
+  // sec   shoulder -> elbow     elbow -> grip
+  [-.39,     -.87,-.5,-.2,        .47,.22,.86],
+  [-.305,    -.66,-.72,-.2,       .1,-1,.08],
+  [-.24,     -.66,-.47,-.56,     -.11,-.9,-.52],
+  [-.185,    -.67,-.14,-.72,     -.74,-.47,-.62],
+  [-.142,    -.74,.06,-.61,      -.78,.5,-.3],
+  [-.105,    -.87,.17,-.36,      -.29,.86,-.48],
+  [-.078,    -.96,.25,-.12,      -.11,.63,-.78],
+  [-.055,    -.92,.32,.16,       -.19,.28,-1],
+  [-.034,    -.78,.45,.45,       -.44,.46,-.82],
+  [-.019,    -.69,.52,.57,       -.57,.71,-.52],
+  [0,        -.57,.65,.5,        -.46,.85,.03],
+  [.018,     -.66,.42,.59,       -.25,.22,.95],
+  [.042,     -.51,-.07,.84,       .22,-.69,.76],
+  [.068,     -.15,-.32,.96,       .74,-.69,.13],
+  [.108,      .25,-.4,.89,        .69,-.52,-.47],
+  [.166,      .4,-.52,.75,        .41,-.59,-.78],
+  [.25,       .29,-.71,.69,      -.08,-.86,-.55],
+  [.37,      -.1,-.88,.41,       -.4,-.87,-.1],
+  [.55,      -.48,-.83,.08,      -.43,-.78,.35],
+  [.77,      -.31,-.94,.04,      -.08,-1,.22],
+  [1.06,     -.22,-.95,.11,       .3,-.88,.56],
+  [1.29,     -.27,-.97,.03,       .63,.02,.79],
+  [1.5,      -.29,-.89,.26,       .4,.62,.61]
+]
+
+const upper=13.8,lower=12.6,palm=4.5
+function field(p){
+  const [x,y,z,u,v,w]=channels(fielding,p.t)
+  const dir=unit(pt(u,v,w))
+  const goal=add(p.chest,pt(x+p.step*8,y+p.breath*.6-15*p.step+3*p.coil,z))
+  const offset=sub(add(goal,dir,-palm),p.gloveShoulder)
+  const wrist=add(p.gloveShoulder,unit(offset),clamp(length(offset),5,upper+lower-.4))
+  const pole=pt(1,-.8,-.36)
+  p.gloveElbow=hinge(p.gloveShoulder,wrist,pole,upper,lower)
+  p.gloveWrist=wrist
+  p.glove=add(wrist,dir,palm)
+}
+
+function throwingPole(slot,axis,t){
+  // Keep a stable plane even when the arm points straight at the viewer.
+  // Rotate the elbow around the shoulder-hand line from layback to finish.
+  const z=unit(cross(axis,pt(-sin(slot),-cos(slot),0)))
+  const y=cross(z,axis)
+  const turn=77-152*ramp(t,-.017,.035)
+  return add(mul(z,sin(turn)),y,cos(turn))
+}
+
+// A single release solution is shared by the lens and the live arm.
+// Leave a small bend in the elbow even at full extension. Z follows
+// from reach, including the measured X/Y offsets for tracked pitches.
+function releaseFrame(slot,coach,aim){
+  const start=trunk(0,slot,coach,0,null)
+  const target=aim??releasePoint('R',slot)
+  const x=target.x,y=aim?target.y:target.y+30
+  const dx=x-start.shoulder.x,dy=y-start.shoulder.y
+  const reach=30.25
+  const z=start.shoulder.z+Math.sqrt(Math.max(.01,reach*reach-dx*dx-dy*dy))
+  const ball=pt(x,y,z)
+  const elbow=hinge(start.shoulder,ball,throwingPole(slot,unit(sub(ball,start.shoulder)),0),upper,lower+palm)
+  return {ball,humerus:unit(sub(elbow,start.shoulder)),forearm:unit(sub(ball,elbow))}
+}
+
+function throwingArm(p,slot,release,velocity){
+  const {shoulder,t}=p
+  const [x,y,z,u,v,w]=channels(circle,t)
+  const ang=(55-slot)*ramp(t,-.28,-.1)*ramp(t,.115,.028)
+  const rotate=(x,y,z)=>unit(pt(x*cos(ang)-y*sin(ang),x*sin(ang)+y*cos(ang),z))
+  const hit=ramp(t,-.026,0)*ramp(t,.018,0)
+  const a=unit(lerp(rotate(x,y,z),release.humerus,hit))
+  const b=unit(lerp(rotate(u,v,w),release.forearm,hit))
+  let elbow=add(shoulder,a,upper)
+  let end=add(elbow,b,lower+palm)
+
+  // Match the projected tangent as well as the position at separation.
+  // Adjust the elbow on its hinge to preserve both bone lengths.
+  const blend=ramp(t,-.027,0)*ramp(t,.026,0)
+  if(blend){
+    // During the last part of external rotation and first part of
+    // pronation the hand sweeps an arc. Its tangent at zero is exactly
+    // the pitch velocity, even when the shaft of the arm points at us.
+    const speed=length(velocity)
+    const sweep=t*speed/23
+    const launch=add(add(release.ball,unit(velocity),23*Math.sin(sweep)),
+      pt(-cos(slot),sin(slot),0),23*(Math.cos(sweep)-1))
+    end=lerp(end,launch,blend)
+    const off=sub(end,shoulder)
+    // Ease into elbow extension as the hand turns through the top.
+    const ext=length(off)
+    const limit=upper+lower+palm-.08
+    if(ext>30.26)end=add(shoulder,unit(off),limit-.56*Math.exp(-(ext-30.26)/.56))
+    const offAxis=sub(elbow,shoulder)
+    const axis=unit(off)
+    const bend=unit(add(offAxis,axis,-dot(offAxis,axis)))
+    const pole=lerp(bend,throwingPole(slot,axis,t),ramp(t,-.027,-.02)*ramp(t,.026,.018))
+    elbow=hinge(shoulder,end,pole,upper,lower+palm)
+  }
+  // Keep the ball behind the mitt in the set and leg lift. Rotate both
+  // bones toward the arm circle as the hands separate behind the hip.
+  const joined=1-ramp(t,-.38,-.30)*ramp(t,1.5,1.12)
+  if(joined>0){
+    const inside=add(p.glove,pt(-1,-1.1,-1.8))
+    const tucked=hinge(shoulder,inside,pt(-.83,-1,-.23),upper,lower+palm)
+    elbow=add(shoulder,unit(lerp(sub(elbow,shoulder),sub(tucked,shoulder),joined)),upper)
+    end=add(elbow,unit(lerp(b,unit(sub(inside,tucked)),joined)),lower+palm)
+  }
+  p.elbow=elbow
+  p.wrist=add(elbow,unit(sub(end,elbow)),lower)
+  p.ball=end
+}
+
+export function delivery(t,{armSlot=55,idle=0,coach=false,tracking=null,aim=null,
+  velocity=pt(60,-75,coach?1056:1670),radius=1.45}={}){
+  const slot=clamp(armSlot,-30,90)
+  const p=trunk(clamp(t,-1,1.5),slot,coach,idle,tracking)
+  const release=releaseFrame(slot,coach,aim)
+  p.releaseZ=release.ball.z
+  p.armSlot=slot
+  p.radius=radius
+  field(p)
+  throwingArm(p,slot,release,velocity)
+  return p
+}

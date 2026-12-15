@@ -61,6 +61,10 @@ The [eight recorded pitches](src/statcast.js) come from the [MLB game feed for S
 
 In **Behind home plate**, WebGL 2 draws the hitter, uniform, gloves and maple bat in 3D under stadium lighting. The neck extends inside the collar and the helmet moves with the head. The flight chart fades in after the swing so you can see the footwork. Browsers without WebGL 2 use a 2D drawing of the same pose.
 
+All three cameras use a 3D pitcher. Watch the hips open while the shoulders stay closed, the front foot plant, and the throwing elbow lead the hand. The arm slot affects the gather, trunk tilt and arm path. The BP coach uses a smaller lift, shorter stride and lower kick. These are hand-animated delivery styles informed by pitching footage. The tracked data controls ball flight and release location. The pitcher’s individual joint motion is an approximation.
+
+During the windup a browser worker can prepare the first part of the follow-through at 120 poses per second. The game always draws the release and the moving ball directly. If a prepared pose is unavailable, the game draws the pitcher directly as well.
+
 Custom and roster deliveries use a 360 Hz physics simulation. Ball position, apparent size and seam rotation follow the pitch clock from the fingertips to the plate. Slow motion shortens the simulated camera exposure. On slow WebGL renderers with worker support the game prepares the hitter’s stride during the windup so the pitch can update independently.
 
 The ball leaves the bat on the next live frame. The first 120 ms of a hit run at the simulated exit speed before long flights gradually speed up. Short grounders skip and roll after first touching the dirt. The ball trail follows the simulated height and distance. The camera fits the arc between contact and the catch, landing point or fence. On a caught ball, the chart shows the catch location and the projected carry to the ground. On narrow displays it pans toward the hit and returns to home plate.
@@ -87,6 +91,6 @@ Use Node.js 22.12 or later. Run `npm ci`, then `npm run dev` for development. Ru
 
 For a browser smoke test after building, run `node checks/play.mjs` with a Playwright Chromium installation, or set `CHROMIUM_PATH` to a local Chromium executable. This test uses simulated controller events on a nested project URL. Set `PAGES_URL` to the served build and run `node checks/hitter.mjs` to check 3D rendering, left and right batter placement and the Canvas fallback. Run `node checks/eyes.mjs` to check both first-person grips and the bat-only setting during a swing. Run `node checks/fouls.mjs` to verify live foul travel, the count and slow replay. Run `node checks/recognition.mjs` to check pitch comparisons, controller navigation and Blind Mix. Run `node checks/keyboard.mjs`, `node checks/profiles.mjs`, `node checks/pages.mjs` and `node checks/umpire.mjs` for keyboard play, pitcher selection, layouts, spoken calls and replay counts.
 
-Run `node checks/calibration.mjs` against the served build to compare canvas positions and radii with the tracking fit on the browser clock. It also checks the calibrated contact frame, recorded timings, controller input and replay persistence.
+Run `node checks/delivery.mjs` to compare the pitcher’s motion with and without a worker. Run `node checks/calibration.mjs` against the served build to compare canvas positions and radii with the tracking fit on the browser clock. It also checks the calibrated contact frame, recorded timings, controller input and replay persistence.
 
 The build embeds font and icon license notices in the page. The stadium artwork is included in the source package.

@@ -1,5 +1,5 @@
 import { drawHitter } from './hitter.js'
-import { ZONE, BALL_RADIUS, RUBBER_TO_FRONT, releasePoint } from './physics.js'
+import { ZONE } from './physics.js'
 import { pitchLens, projectPitch } from './optics.js'
 import { drawPitcher } from './pitcher.js'
 import { makeBat, renderBat } from './maple.js'
@@ -141,7 +141,7 @@ export class Scene {
     const {w,h,ctx:c}=this
     if(!w||!h)return
     this.resized=false
-    const {pitch,pitchOptions,t,swing,result,settings,aim}=game
+    const {pitch,t,swing,result,settings,aim}=game
     this.configure(settings)
     c.clearRect(0,0,w,h)
     const pan=fieldPan(this,game)
@@ -149,32 +149,7 @@ export class Scene {
       this.pan=pan
       if(this.park)this.park.style.backgroundPositionX=pan?`calc(50% - ${pan}px)`:''
     }
-    const active=pitch||pitchOptions
-    const tracking=result?.fair&&result.distance>90?{
-      side:result.sprayAngle<0?1:-1,
-      since:t-pitch.duration,
-      returning:game.resetAt!=null?t-game.resetAt:0
-    }:null
-    let release, radius=releaseRadius(this.ph)
-    if(this.lens||active.trackId){
-      const start=active.release??{
-        ...releasePoint(active.hand,active.armSlot,active.stature),
-        z:RUBBER_TO_FRONT-active.extension
-      }
-      release=this.project(start,active)
-      if(this.lens){
-        this.ph=72*release.r/BALL_RADIUS
-        this.ground=release.ground
-        radius=release.r
-      }
-      if(pitch&&Math.abs(t)<.02){
-        const next=this.project(pitch.position(.001),pitch)
-        release.vx=(next.x-release.x)*1000
-        release.vy=(next.y-release.y)*1000
-      }
-      release.x-=pan
-    }
-    drawPitcher(c,w/2-pan,this.ground,this.ph*active.stature,pitch?t:-1,active.hand==='L',active.armSlot,now/1000,tracking,game.coach,radius,release)
+    drawPitcher(c,this,game,now,pan)
     const follow=result?.contact&&!game.resolved
     const contact=follow&&game.flightTime===0
     const track=swing&&settings.mode==='Simple'?clamp((t-swing.time+.12)/.12):0

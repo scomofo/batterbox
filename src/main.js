@@ -1,4 +1,5 @@
 import { drawLoad } from './loadFrames.js'
+import { drawFollow } from './followFrames.js'
 import './style.css'
 import { Scene } from './scene.js'
 import { Practice, pitchNames, barrel } from './practice.js'
@@ -19,6 +20,7 @@ const session=new Session()
 const audio=new BallparkAudio()
 const scene=new Scene($('#field'))
 scene.drawLoad=drawLoad
+scene.drawFollow=drawFollow
 const recorder=new PitchRecorder($('#field'),$('.stadium'),audio)
 const settings=practice.settings
 const game={
