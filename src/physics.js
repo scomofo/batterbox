@@ -173,6 +173,7 @@ export function makePitch(options = {}) {
 
   return {
     ...preset, hand, armSlot, stature, mph, rpm, axis, effectiveAxis, efficiency, seed, target, release, contactModel,
+    ...(options.motion ? { motion: options.motion } : {}),
     ...(releaseFit ? { releaseFit } : {}),
     ...(extension==null?{}:{extension}),
     position, duration: end.t, plateMph: Math.hypot(end.vx, end.vy, end.vz) / FPS,

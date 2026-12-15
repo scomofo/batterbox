@@ -1,6 +1,6 @@
 // Sculpt in the pitcher's local frame, in inches. Mirror the entire figure
 // only after building the throwing hand, the thumb and the web of the mitt.
-import {pt,add,sub,mul,cross,unit,basis,lerp,mix} from './mesh.js'
+import {pt,add,sub,mul,cross,unit,basis,lerp,mix,stride} from './mesh.js'
 
 const tau=2*Math.PI
 const navy='#11254a', bone='#f6edda', skin='#c78660'
@@ -197,16 +197,218 @@ const extension=[
   [.99,1.44,1.12,.99,.94,.79,.62,.09],
   [.96,1.17,1.08,.99,.95,.9,.74,.1]
 ]
-function throwingHand(m,p){
-  const {ball,wrist,t}=p
+// Classic grip from the 113312 demo. At 2 s the nails press into the
+// leather above the seam. At 7 s the two raised joints are visible from
+// behind. Position sections in inches with the ball centred at (0,4.5,0).
+// Each digit has a root, two joint bulges and a rounded fingertip.
+const knuckleDigits=[
+  [[.84,3.14,-1.31],[.88,3.81,-1.55],[.91,4.35,-1.75],[.94,5.02,-1.81],[.94,5.55,-1.75],
+    [.89,5.88,-1.54],[.81,6.13,-1.24],[.72,6.33,-.91],[.65,6.32,-.58],[.58,6.19,-.28],[.55,6.05,-.09],[.54,5.91,.02]],
+  [[.02,3.28,-1.49],[-.07,3.91,-1.81],[-.18,4.57,-1.92],[-.33,5.16,-1.9],[-.52,5.7,-1.82],
+    [-.56,6,-1.6],[-.55,6.27,-1.24],[-.54,6.43,-.88],[-.51,6.38,-.52],[-.49,6.24,-.25],[-.48,6.07,-.1],[-.47,5.91,.01]],
+  [[-.7,3.16,-1.34],[-.92,3.77,-1.46],[-1.2,4.25,-1.36],[-1.43,4.65,-1.17],[-1.67,4.94,-.91],
+    [-1.78,5.04,-.61],[-1.8,5.07,-.28],[-1.77,5.02,.06],[-1.71,4.96,.33],[-1.61,4.85,.57],[-1.48,4.73,.76],[-1.35,4.58,.9]],
+  [[-1.18,2.78,-1.13],[-1.43,3.21,-1.21],[-1.65,3.59,-1.09],[-1.8,3.9,-.9],[-1.95,4.12,-.67],
+    [-2.01,4.18,-.37],[-2.01,4.17,-.09],[-1.94,4.12,.14],[-1.82,4.01,.37],[-1.68,3.87,.55],[-1.53,3.73,.67],[-1.4,3.62,.74]],
+  [[.31,.68,-.32],[.67,1.27,-.08],[.99,1.8,.17],[1.25,2.26,.49],[1.29,2.64,.76],
+    [1.17,2.88,1.04],[1,3.01,1.19],[.76,3.11,1.29],[.47,3.19,1.33],[.21,3.21,1.32],[-.03,3.21,1.27],[-.26,3.21,1.19]]
+]
+// Rivera's cutter at 167.6 s in the 114213 demo. The index lies across
+// the upper seam. The middle pad reaches farther over the ball, with
+// the thumb off centre below and the last two fingers folded underneath.
+const cutterDigits=[
+  [[.84,3.14,-1.31],[.76,3.81,-1.59],[.66,4.35,-1.72],[.58,4.89,-1.71],[.51,5.34,-1.58],
+    [.46,5.72,-1.32],[.41,6,-.99],[.39,6.16,-.62],[.39,6.23,-.25],[.4,6.2,.11],[.41,6.12,.44],[.42,5.97,.69]],
+  [[.02,3.28,-1.49],[-.12,3.91,-1.8],[-.25,4.55,-1.82],[-.4,5.14,-1.68],[-.51,5.61,-1.43],
+    [-.56,5.97,-1.02],[-.59,6.16,-.6],[-.59,6.23,-.16],[-.57,6.18,.27],[-.54,6.04,.67],[-.5,5.81,1.03],[-.47,5.58,1.25]],
+  [[-.7,3.16,-1.34],[-.94,3.68,-1.48],[-1.22,4.01,-1.36],[-1.49,4.26,-1.12],[-1.68,4.4,-.82],
+    [-1.79,4.45,-.47],[-1.83,4.41,-.11],[-1.79,4.27,.23],[-1.68,4.08,.48],[-1.48,3.86,.68],[-1.22,3.67,.83],[-1,3.53,.93]],
+  [[-1.18,2.78,-1.13],[-1.44,3.16,-1.2],[-1.64,3.39,-1.07],[-1.8,3.58,-.86],[-1.92,3.68,-.62],
+    [-1.98,3.67,-.33],[-1.98,3.59,-.05],[-1.92,3.46,.18],[-1.79,3.29,.38],[-1.62,3.09,.55],[-1.4,2.92,.67],[-1.2,2.8,.74]],
+  [[.31,.68,-.32],[.71,1.28,-.12],[1.08,1.77,.09],[1.35,2.22,.31],[1.51,2.57,.56],
+    [1.51,2.83,.81],[1.42,3,1.03],[1.24,3.13,1.18],[1.03,3.22,1.23],[.8,3.26,1.2],[.59,3.24,1.1],[.42,3.19,.98]]
+]
+const gripPalm=[
+  // height, width, depth, centre, transverse arch
+  [-2.1,1.23,1.19,.18,0],[-.55,1.12,1.02,.1,0],[-.13,1.14,.94,.02,0],
+  [.34,1.17,.93,-.14,.05],[.9,1.27,.95,-.42,.12],[1.54,1.51,.98,-.68,.16],
+  [2.09,1.69,.95,-.98,.25],[2.7,1.72,.8,-1.28,.32],[3.28,1.64,.69,-1.61,.34],
+  [3.78,1.49,.54,-1.82,.36],[4.05,1.23,.37,-1.82,.32],[4.19,.72,.16,-1.78,.15],[4.22,.07,.02,-1.79,0]
+]
+const jointWidths=[1.24,1.15,1.04,.98,1.06,.97,.91,.94,.88,.87,.69,.04]
+const thumbWidths=[1.42,1.77,1.55,1.26,1.13,.98,.93,.97,.94,.92,.76,.04]
+
+// Interpolate sections through the bend instead of capping each joint
+// with a separate sphere. The same path defines the nail and skin.
+function section(path,t){
+  const i=Math.min(Math.floor(t),path.length-2),f=t-i
+  const a=path[Math.max(0,i-1)],b=path[i],c=path[i+1],d=path[Math.min(i+2,path.length-1)]
+  return b.map((v,j)=>v+.5*f*(c[j]-a[j]+f*(2*a[j]-5*v+4*c[j]-d[j]+f*(3*(v-c[j])+d[j]-a[j]))))
+}
+
+// Soften the knuckles and thumb web where their skin meets the palm.
+// The neutral study can afford a local normal average around each join.
+function softenGrip(m,start){
+  const v=m.vertices,cell=.35,buckets=new Map()
+  const key=i=>Math.floor(v[i]/cell)*4096+Math.floor(v[i+1]/cell)*64+Math.floor(v[i+2]/cell)
+  for(let i=start*stride;i<m.count*stride;i+=stride){
+    if(v[i+1]>4.65)continue
+    const k=key(i)
+    if(!buckets.has(k))buckets.set(k,[])
+    buckets.get(k).push(i)
+  }
+  const normals=v.slice(start*stride,m.count*stride)
+  for(const [k,indices] of buckets){
+    const nearby=[]
+    for(let x=-1;x<=1;x++)for(let y=-1;y<=1;y++)for(let z=-1;z<=1;z++){
+      const bucket=buckets.get(k+x*4096+y*64+z)
+      if(bucket)nearby.push(...bucket)
+    }
+    for(const i of indices){
+      let x=0,y=0,z=0
+      for(const j of nearby){
+        const d=(v[i]-v[j])**2+(v[i+1]-v[j+1])**2+(v[i+2]-v[j+2])**2
+        if(d>=cell*cell)continue
+        const w=1-d/(cell*cell),n=j-start*stride
+        x+=normals[n+3]*w;y+=normals[n+4]*w;z+=normals[n+5]*w
+      }
+      const n=unit(pt(x,y,z))
+      v[i+3]=n.x;v[i+4]=n.y;v[i+5]=n.z
+    }
+  }
+}
+
+function pitchGrip(m,p,at,thumb,along,open,free){
+  const start=m.count
+  const detailed=p.detail,r=p.radius??1.45
+  const palm=gripPalm.slice(detailed?0:1)
+  m.grid(detailed?44:14,(palm.length-1)*(detailed?3:1),(u,v)=>{
+    const [h,w,d,z,arch]=section(palm,v*(palm.length-1))
+    const x=Math.cos(tau*u),depth=Math.sin(tau*u)
+    const web=detailed?.4*ease(h/1.9)*ease((3.4-h)/1.55)*ease((x+.15)/.88):0
+    const tendons=detailed?.039*Math.cos(7*x*w)*ease((h-1)/2)*ease(-depth):0
+    const point=at(x*(w+web),h,(z+arch*x*x+web)*(1-.91*free)+d*depth+tendons)
+    point.tint=1-.07*Math.exp(-((h-.11)**2)/.006)-.05*Math.max(0,depth)
+    return point
+  },skin,'skin')
+
+  const curves=p.cutter?cutterDigits:knuckleDigits
+  for(const [i,rows] of curves.entries()){
+    const big=i===4,side=i===2||i===3
+    const radii=big?thumbWidths:jointWidths
+    const width=[.404,.422,.38,.33,.49][i]
+    const path=rows.map(([x,y,z],j)=>{
+      const s=j/11,root=rows[0],finger=[1.13,.35,-.5,-1.24,1.02][i]
+      const out=finger+s*(big?1.14:finger*.39)*(.53+.47*open)
+      const up=mix(root[1],[7.28,7.55,7.04,6.2,4.53][i],s)-s*s*(1-open)*(big?.29:1.32)
+      const dz=big?.15+.94*s:s*s*(1-open)*1.7
+      const size=(r/1.45-1)*ease((y-2.6)/1.38)
+      return [mix(x*(1+size),out,free),mix(y+(y-4.5)*size,up,free),mix(z*(1+size),dz,free),radii[j]]
+    })
+    const hint=big?mul(along,-1):side?unit(add(thumb,along,1.4*(1-free))):thumb
+    const ring=t=>{
+      const [x,y,z,rad]=section(path,t)
+      const a=section(path,Math.max(0,t-.12)),b=section(path,Math.min(11,t+.12))
+      const [across,back]=basis(sub(at(...b),at(...a)),hint)
+      const center=at(x,y,z)
+      const size=width*(t>10?radii[10]*Math.sqrt(1.001-(t-10)**2):rad)
+      return (angle,offset=0)=>polar(center,back,across,angle,size*.91+offset,size+offset)
+    }
+    let ringAt
+    m.grid(detailed?24:8,detailed?66:11,(u,v)=>{
+      const t=v*11
+      if(u===0)ringAt=ring(t)
+      const point=ringAt(tau*u)
+      const joint=Math.min(Math.abs(t-4),Math.abs(t-7))
+      const bend=t<5.5?4:7
+      const crease=t-bend-.18*Math.sin(tau*u+.15*i)**2
+      const fold=detailed?.114*Math.exp(-((crease+.08)**2)/.008)+.075*Math.exp(-((crease-.23)**2)/.009):0
+      point.tint=1-.065*Math.exp(-joint*joint/.32)+.04*Math.cos(tau*u)-fold
+      return point
+    },skin,'skin')
+    if(detailed){
+      // Curved nail plate and pale free edge on the distal phalanx.
+      const nail=(u,v)=>{
+        const a=(u-.5)*1.52
+        const t=mix(7.82+.49*a*a,10.07-.35*a*a,v)
+        return ring(t)(a,.018+.013*(1-a*a))
+      }
+      m.grid(14,10,nail,'#e9ac92','skin',false)
+      m.grid(14,2,(u,v)=>nail(u,1+.095*v),'#f5dac1','skin',false)
+    }
+  }
+  if(detailed)softenGrip(m,start)
+  if(p.holdingBall)gripLeather(m,at,r,detailed,p.cutter)
+}
+
+// A single closed figure-eight on the sphere. At close range, lay
+// 108 pairs of stitches across the join at equal distances along it.
+function gripLeather(m,at,r,detailed,cutter){
+  if(detailed){
+    // Contact shade at the pads and a little variation in the hide.
+    m.grid(104,58,(u,v)=>{
+      const h=(v-.5)*3.139,y=Math.sin(h),x=Math.cos(h)*Math.cos(tau*u),z=Math.cos(h)*Math.sin(tau*u)
+      const q=at(r*x,4.5+r*y,r*z)
+      const dist=cutter?(x<0?z-.52:z-.15):z
+      const top=Math.exp(-((Math.abs(x)-.37)**2+dist*dist)/.104)*ease(y)
+      const lower=ease((-y-.48)/.39)*ease((z+.2)/.83)
+      q.tint=.98+.012*Math.sin(345*x+79*y+451*z)-.17*top-.16*lower-.19*ease(-x/.94)-.08*ease(-z)
+      return q
+    },'#fffefa','ink')
+  }else m.ball(at(0,4.5,0),r,r,r,'#fffefa','ink',null,16)
+  const seam=t=>{
+    const x=.74*Math.cos(t)+.26*Math.cos(3*t)
+    const y=.74*Math.sin(t)-.26*Math.sin(3*t)
+    const z=2*Math.sqrt(.74*.26)*Math.sin(2*t)
+    const a=(x+y)*Math.SQRT1_2,b=(x-y)*Math.SQRT1_2
+    if(cutter){
+      // Rotate the seam underneath both pads, leaving a transverse
+      // band of stitches visible across the bottom of the palm view.
+      return pt(.3782*b-.2206*a-.8991*z,.5951*b+.8019*a+.0536*z,.7091*b-.5553*a+.4345*z)
+    }
+    return pt(.669*b+.743*z,a,.669*z-.743*b)
+  }
+  const toWorld=q=>at(q.x,4.5+q.y,q.z)
+  const n=detailed?324:36,points=[],arc=[0]
+  for(let i=0;i<=n;i++){
+    const q=seam(i*tau/n)
+    points.push(toWorld(mul(q,r)))
+    if(i){
+      const d=sub(points[i],points[i-1])
+      arc.push(arc[i-1]+Math.hypot(d.x,d.y,d.z))
+    }
+  }
+  m.line(points,detailed?.012:.048,detailed?'#997569':'#a53937','ink',detailed?6:4)
+  if(!detailed)return
+  let k=1
+  for(let i=0;i<108;i++){
+    const s=arc[n]*(i+.5)/108
+    while(s>arc[k])k++
+    const t=tau/n*(k-1+(s-arc[k-1])/(arc[k]-arc[k-1]))
+    const q=seam(t),along=unit(sub(seam(t+.001),seam(t-.001)))
+    const across=cross(q,along)
+    for(const side of [-1,1]){
+      const thread=[0,.32,.72,1].map(u=>{
+        const v=add(add(mul(q,r),across,side*.117*u),along,.035-.078*u)
+        return toWorld(mul(unit(v),r+.008+.013*Math.sin(Math.PI*u)-.023*u**6))
+      })
+      m.line(thread,.018,'#ba2938','ink',6)
+    }
+  }
+}
+
+export function throwingHand(m,p){
+  const {ball,wrist,t=-.12}=p
   const r=p.radius??1.45
   const along=unit(sub(ball,wrist))
-  const [palm,thumb]=basis(along,palmHint(t,p.armSlot??55))
+  const grip=p.knuckleball||p.cutter
+  const [palm,thumb]=basis(along,grip&&p.detail?pt(0,0,1):palmHint(t,p.armSlot??55))
   const at=frame(wrist,thumb,along,palm)
   const unload=ease((t+.014)/.058)
   const relax=ease((t-.075)/.34)
   const reset=ease((t-.99)/.39)
   const open=unload*(1-.83*relax)*(1-reset)
+  if(grip)return pitchGrip(m,p,at,thumb,along,open,ease(t/.041)*(1-reset))
   const clear=(1-reset)*ease((t+.005)/.036)
   m.ball(wrist,1.13,1.09,1.11,skin,'skin',[thumb,along,palm],10)
   m.grid(14,palmSections.length-1,(u,v)=>{
@@ -236,7 +438,7 @@ function throwingHand(m,p){
       return point
     },skin,'skin')
   }
-  if(t<-.35||t>=0)return
+  if(!p.holdingBall)return
   m.ball(ball,r,r,r,'#fffefa','ink',null,16)
   for(const side of [-1,1]){
     const seam=[]

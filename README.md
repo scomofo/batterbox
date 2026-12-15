@@ -50,7 +50,7 @@ The default camera is **Behind home plate**. Press **O** and select **Camera** t
 
 Choose a Hall of Fame pitcher with **R** or **D-pad ↑**, then open **Pitch settings** with **P** or **X / □**. The green dot shows the estimated release in a front view from behind the plate. Switching hands mirrors the dot. The diagram uses a single scale for release height and distance from center. It leaves out depth.
 
-All 12 profiles start at their [MLB-listed height and throwing hand](https://statsapi.mlb.com/api/v1/people?personIds=121597,118377,118120,121250,116615,117277,114849,136880,119786,114756,123004,116249&fields=people,id,fullName,height,pitchHand,code). The roster uses a shared 3D windup and approximate arm slots. The pitch mixes represent each pitcher's prime. The release estimates below use 2008, the last regular season common to all six pitchers with PITCHf/x data. Several were late in their careers that year.
+All 13 profiles start at their [MLB-listed height and throwing hand](https://statsapi.mlb.com/api/v1/people?personIds=121597,118377,118120,121250,116615,117277,114849,136880,119786,114756,123004,116249,116034&fields=people,id,fullName,height,pitchHand,code). The profiles use estimated arm slots. The pitch mixes represent each pitcher's prime, except for Hoffman’s 2008 mix. The release estimates below use 2008, the last regular season common to all seven pitchers with PITCHf/x data. Several were late in their careers that year.
 
 | Pitcher | Pitches used | From center, catcher's view | Above plate level |
 | --- | ---: | ---: | ---: |
@@ -60,6 +60,9 @@ All 12 profiles start at their [MLB-listed height and throwing hand](https://sta
 | Randy Johnson | 2,538 | 27.2″ right | 74.5″ |
 | Tom Glavine | 1,080 | 14.8″ right | 79.2″ |
 | Roy Halladay | 3,399 | 25.9″ left | 74.1″ |
+| Trevor Hoffman | 597 | 9.5″ left | 78.1″ |
+
+Hoffman’s [2008 game log](https://statsapi.mlb.com/api/v1/people/116034/stats?stats=gameLog&group=pitching&season=2008) covers 48 appearances. The usable pitches include 294 four-seamers, 152 changeups, 91 cutters, 55 sliders and 5 curves. His profile uses rounded median starting speeds and approximate usage from that sample. Spin rates are illustrative. The changeup comes first for study and has a 26% weight in Blind Mix.
 
 MLB's fitted flight paths provide coordinates at 50 ft from the back point of home plate. The [calculation script](scripts/release_estimates.py) excludes incomplete tracks, intentional balls and pitchouts, then projects each fit backward to 54.1 ft using an assumed 6.4 ft extension. The table gives the medians of the projected coordinates. These estimates describe where the ball starts. They cannot establish a pitcher's body motion or actual extension. Run `python3 scripts/release_estimates.py` with internet access to reproduce the table. The game uses bundled values and plays offline.
 
@@ -96,10 +99,22 @@ After each delivery, open **Flight & replay**. The chart shows the pitch or batt
 
 The current pitch log, running count, totals and previous session summaries use local browser storage. Starting a new session archives the totals and clears individual replays. Download any clips you want to keep first. Progress is specific to the browser and website address. When storage is blocked, the game can still run in memory.
 
+## Delivery study
+
+Press **R** or **D-pad ↑** and open **Delivery study**. The first frame shows the ball at the fingertips. **Play** runs the full delivery at quarter speed. Use the speed button for half speed or real time. Pause and move the slider in 5 ms steps. **Release** jumps to zero. Change pitchers to compare poses at the same time relative to release.
+
+The study uses the listed height, throwing hand, default slot and first pitch in each arsenal. It follows your windup setting. It leaves the batting drill and the next hidden pitch alone until you choose **Face**. The same delivery plays in practice, with your pitch settings and camera. New saved pitches keep their delivery for replay.
+
+Choose **Phil Niekro** and **View knuckleball grip** to inspect the curled fingertips and supporting thumb. Drag the hand or rotate it with the slider. The grip is based on Dan Blewett’s technique demonstration. Niekro’s game footage does not establish his exact finger placement.
+
+Choose **Mariano Rivera** and **View cutter grip** to see the off-center finger placement from his demonstration. The far side of the ball and the finger motion at release are inferred. Both grip views preserve the delivery clock when you return.
+
+Each motion in the study was keyed by hand from supplied game footage. For example, watch the overhead pump in Ryan’s Houston windup, the wide release and low back foot in Johnson’s delivery, and the much earlier return to a fielding stance in Rivera’s stretch. The simulator uses a common 3D player model. Depth, obscured joints, portions before a broadcast cut and the return to the rubber are estimates. The original video is outside the game. The 5 ms steps describe the simulation clock. The source videos have coarser frame intervals.
+
 ## Simulation assumptions
 
 - Gravity, drag, spin-induced lift and low-spin flutter determine the simulated pitch path. Standard cameras keep the original 54.5 ft simulated distance. Calibrated simulation and tracked pitches use 60.5 ft minus 17 inches of plate depth and the release extension. The 17 × 24 inch zone is centered 30 inches above the ground.
-- Historical pitch mixes are illustrative prime-career estimates. The delivery uses a generic animated pitcher with selectable size, throwing hand and arm slot. The eight fictional Double-A profiles add command and spin variability.
+- Historical pitch mixes are illustrative prime-career estimates. The pitcher model supports selectable size, throwing hand and arm slot. The eight fictional Double-A profiles add command and spin variability.
 - Contact and fielding outcomes are estimates based on timing, barrel placement, bat speed, attack angle, pitch velocity, projected flight and generic defenders. An uncaught drive in the gap can earn a triple if an estimated runner beats the outfield relay to third. The foul lines at 45° either side of center are fair.
 - The park has 330–398 ft fences. A home run requires the entire ball to cross above the 8 ft fence in fair territory. Carry measures projected distance to first ground contact. Drives that strike the wall show distance to the fence instead. Baserunners and team scoring are outside this batting drill.
 - The swing travel budget is 120 ms in simulation time. At half speed that gives you 240 ms of real time. Long flights are compressed in live play. Replays slow down the incoming pitch, hold the impact briefly and show the full flight. Fence clearance is shown at the crossing.
@@ -110,6 +125,6 @@ Use Node.js 22.12 or later. Run `npm ci`, then `npm run dev` for development. Ru
 
 For a browser smoke test after building, run `node checks/play.mjs` with a Playwright Chromium installation, or set `CHROMIUM_PATH` to a local Chromium executable. This test uses simulated controller events on a nested project URL. Set `PAGES_URL` to the served build and run `node checks/hitter.mjs` to check 3D rendering, left and right batter placement and the Canvas fallback. Run `node checks/eyes.mjs` to check both first-person grips and the bat-only setting during a swing. Run `node checks/fouls.mjs` to verify live foul travel, the count and slow replay. Run `node checks/recognition.mjs` to check pitch comparisons, controller navigation and Blind Mix. Run `node checks/keyboard.mjs`, `node checks/profiles.mjs`, `node checks/pages.mjs` and `node checks/umpire.mjs` for keyboard play, pitcher selection, layouts, spoken calls and replay counts.
 
-Run `node checks/delivery.mjs` to compare the pitcher’s motion with and without a worker. Run `node checks/calibration.mjs` against the served build to compare canvas positions and radii with the tracking fit on the browser clock. It also checks the calibrated contact frame, recorded timings, controller input and replay persistence.
+Run `node checks/study.mjs` to exercise the delivery viewer and roster controls. Run `node checks/delivery.mjs` to compare the pitcher’s motion with and without a worker. Run `node checks/calibration.mjs` against the served build to compare canvas positions and radii with the tracking fit on the browser clock. It also checks the calibrated contact frame, recorded timings, controller input and replay persistence.
 
 The build embeds font and icon license notices in the page. The stadium artwork is included in the source package.

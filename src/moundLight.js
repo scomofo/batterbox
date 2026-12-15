@@ -62,13 +62,15 @@ function draw(mesh,p,zBuffer,w,h,pitch,pixels){
 
 // Orthographic view from an elevated bank of lights over third base.
 // The basis stays fixed in stadium space when the thrower is mirrored.
-function shadowMap(mesh,p,side){
+function shadowMap(mesh,p,side,detail){
   const {vertices:v,count}=mesh
+  // Frame the fingertips instead of the full body in grip study.
+  const factor=detail?24:1.7,origin=detail?0:35
   for(let k=0;k<count;k++){
     const i=k*stride,j=k*6
-    const x=v[i]*side,y=v[i+1]-35,z=v[i+2]-35
-    p[j]=128+1.7*(.535*x+.845*z)
-    p[j+1]=128+1.7*(.59*x+.713*y-.375*z)
+    const x=v[i]*side,y=v[i+1]-origin,z=v[i+2]-origin
+    p[j]=128+factor*(.535*x+.845*z)
+    p[j+1]=128+factor*(.59*x+.713*y-.375*z)
     p[j+2]=-.60*x+.70*y+.38*z
   }
   shadows.fill(-Infinity)
@@ -88,7 +90,7 @@ function channel(value){
   const x=Math.sqrt(value)
   return 255*(x-.44*Math.max(0,x-.81))
 }
-function light(v,i,p,j,side,d,eye){
+function light(v,i,p,j,side,d,eye,detail){
   const nx0=v[i+3],ny0=v[i+4],nz0=v[i+5]
   const facing=nz0+((eye-v[i+1])*ny0-v[i]*nx0)/d
   const s=facing<0?-1:1
@@ -100,9 +102,11 @@ function light(v,i,p,j,side,d,eye){
     const edge=Math.max(0,1-Math.abs(facing))
     const fall=Math.max(0,.73*edge+.28*(nx-ny))
     const warm=Math.max(0,-nx+.33*ny-.34)
-    p[j+3]=255*r*(1.02-.37*fall+.14*warm)
-    p[j+4]=255*g*(1-.32*fall-.21*warm)
-    p[j+5]=255*b*(.98-.22*fall-.41*warm)
+    const direct=detail?Math.min(1,Math.max(0,3*(-.60*nx+.70*ny+.38*nz))):1
+    const value=detail?215+40*direct*visible(p[j],p[j+1],p[j+2]+.12):255
+    p[j+3]=value*r*(1.02-.37*fall+.14*warm)
+    p[j+4]=value*g*(1-.32*fall-.21*warm)
+    p[j+5]=value*b*(.98-.22*fall-.41*warm)
     return
   }
   const key=Math.max(0,-.60*nx+.70*ny+.38*nz)
@@ -110,7 +114,7 @@ function light(v,i,p,j,side,d,eye){
   const sun=Math.max(0,-.7*nx+.28*ny-.66*nz)
   const fill=Math.max(0,.68*nx+.53*ny+.5*nz)
   const edge=Math.max(0,1-Math.abs(facing)),rim=edge*edge
-  const lit=key>0?visible(p[j],p[j+1],p[j+2]+1.1-.62*key):1
+  const lit=key>0?visible(p[j],p[j+1],p[j+2]+(1.1-.62*key)*(detail?.08:1)):1
   const direct=key*(.16+.84*lit)
   let shine=Math.max(0,Math.min(1,2*nz*key-.38))
   shine*=shine;shine*=shine;shine*=shine;shine*=shine
@@ -130,15 +134,15 @@ export function renderMound(c,mesh,lens){
   if(!count)return
   if(!projected||projected.length<count*6)projected=new Float32Array(v.length/stride*6)
   const p=projected
-  const {x,y,scale,side,depth:distance,eye,releaseZ}=lens
+  const {x,y,scale,side,depth:distance,eye,releaseZ,detail=false}=lens
   const horizon=y-eye*scale
-  shadowMap(mesh,p,side)
+  shadowMap(mesh,p,side,detail)
   let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity
   for(let k=0;k<count;k++){
     const i=k*stride,j=k*6
     const d=distance+releaseZ-v[i+2],units=scale*distance/d
     const sx=x+side*v[i]*units,sy=horizon+(eye-v[i+1])*units
-    light(v,i,p,j,side,d,eye)
+    light(v,i,p,j,side,d,eye,detail)
     p[j]=sx;p[j+1]=sy;p[j+2]=v[i+2]*distance/d
     left=Math.min(left,sx);right=Math.max(right,sx)
     top=Math.min(top,sy);bottom=Math.max(bottom,sy)
@@ -159,10 +163,10 @@ export function renderMound(c,mesh,lens){
   draw(mesh,p,depth,w,h,pitch,data)
 
   // Contact darkening on the far side of creases and intersecting parts.
-  const a=Math.max(1,Math.round(.46*scale*density)),b=a*pitch
+  const a=Math.max(1,Math.round((detail?.045:.46)*scale*density)),b=a*pitch
   for(let y=a;y<h-a;y++)for(let i=y*pitch+a;i<y*pitch+w-a;i++){
     if(!data[4*i+3])continue
-    const z=depth[i]+.58
+    const z=depth[i]+(detail?.06:.58)
     const delta=Math.max(0,Math.max(depth[i-a],depth[i+a])-z)
       +Math.max(0,Math.max(depth[i-b],depth[i+b])-z)
     if(delta>0){

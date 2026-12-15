@@ -31,17 +31,17 @@ function init(){
 
 export function drawFollow(c,p,lens,aim){
   if(disabled||!globalThis.Worker||!globalThis.createImageBitmap)return false
-  const {t,armSlot,coach}=p
+  const {t,armSlot,coach,motion,grip}=p
   const {scale,side,depth,eye,releaseZ}=lens
   const dpi=Math.min(2,globalThis.devicePixelRatio||1)
-  const key=[armSlot,coach,side,scale,depth,eye,releaseZ,aim.x,aim.y,dpi].join('/')
+  const key=[motion,grip,armSlot,coach,side,scale,depth,eye,releaseZ,aim.x,aim.y,dpi].join('/')
   if(t<-.08){
     try{
       if(!worker)init()
       if(batch?.key!==key){
         clear()
         const queue=Array.from({length:69},(_,i)=>i+4)
-        batch={key,queue,lens:{...lens,x:0,y:0,dpi},options:{armSlot,coach,aim},frames:new Map()}
+        batch={key,queue,lens:{...lens,x:0,y:0,dpi},options:{motion,grip,armSlot,coach,aim},frames:new Map()}
       }
       batch.paused=false
       request()

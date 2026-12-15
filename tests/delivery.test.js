@@ -5,13 +5,149 @@ import { makePitch } from '../src/physics.js'
 import { defaults, Practice } from '../src/practice.js'
 import { ROSTER } from '../src/roster.js'
 import { TRACKED } from '../src/statcast.js'
-import { Mesh, length, sub, dot, unit, stride } from '../src/mesh.js'
-import { delivery } from '../src/delivery.js'
+import { Mesh, length, sub, dot, unit, stride, pt } from '../src/mesh.js'
+import { throwingHand } from '../src/moundArms.js'
+import { delivery, deliveryTime } from '../src/delivery.js'
 import { buildPitcher, pitcherFrame, moundPoint } from '../src/pitcher.js'
 
 const dist=(a,b)=>length(sub(a,b))
 const near=(a,b,eps=1e-6)=>assert.ok(Math.abs(a-b)<eps,a+' vs '+b)
 const view=Object.assign(Object.create(Scene.prototype),{w:1280,h:720})
+const filmed=ROSTER.filter(profile=>profile.motion)
+
+test('each Hall of Fame profile has its own delivery and study cue',()=>{
+  assert.equal(new Set(filmed.map(profile=>profile.motion)).size,ROSTER.length)
+  for(const profile of filmed)assert.ok(profile.cue?.length,profile.name)
+})
+
+for(const profile of filmed)test(profile.name+' keeps a continuous windup, release and reset',()=>{
+  const {motion}=profile
+  const set=delivery(-Infinity,profile),reset=delivery(1.5,profile)
+  for(const joint of ['hip','head','elbow','ball','glove','leadKnee','driveKnee','leadAnkle','driveAnkle']){
+    near(dist(set[joint],reset[joint]),0)
+  }
+  for(const windup of [1,1.6,2,2.5]){
+    const clock=dt=>deliveryTime(dt,windup,motion)
+    near(clock(-windup),set.t)
+    let prev=set.t
+    for(let i=1;i<=100;i++){
+      const now=clock(-windup*(1-i/100))
+      assert.ok(now>prev&&now-prev<.05,'time jumped or stalled at '+i+'% of '+windup+'s')
+      prev=now
+    }
+    // The arm comes through at game speed even on the shortest windup.
+    for(const t of [-.2,-.05,0,.25])near(clock(t),t)
+    if(windup>=2)near(clock(-.6),-.6)
+  }
+  assert.equal(set.holdingBall,false)
+  assert.equal(delivery(-.2,profile).holdingBall,true)
+  assert.equal(delivery(0,profile).holdingBall,false)
+})
+
+test('the roster selects the filmed gathers, strides and follow-throughs',()=>{
+  function pose(id,t){
+    const profile=ROSTER.find(row=>row.id===id)
+    assert.ok(profile?.motion,id)
+    return delivery(t,profile)
+  }
+  const pump=pose('nolan-ryan',-1.18)
+  assert.ok(pump.glove.y>pump.head.y+10&&dist(pump.glove,pump.ball)<3)
+  assert.ok(pose('nolan-ryan',.49).driveAnkle.y>38)
+
+  const kick=pose('sandy-koufax',-.56)
+  assert.ok(kick.leadAnkle.x<kick.hip.x-25&&kick.leadToe.y>0)
+  assert.ok(kick.holdingBall&&pose('sandy-koufax',.35).driveAnkle.y<10)
+
+  const closed=pose('pedro-martinez',-.26)
+  assert.ok(closed.shoulders.x<-.35&&closed.leadAnkle.x<-12)
+  assert.ok(pose('pedro-martinez',.87).driveAnkle.x>12)
+
+  const pivot=pose('greg-maddux',-1.45),lift=pose('greg-maddux',-.855)
+  assert.ok(pivot.glove.y>pivot.head.y+6&&dist(pivot.glove,pivot.ball)<3)
+  assert.ok(lift.leadKnee.y>lift.hip.y+7&&lift.glove.y<lift.head.y-8)
+  const reach=pose('greg-maddux',-.49),field=pose('greg-maddux',.65)
+  assert.ok(reach.leadToe.y>.15&&reach.leadAnkle.y<8&&reach.glove.y<reach.chest.y-10)
+  assert.ok(field.leadAnkle.x-field.driveAnkle.x>30)
+
+  const glide=pose('mariano-rivera',-.37)
+  assert.ok(glide.leadAnkle.x<-17&&glide.leadAnkle.y<9)
+  assert.ok(pose('mariano-rivera',.68).driveAnkle.y<1)
+
+  const finish=pose('randy-johnson',.35)
+  assert.ok(finish.head.x>finish.hip.x+13&&finish.driveAnkle.y<finish.hip.y)
+  assert.equal(pose('randy-johnson',-.47).holdingBall,false)
+
+  const hands=pose('roy-halladay',-1.56)
+  assert.ok(hands.glove.y>hands.head.y)
+  assert.ok(pose('roy-halladay',-.31).leadAnkle.y>pose('roy-halladay',-.53).leadAnkle.y+3)
+
+  const gather=pose('tom-glavine',-.91).leadAnkle
+  assert.ok(gather.y>30&&pose('tom-glavine',-1.17).leadAnkle.x<gather.x-10)
+  assert.ok(pose('tom-glavine',-.51).leadAnkle.x<gather.x-10)
+
+  const cross=pose('bob-gibson',.68)
+  assert.ok(pose('bob-gibson',.3).driveAnkle.x<-15)
+  assert.ok(cross.driveAnkle.x>cross.leadAnkle.x+30&&cross.driveAnkle.y<1)
+
+  const hold=pose('phil-niekro',-1.15)
+  assert.ok(hold.glove.y>hold.head.y&&dist(hold.glove,hold.ball)<3)
+  assert.ok(pose('phil-niekro',.218).driveAnkle.y<16)
+  assert.ok(pose('phil-niekro',.62).leadAnkle.x>15)
+
+  const set=pose('bruce-sutter',-1.25),drive=pose('bruce-sutter',-.285)
+  assert.ok(set.glove.y>set.chest.y&&drive.hip.y<set.hip.y-10)
+  assert.ok(drive.glove.y<drive.chest.y-10&&pose('bruce-sutter',-.54).leadAnkle.y<20)
+
+  const pause=pose('carl-hubbell',-1.2),sweep=pose('carl-hubbell',-.44),wrap=pose('carl-hubbell',.12)
+  assert.ok(pause.glove.y>pause.head.y+8)
+  assert.ok(sweep.leadAnkle.x<sweep.hip.x-19&&sweep.leadAnkle.y<15)
+  assert.ok(wrap.ball.x>wrap.hip.x+16)
+
+  const high=pose('trevor-hoffman',-.49),step=pose('trevor-hoffman',-.215)
+  assert.ok(high.glove.y>high.chest.y+8&&step.leadAnkle.x< -24)
+  assert.ok(pose('trevor-hoffman',.305).driveAnkle.y>42)
+  assert.ok(pose('trevor-hoffman',.6).leadAnkle.x>20)
+})
+
+for(const grip of ['knuckleball','cutter'])test('the '+grip+' rests between both pads and the thumb',()=>{
+  const mesh=new Mesh(),radius=1.45,ball=pt(0,4.5,0)
+  throwingHand(mesh,{wrist:pt(0,0,0),t:-.12,[grip]:true,holdingBall:true,detail:true,ball,radius})
+  const v=mesh.vertices
+  const contacts=[Infinity,Infinity,Infinity]
+  let leather=0
+  for(let i=0;i<mesh.count*stride;i+=stride){
+    const x=v[i],y=v[i+1]-ball.y,z=v[i+2]
+    const d=Math.hypot(x,y,z)
+    if(v[i+9]===7){
+      near(d,radius,.04)
+      leather++
+    }else if(y>1.2||y<-.8&&z>.6){
+      const index=y<0?2:x>0?1:0
+      contacts[index]=Math.min(contacts[index],d)
+    }
+  }
+  assert.ok(leather>0)
+  for(const d of contacts)near(d,radius,.07)
+})
+
+test('the windup gives away no hidden pitch from the same arsenal',()=>{
+  const practice=new Practice()
+  for(const profile of filmed){
+    practice.useProfile(profile.id)
+    const pitches=profile.pitches.map(({id})=>makePitch(practice.options(id)))
+    view.configure(practice.settings,pitches[0])
+    for(const t of [-1.1,-.65,-.42,-.25,-.1,-.03]){
+      const pose=pitch=>pitcherFrame(view,{pitch,t},0).p
+      const ref=pose(pitches[0])
+      for(const pitch of pitches.slice(1)){
+        const p=pose(pitch)
+        for(const joint of ['ball','elbow','glove','leadKnee','hip']){
+          near(dist(p[joint],ref[joint]),0)
+        }
+      }
+    }
+  }
+})
 
 test('leg lift, hip lead, brace and kick occur in sequence, with a shorter stride in BP',()=>{
   for(const armSlot of [-30,0,55,90]){
@@ -38,9 +174,11 @@ test('leg lift, hip lead, brace and kick occur in sequence, with a shorter strid
 })
 
 test('no changing bone lengths, floating neck or buried cleats from set to recovery',()=>{
-  for(const armSlot of [-30,0,22,55,90])for(const coach of [false,true]){
-    for(let ms=-1000;ms<=1500;ms+=5){
-      const p=delivery(ms/1000,{armSlot,coach})
+  for(const profile of [{},{coach:true},...filmed]){
+    const slots=profile.motion?[-30,profile.armSlot,90]:[-30,0,22,55,90]
+    const start=delivery(-Infinity,profile).t
+    for(const armSlot of slots)for(let ms=start*1000;ms<=1500;ms+=5){
+      const p=delivery(ms/1000,{...profile,armSlot})
       near(dist(p.hip,p.chest),20.65)
       near(dist(p.chest,p.head),9.75)
       near(dist(p.shoulder,p.gloveShoulder),16.1)
@@ -64,14 +202,39 @@ test('no changing bone lengths, floating neck or buried cleats from set to recov
 })
 
 test('the elbow rotates continuously even as a low arm passes end-on',()=>{
-  for(let armSlot=-30;armSlot<=90;armSlot++){
+  const arms=Array.from({length:121},(_,i)=>({armSlot:i-30}))
+  for(const {motion,armSlot} of filmed){
+    for(const slot of [-30,0,armSlot,90])arms.push({motion,armSlot:slot})
+  }
+  for(const arm of arms){
     let prev
     for(let ms=-38;ms<=38;ms++){
-      const p=delivery(ms/1000,{armSlot})
+      const p=delivery(ms/1000,arm)
       const upper=unit(sub(p.elbow,p.shoulder))
-      if(prev)assert.ok(dot(upper,prev)>Math.cos(.155),armSlot+'° at '+ms+'ms')
+      if(prev)assert.ok(dot(upper,prev)>Math.cos(.155),
+        (arm.motion??'standard')+' '+arm.armSlot+'° at '+ms+'ms')
       prev=upper
     }
+  }
+})
+
+test('Maddux leads the return with his elbow and keeps the mitt in line with his forearm',()=>{
+  const practice=new Practice()
+  practice.useProfile('greg-maddux',{blind:false})
+  const pitch=makePitch(practice.options('two-seam'))
+  view.configure({...defaults,camera:'Plate'},pitch)
+  const alignment=(a,b,c)=>dot(unit(sub(b,a)),unit(sub(c,b)))
+  for(let ms=90;ms<=750;ms+=5){
+    const {p,lens}=pitcherFrame(view,{pitch,t:ms/1000},0)
+    const [s,e,w]=[p.shoulder,p.elbow,p.wrist].map(joint=>moundPoint(lens,joint))
+    // Screen Y points down. A change of sign would put the returning
+    // wrist on the wrong side of the shoulder-to-elbow line.
+    assert.ok((e.x-s.x)*(w.y-e.y)<(e.y-s.y)*(w.x-e.x),'elbow reversal at '+ms+' ms')
+    const bend=alignment(p.shoulder,p.elbow,p.wrist)
+    assert.ok(bend>Math.cos(70*Math.PI/180)&&bend<Math.cos(15*Math.PI/180),'elbow at '+ms+' ms')
+    assert.ok(alignment(p.gloveElbow,p.gloveWrist,p.glove)>.5,'glove wrist at '+ms+' ms')
+    if(ms===300)assert.ok(p.wrist.x>p.leadKnee.x)
+    if(ms===490)assert.ok(p.wrist.x<p.leadKnee.x)
   }
 })
 
@@ -81,7 +244,9 @@ test('the last in-hand position, radius and projected tangent agree with live ba
   for(const profile of ROSTER){
     practice.useProfile(profile.id)
     for(const {id} of profile.pitches){
-      pitches.push(makePitch({...practice.options(id),extension:6.4}))
+      const pitch=makePitch({...practice.options(id),extension:6.4})
+      assert.equal(pitch.motion,profile.motion)
+      pitches.push(pitch)
     }
   }
   for(const hand of ['R','L'])for(const armSlot of [-30,-15,0,30,55,90]){
@@ -94,6 +259,9 @@ test('the last in-hand position, radius and projected tangent agree with live ba
       const next=view.project(pitch.position(.001),pitch)
       const at=t=>{
         const {p,lens}=pitcherFrame(view,{pitch,t},100)
+        assert.equal(p.motion,pitch.motion)
+        assert.equal(p.knuckleball,pitch.id==='knuckleball')
+        assert.equal(p.cutter,pitch.motion==='rivera'&&pitch.id==='cutter')
         const pos=moundPoint(lens,p.ball)
         return {...pos,r:p.radius*pos.k}
       }
@@ -132,8 +300,8 @@ test('listed heights and release estimates keep the rubber fixed and the arm in 
 
 test('the renderer includes the held ball only between hand break and release',()=>{
   const mesh=new Mesh()
-  for(const armSlot of [-30,55,90])for(const t of [-.51,-.32,-.13,-.001,0,.09,.22,.67]){
-    const p=delivery(t,{armSlot})
+  for(const grip of [null,'knuckleball','cutter'])for(const armSlot of [-30,55,90])for(const t of [-.51,-.32,-.13,-.001,0,.09,.22,.67]){
+    const p=delivery(t,{armSlot,grip})
     buildPitcher(mesh,p)
     assert.ok(mesh.vertices.subarray(0,mesh.count*stride).every(Number.isFinite))
     let pearl=0

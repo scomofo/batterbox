@@ -3,6 +3,19 @@
 // Mirror *after* solving. All clocks are in seconds from ball release.
 import {pt,add,sub,dot,unit,length,lerp,mul,mix,cross} from './mesh.js'
 import {releasePoint} from './physics.js'
+import {johnson} from './johnson.js'
+import {martinez} from './martinez.js'
+import {ryan} from './ryan.js'
+import {rivera} from './rivera.js'
+import {koufax} from './koufax.js'
+import {hubbell} from './hubbell.js'
+import {hoffman} from './hoffman.js'
+import {sutter} from './sutter.js'
+import {niekro} from './niekro.js'
+import {gibson} from './gibson.js'
+import {glavine} from './glavine.js'
+import {halladay} from './halladay.js'
+import {maddux} from './maddux.js'
 
 const rad=Math.PI/180, up=pt(0,1,0)
 const clamp=(v,lo=0,hi=1)=>Math.max(lo,Math.min(hi,v))
@@ -110,17 +123,19 @@ function shoe(yaw,dip){
   return {toe:pt(sin(yaw)*cos(dip),-sin(dip),cos(yaw)*cos(dip)),right:pt(cos(yaw),0,-sin(yaw))}
 }
 
-function trunk(t,slot,coach,idle,tracking){
-  const [x,y,z,hips,turn,flex,tilt]=channels(body,t)
-  let [ax,ay,az,yaw,pitch]=channels(stride,t)
-  let [bx,by,bz,twist,roll]=channels(push,t)
+function trunk(t,slot,coach,idle,tracking,style,shift=0){
+  const [x,y,z,hips,turn,flex,tilt]=channels(style.body,t)
+  let [ax,ay,az,yaw,pitch]=channels(style.stride,t)
+  let [bx,by,bz,twist,roll]=channels(style.push,t)
   const load=ramp(t,-.32,-.045)*ramp(t,.23,.035)
   const low=clamp((55-slot)/85),high=clamp((slot-55)/35)
   const moving=ramp(t,-.86,-.47)*ramp(t,.85,.29)
-  const ready=1-ramp(t,-1,-.77)*ramp(t,1.5,1.22)
+  const start=style.body[0][0]
+  const ready=1-ramp(t,start,start+.23)*ramp(t,1.5,1.22)
   const breath=ready*Math.sin(idle*1.85)
   const sway=ready*Math.sin(idle*1.21)
-  const kick=ramp(t,-.05,.16)*ramp(t,.61,.25)
+  const [rise,apex,down,fall]=style.kick
+  const kick=ramp(t,rise,apex)*ramp(t,down,fall)
   const scale=coach?.72:1
   const effort=coach?.48:1
   // Vary the gather by delivery, keeping it the same across the entire
@@ -128,7 +143,7 @@ function trunk(t,slot,coach,idle,tracking){
   const gather=ramp(t,-.87,-.57)*ramp(t,-.21,-.45)
   const coil=coach?0:(high-1.4*low)*gather
   const pelvis=hips+5*coil-(coach?moving*18:0)
-  const hip=pt(x+.36*sway+4.3*low**2*load,y+(coach?moving*2.1:0),z*scale)
+  const hip=pt(x+.36*sway+(4.3*low**2+shift)*load,y+(coach?moving*2.1:0),z*scale)
   const axis=pt(cos(pelvis),0,sin(pelvis))
   const lead=pt(ax,ay,az*scale),drive=pt(bx,by,bz*scale)
   lead.y+=4.5*coil
@@ -179,9 +194,10 @@ function trunk(t,slot,coach,idle,tracking){
   }
   hip.y=Math.min(hip.y,settle(leadHip,lead),settle(driveHip,drive))
   driveHip.y=leadHip.y=hip.y
-  const lift=ramp(t,-.82,-.6)*ramp(t,-.18,-.43)
+  const [rock,top,extend,drop]=style.kneeLift
+  const lift=ramp(t,rock,top)*ramp(t,extend,drop)
   const brace=ramp(t,-.44,-.14)*ramp(t,.95,.68)
-  const drivePole=pt(-1+.86*brace,-1.62*kick,.29+.85*ramp(t,-.19,.05)-.77*kick)
+  const drivePole=pt(-1+.86*brace,-1.62*kick,.29+.85*ramp(t,-.19,.05)*ramp(t,1.5,1.2)-.77*kick)
   const leadPole=pt(.32-1.42*lift-.25*brace, .27*lift,1-.72*lift)
   const driveKnee=hinge(driveHip,drive,drivePole,thigh,shin)
   const leadKnee=hinge(leadHip,lead,leadPole,thigh,shin)
@@ -258,11 +274,36 @@ const circle=[
   [1.5,      -.29,-.89,.26,       .4,.62,.61]
 ]
 
+const standard={body,stride,push,fielding,circle,split:[-.38,-.30],
+  kneeLift:[-.82,-.6,-.18,-.43],kick:[-.05,.16,.61,.25],realtime:.22}
+const motions=new Map(Object.entries({
+  ryan,martinez,maddux,rivera,johnson,koufax,glavine,halladay,niekro,gibson,sutter,hubbell,hoffman
+}))
+
+// Stretch the early gather to fit the selected windup. Ease the rate back
+// to 1× before the arm comes through, keeping the release on its own clock.
+export function deliveryTime(dt,windup,motion){
+  const style=motions.get(motion)??standard
+  const start=style.body[0][0]
+  const sync=Math.min(style.realtime,Math.max(.22,windup+start*.45))
+  if(dt>=-sync)return dt
+  const gather=-start-sync,available=windup-sync
+  const remaining=-dt-sync
+  if(style===standard)return -sync-remaining*gather/available
+  // Integrate a linear change in rate through the end of the gather.
+  // Limit the blend to keep the start moving on even the longest setting.
+  const blend=Math.min(.32,available*.55,gather*.7)
+  const rate=(gather-blend/2)/(available-blend/2)
+  const ease=remaining>=blend?blend/2:remaining*(1-remaining/(2*blend))
+  return -sync-rate*remaining-(1-rate)*ease
+}
+
 const upper=13.8,lower=12.6,palm=4.5
-function field(p){
-  const [x,y,z,u,v,w]=channels(fielding,p.t)
+function field(p,style){
+  const [x,y,z,u,v,w]=channels(style.fielding,p.t)
   const dir=unit(pt(u,v,w))
-  const goal=add(p.chest,pt(x+p.step*8,y+p.breath*.6-15*p.step+3*p.coil,z))
+  const step=style===standard?p.step:0
+  const goal=add(p.chest,pt(x+step*8,y+p.breath*.6-15*step+3*p.coil,z))
   const offset=sub(add(goal,dir,-palm),p.gloveShoulder)
   const wrist=add(p.gloveShoulder,unit(offset),clamp(length(offset),5,upper+lower-.4))
   const pole=pt(1,-.8,-.36)
@@ -283,21 +324,27 @@ function throwingPole(slot,axis,t){
 // A single release solution is shared by the lens and the live arm.
 // Leave a small bend in the elbow even at full extension. Z follows
 // from reach, including the measured X/Y offsets for tracked pitches.
-function releaseFrame(slot,coach,aim){
-  const start=trunk(0,slot,coach,0,null)
+function releaseFrame(slot,coach,aim,style){
+  let start=trunk(0,slot,coach,0,null,style)
   const target=aim??releasePoint('R',slot)
   const x=target.x,y=aim?target.y:target.y+30
-  const dx=x-start.shoulder.x,dy=y-start.shoulder.y
   const reach=30.25
+  // A manual slot or height can place the target outside a filmed
+  // delivery's reach. Load the hips toward that side during the stride,
+  // leaving room for the hand to extend ahead of the shoulder.
+  const span=Math.sqrt(Math.max(0,29.75**2-(y-start.shoulder.y)**2))
+  const shift=Math.min(0,x-start.shoulder.x+span)
+  if(shift)start=trunk(0,slot,coach,0,null,style,shift)
+  const dx=x-start.shoulder.x,dy=y-start.shoulder.y
   const z=start.shoulder.z+Math.sqrt(Math.max(.01,reach*reach-dx*dx-dy*dy))
   const ball=pt(x,y,z)
   const elbow=hinge(start.shoulder,ball,throwingPole(slot,unit(sub(ball,start.shoulder)),0),upper,lower+palm)
-  return {ball,humerus:unit(sub(elbow,start.shoulder)),forearm:unit(sub(ball,elbow))}
+  return {ball,shift,humerus:unit(sub(elbow,start.shoulder)),forearm:unit(sub(ball,elbow))}
 }
 
-function throwingArm(p,slot,release,velocity){
+function throwingArm(p,slot,release,velocity,style){
   const {shoulder,t}=p
-  const [x,y,z,u,v,w]=channels(circle,t)
+  const [x,y,z,u,v,w]=channels(style.circle,t)
   const ang=(55-slot)*ramp(t,-.28,-.1)*ramp(t,.115,.028)
   const rotate=(x,y,z)=>unit(pt(x*cos(ang)-y*sin(ang),x*sin(ang)+y*cos(ang),z))
   const hit=ramp(t,-.026,0)*ramp(t,.018,0)
@@ -331,7 +378,9 @@ function throwingArm(p,slot,release,velocity){
   }
   // Keep the ball behind the mitt in the set and leg lift. Rotate both
   // bones toward the arm circle as the hands separate behind the hip.
-  const joined=1-ramp(t,-.38,-.30)*ramp(t,1.5,1.12)
+  const [split,free]=style.split
+  const joined=1-ramp(t,split,free)*ramp(t,1.5,1.12)
+  p.holdingBall=t>=split+.03&&t<0
   if(joined>0){
     const inside=add(p.glove,pt(-1,-1.1,-1.8))
     const tucked=hinge(shoulder,inside,pt(-.83,-1,-.23),upper,lower+palm)
@@ -343,15 +392,20 @@ function throwingArm(p,slot,release,velocity){
   p.ball=end
 }
 
-export function delivery(t,{armSlot=55,idle=0,coach=false,tracking=null,aim=null,
+export function delivery(t,{armSlot=55,idle=0,coach=false,tracking=null,aim=null,motion,grip,
   velocity=pt(60,-75,coach?1056:1670),radius=1.45}={}){
   const slot=clamp(armSlot,-30,90)
-  const p=trunk(clamp(t,-1,1.5),slot,coach,idle,tracking)
-  const release=releaseFrame(slot,coach,aim)
+  const style=motions.get(motion)??standard
+  const release=releaseFrame(slot,coach,aim,style)
+  const p=trunk(clamp(t,style.body[0][0],1.5),slot,coach,idle,tracking,style,release.shift)
+  p.motion=motion
+  p.grip=grip
+  p.knuckleball=grip==='knuckleball'
+  p.cutter=grip==='cutter'
   p.releaseZ=release.ball.z
   p.armSlot=slot
   p.radius=radius
-  field(p)
-  throwingArm(p,slot,release,velocity)
+  field(p,style)
+  throwingArm(p,slot,release,velocity,style)
   return p
 }

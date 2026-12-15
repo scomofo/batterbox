@@ -120,7 +120,7 @@ function head(m,p){
   // of the tilt of the shoulders carries through to the ear line.
   const shoulder=unit(sub(p.gloveShoulder,p.shoulder))
   const axis=unit(sub(p.head,p.chest))
-  const side=unit(pt(1,.22*shoulder.y,.095*shoulder.z))
+  const side=unit(pt(1,.22*shoulder.y,.095*shoulder.z+.24*smooth((-shoulder.x-.02)/.42)))
   const nod=smooth(((p.t??0)-.012)/.142)
   const front=unit(cross(side,add(lerp(up,axis,.105+.24*nod),pt(0,0,.044))))
   const top=cross(front,side)

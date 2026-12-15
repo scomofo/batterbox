@@ -86,7 +86,7 @@ function clay(c,p,lens){
 // just to draw the player at rest.
 export function pitcherFrame(view,game,now,pan=0){
   const {pitch,result,coach}=game
-  const {hand,armSlot,stature,extension,release,releaseFit}=pitch||game.pitchOptions
+  const {id,hand,armSlot,stature,extension,release,releaseFit,motion}=pitch||game.pitchOptions
   const start=release??{
     ...physicalRelease(hand,armSlot,stature,releaseFit),
     z:extension==null?54.5:RUBBER_TO_FRONT-extension
@@ -98,7 +98,7 @@ export function pitcherFrame(view,game,now,pan=0){
   const scale=stature*(view.lens?origin.r/BALL_RADIUS:view.ph/72)
   const rubber=origin.ground-mound*scale/stature
   const aim=pt((origin.x-x)*side/scale,(rubber-origin.y)/scale,0)
-  const t=pitch?game.t:-1
+  const t=pitch?game.t:-Infinity
   let velocity
   if(pitch&&Math.abs(t)<.03){
     // Undo the perspective contribution before driving the hand in 3D.
@@ -113,7 +113,8 @@ export function pitcherFrame(view,game,now,pan=0){
     since:t-pitch.duration,
     returning:game.resetAt!=null?t-game.resetAt:0
   }:null
-  const p=delivery(t,{armSlot,idle:now/1000,coach,radius:origin.r/scale,aim,velocity,tracking})
+  const grip=id==='knuckleball'||(motion==='rivera'&&id==='cutter')?id:null
+  const p=delivery(t,{armSlot,motion,grip,idle:now/1000,coach,radius:origin.r/scale,aim,velocity,tracking})
   const lens={x:x-pan,y:rubber,scale,side,depth,eye,releaseZ:p.releaseZ}
   return {p,lens,aim}
 }

@@ -9,12 +9,13 @@ import { guide, lesson } from './guide.js'
 import { trajectory } from './trajectory.js'
 import { locations, pitchNames, profileSize, heights } from './practice.js'
 import baseball from './baseball.svg'
+import { DeliveryStudy, studyMarkup } from './study.js'
 import './panels.css'
 
 const names={
   lab:['Pitch lab','focus'],
   pitches:['Choose pitch','target'],tune:['Pitch settings','sliders'],settings:['Practice settings','settings'],
-  roster:['Pitcher profiles','shirt'],aa:['Pitcher profiles','shirt'],controls:['Controls','gamepad'],
+  study:['Pitcher profiles','shirt'],roster:['Pitcher profiles','shirt'],aa:['Pitcher profiles','shirt'],controls:['Controls','gamepad'],
   stats:['Session stats','stats'],log:['Pitch history','history'],progress:['Progress','trend'],
   guide:['Pitch recognition','book'],record:['Pitch review','pulse'],new:['New session','reset'],
 }
@@ -66,6 +67,7 @@ const labLink=()=>link('lab',icon('focus')+' Pitch lab · Statcast & calibration
 const flightStats=p=>statGrid([['Release',p.mph+' mph'],['Plate',p.plateMph.toFixed(1)+' mph'],
   ['Extension',p.extension.toFixed(2)+' ft'],['Flight',Math.round(p.duration*1000)+' ms']])
 const timing=r=>r.swung?(r.timingMs===0?'On time':Math.abs(r.timingMs)+' ms '+(r.timingMs>0?'late':'early')):'Take'
+const rosterTabs=view=>tabs(view,{roster:'Hall of Fame',aa:'Double-A',study:'Delivery study'})
 const statTabs=view=>tabs(view,{stats:'Session',log:'Pitch history',progress:'Progress'})
 export class Panels {
   constructor(practice,session,refresh,clear,setVolume){
@@ -111,7 +113,9 @@ export class Panels {
       this.guideFromReview=this.el.open&&this.view==='record'
       this.guideRecord=record
     }
-    const inRoster=this.el.open && (this.view==='roster'||this.view==='aa')
+    const inRoster=this.el.open && ['roster','aa','study'].includes(this.view)
+    this.study?.pause()
+    this.study=null
     if(view==='roster' && !inRoster && AA.includes(this.p.profile))view='aa'
     this.view=view
     const [title,ico]=names[view]
@@ -121,6 +125,7 @@ export class Panels {
     switch(view){
       case 'lab':content=this.lab();break
       case 'pitches':content=this.pitches();break
+      case 'study':content=rosterTabs(view)+studyMarkup(p.profile,p.settings.windup);break
       case 'roster':case 'aa':content=this.roster(view);break
       case 'tune':content=this.tune();break
       case 'settings':content=this.settings();break
@@ -138,6 +143,7 @@ export class Panels {
       ${['tune','settings'].includes(view)?'<div class="panel-bottom">'+action('close','Done','primary')+'</div>':''}`
     if(!this.el.open)this.el.showModal()
     this.el.querySelector('.panel-body').scrollTop=0
+    if(view==='study')this.study=new DeliveryStudy(this.el,p.settings.windup)
     if(view==='tune')this.breaks()
     if(view==='lab')this.previewLens()
     if(view==='guide')return this.selectLesson(record?.pitch.id??p.id,false)
@@ -162,8 +168,8 @@ export class Panels {
       </button>
       ${action('custom',icon('sliders')+'<span>Custom pitcher<small>All '+PITCHES.length+' pitches</small></span>'+check(custom),'row custom'+(custom?' chosen':''))}
       </div>`+
-      tabs(view,{roster:'Hall of Fame',aa:'Double-A'})+
-      desc(isAA?'These fictional Double-A pitchers vary in command, speed and spin. Each starts in Blind Mix.':'Each profile uses MLB height and handedness with a shared 3D windup. Arm slots and prime pitch mixes are estimates. All start in Blind Mix.')+
+      rosterTabs(view)+
+      desc(isAA?'These fictional Double-A pitchers vary in command, speed and spin. Each starts in Blind Mix.':'Use Delivery study to compare motions based on game footage. Arm slots and pitch mixes are estimates. All profiles start in Blind Mix.')+
       '<div class="pitcher-list">'+roster.map(p=>`<button class="profile ${p.id===this.p.profile?.id?'chosen':''}" data-profile="${p.id}" aria-pressed="${p===this.p.profile}">
         <span class="code">${p.hand}HP</span><div><b>${p.name}</b><small>${p.height?feet(p.height):profileSize(p)} · ${p.armSlot}° slot</small>
         ${p.height?`<span class="profile-source">Release · ${p.releaseFit?'2008 PITCHf/x estimate':'Height and slot model'}</span>`:''}
@@ -362,6 +368,7 @@ export class Panels {
       link('guide',icon('book')+' Learn to read pitches')
   }
   oninput(el){
+    if(this.study)return this.study.input(el)
     const key=el.dataset.key
     if(!key)return
     const p=this.p
@@ -391,6 +398,7 @@ export class Panels {
     if(!el)return
     const {action:a,toggle,pitch,profile,review,track}=el.dataset
     const p=this.p
+    if(el.dataset.study)return this.study.click(el)
     if(el.dataset.lesson)return this.selectLesson(el.dataset.lesson)
     if(a==='guide')return this.show('guide',this.view==='record'?this.s.records[this.index]:null)
     if(toggle){
@@ -449,7 +457,7 @@ export class Panels {
       if(code>=12&&code<=15&&this.navigateGuide(active,['Up','Down','Left','Right'][code-12]))return
     }
     if(code===1||code===9){this.close();return}
-    const all=[...this.el.querySelectorAll('button,select,input,[tabindex="0"]')]
+    const all=[...this.el.querySelectorAll('button,select,input,[tabindex="0"]')].filter(item=>!item.closest('[hidden]'))
     let el=this.el.querySelector('.pad-focus')
     if(!el){
       el=all[1]||all[0];this.focus(el)

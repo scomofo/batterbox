@@ -1,0 +1,191 @@
+import { PitchView } from './scene.js'
+import { drawPitcher } from './pitcher.js'
+import { drawBaseball } from './ball.js'
+import { ROSTER } from './roster.js'
+import { Practice } from './practice.js'
+import { makePitch } from './physics.js'
+import { deliveryTime } from './delivery.js'
+import { drawPitchGrip } from './gripStudy.js'
+
+const profiles=ROSTER.filter(p=>p.motion)
+const end=1000
+const grips={
+  knuckleball:{
+    title:'Classic knuckleball grip',angle:65,
+    cue:'Curl the index and middle fingers into the leather. The thumb supports the ball below. Based on Dan Blewett’s demo. Niekro’s exact grip is unconfirmed.'
+  },
+  cutter:{
+    title:'Cutter grip',angle:10,
+    cue:'Watch how the middle finger reaches farther over the seam than the index finger. The grip sits off center. Thumb placement is estimated.'
+  }
+}
+export function studyMarkup(profile,windup){
+  return `<div class="study">
+    <div class="study-view">
+      <div class="stadium"></div>
+      <canvas width="640" height="480" aria-label="Pitching motion from behind home plate"></canvas>
+      <span class="study-info"></span>
+    </div>
+    <div class="study-controls">
+      <label class="row">Pitcher<select aria-label="Study pitcher">${profiles.map(p=>
+        `<option value="${p.id}" ${profile===p?'selected':''}>${p.name}</option>`).join('')}</select></label>
+      <p class="note"></p>
+      <label class="slider"><span><span class="study-label">Time from release</span><output></output></span>
+        <input type="range" min="${-Math.round(windup*1000)}" max="${end}" value="0" step="5" aria-label="Time from release"></label>
+      <div class="study-buttons timeline">
+        <button data-study="play">Play</button>
+        <button data-study="speed" title="Playback speed">0.25×</button>
+        <button data-study="release" title="Pause at release">Release</button>
+      </div>
+      <div class="study-buttons angles" hidden>
+        <button data-study="angle" data-angle="0">Palm</button>
+        <button data-study="angle" data-angle="65">Side</button>
+        <button data-study="angle" data-angle="180">Back</button>
+      </div>
+      <button data-study="grip" hidden></button>
+      <button class="primary" data-profile=""></button>
+    </div>
+  </div>`
+}
+
+// A study pitch is independent of the next hidden pitch, current tuning and
+// session history. Switching pitchers preserves the time relative to release.
+export class DeliveryStudy{
+  constructor(panel,windup){
+    this.panel=panel
+    this.windup=windup
+    this.practice=new Practice()
+    this.practice.settings.camera='Plate'
+    this.canvas=panel.querySelector('canvas')
+    this.ctx=this.canvas.getContext('2d')
+    this.view=Object.assign(new PitchView(),{w:1960*16/9,h:1960})
+    this.slider=panel.querySelector('input')
+    this.clock=panel.querySelector('output')
+    this.play=panel.querySelector('[data-study="play"]')
+    this.toggle=panel.querySelector('[data-study="grip"]')
+    this.speed=.25
+    this.pos=0
+    this.fromStart=true
+    this.canvas.onpointerdown=e=>{
+      if(!this.grip)return
+      this.canvas.setPointerCapture(e.pointerId)
+      const start=e.clientX,angle=this.angle
+      this.canvas.onpointermove=move=>{
+        const delta=360*(move.clientX-start)/this.canvas.clientWidth
+        this.angle=Math.round((angle+delta)/5)*5%360
+        if(this.angle>180)this.angle-=360
+        if(this.angle< -180)this.angle+=360
+        this.render()
+      }
+    }
+    this.canvas.onlostpointercapture=()=>{this.canvas.onpointermove=null}
+    this.select(panel.querySelector('select').value)
+  }
+  select(id){
+    const profile=profiles.find(p=>p.id===id)
+    const {practice,panel}=this
+    practice.useProfile(id,{blind:false})
+    this.pitch=makePitch({...practice.pitchOptions,seed:.5})
+    this.view.configure(practice.settings,this.pitch)
+    this.profile=profile
+    this.example=grips[this.pitch.id]
+    this.toggle.hidden=!this.example
+    this.angle=this.example?.angle
+    const face=panel.querySelector('[data-profile]')
+    face.dataset.profile=id
+    face.textContent='Face '+profile.name
+    this.setGrip(false)
+  }
+  setGrip(grip){
+    this.pause()
+    this.grip=grip
+    const {profile,panel,slider,canvas}=this
+    canvas.parentElement.classList.toggle('inspect',grip)
+    canvas.setAttribute('aria-label',grip?this.example.title+'. Drag to rotate.':'Pitching motion from behind home plate')
+    panel.querySelector('.study-info').textContent=grip?this.example.title:
+      `${profile.hand}HP · ${Math.floor(profile.height/12)}′${profile.height%12}″ · ${profile.armSlot}° slot`
+    panel.querySelector('.note').textContent=grip?this.example.cue:profile.cue
+    panel.querySelector('.timeline').hidden=grip
+    panel.querySelector('.angles').hidden=!grip
+    this.toggle.textContent=grip?'Back to delivery':'View '+this.pitch.id+' grip'
+    const label=grip?'Rotate grip':'Time from release'
+    panel.querySelector('.study-label').textContent=label
+    slider.setAttribute('aria-label',label)
+    slider.min=grip?-180:-Math.round(this.windup*1000)
+    slider.max=grip?180:end
+    this.render()
+  }
+  pause(){
+    cancelAnimationFrame(this.frame)
+    this.frame=null
+    this.play.textContent='Play'
+  }
+  input(el){
+    this.pause()
+    if(el===this.slider){
+      if(this.grip)this.angle=Number(el.value)
+      else{
+        this.fromStart=false
+        this.pos=Number(el.value)
+      }
+      this.render()
+    }else this.select(el.value)
+  }
+  click(el){
+    switch(el.dataset.study){
+      case 'grip':
+        this.setGrip(!this.grip)
+        break
+      case 'angle':
+        this.angle=Number(el.dataset.angle)
+        this.render()
+        break
+      case 'release':
+        this.pause()
+        this.pos=0
+        this.fromStart=false
+        this.render()
+        break
+      case 'speed':
+        this.speed=this.speed===1?.25:this.speed*2
+        el.textContent=this.speed+'×'
+        break
+      case 'play':{
+        if(this.frame!=null)return this.pause()
+        if(this.fromStart||this.pos===end)this.pos=Number(this.slider.min)
+        this.fromStart=false
+        this.play.textContent='Pause'
+        let prev=performance.now()
+        const step=now=>{
+          if(!this.canvas.isConnected||!this.panel.open)return this.pause()
+          this.pos=Math.min(end,this.pos+Math.max(0,now-prev)*this.speed)
+          prev=now
+          this.render()
+          if(this.pos===end)this.pause()
+          else this.frame=requestAnimationFrame(step)
+        }
+        this.frame=requestAnimationFrame(step)
+        break
+      }
+    }
+  }
+  render(){
+    const {view,ctx,pitch,slider,pos}=this
+    const ms=Math.round(this.grip?this.angle:pos)
+    slider.value=ms
+    slider.style.setProperty('--pct',100*(ms-slider.min)/(slider.max-slider.min)+'%')
+    ctx.setTransform(1,0,0,1,0,0)
+    ctx.clearRect(0,0,640,480)
+    if(this.grip){
+      this.clock.textContent=ms+'°'
+      return drawPitchGrip(ctx,ms,pitch.id)
+    }
+    this.clock.textContent=(ms>0?'+':'')+ms+' ms'
+    const t=deliveryTime(pos/1000,this.windup,pitch.motion)
+    // Crop the same camera around the rubber. The backdrop in panels.css
+    // uses the same 1960px-high field and places the rubber at y = 411.
+    ctx.translate(320-view.w/2,411-view.h*.552)
+    drawPitcher(ctx,view,{pitch,t},0,0)
+    if(t>=0&&t<pitch.duration)drawBaseball(ctx,view.project(pitch.position(t),pitch),pitch,t)
+  }
+}

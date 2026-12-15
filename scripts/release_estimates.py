@@ -1,4 +1,4 @@
-"""Reproduce the six 2008 regular-season PITCHf/x estimates in src/roster.js.
+"""Reproduce the 2008 regular-season PITCHf/x estimates in src/roster.js.
 
 Run with Python 3 and internet access. The simulator uses the saved values
 offline. MLB's fitted coordinates use feet from the back point of the plate.
@@ -12,6 +12,7 @@ from urllib.request import urlopen
 PLAYERS = {
     "pedro-martinez": 118377, "greg-maddux": 118120, "mariano-rivera": 121250,
     "randy-johnson": 116615, "tom-glavine": 114849, "roy-halladay": 136880,
+    "trevor-hoffman": 116034,
 }
 FIELDS = ("allPlays,matchup,pitcher,id,playEvents,pitchData,isPitch,coordinates,"
           "vX0,vY0,vZ0,aX,aY,aZ,x0,y0,z0,details,type,code")

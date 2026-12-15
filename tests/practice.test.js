@@ -27,13 +27,14 @@ test('Short and tall release points differ and preserve the intended location',(
 })
 test('Hall of Fame profiles keep listed heights, one origin per mix and reproducible flights',()=>{
   const p=new Practice()
-  assert.equal(ROSTER.length,12)
-  assert.equal(ROSTER.filter(row=>row.releaseFit).length,6)
-  assert.equal(ROSTER.reduce((n,row)=>n+(row.releaseFit?.count??0),0),12323)
+  assert.equal(ROSTER.length,13)
+  assert.equal(ROSTER.filter(row=>row.releaseFit).length,7)
+  assert.equal(ROSTER.reduce((n,row)=>n+(row.releaseFit?.count??0),0),12920)
   for(const profile of ROSTER){
     p.useProfile(profile.id)
     assert.equal(p.size,'Listed')
     const pitch=p.next()
+    assert.equal(pitch.motion,profile.motion)
     assert.equal(pitch.stature,profile.height/72)
     const {releaseFit:fit}=profile
     if(fit){
@@ -42,9 +43,26 @@ test('Hall of Fame profiles keep listed heights, one origin per mix and reproduc
     }else assert.equal(pitch.releaseFit,undefined)
     for(const planned of p.sequence)assert.deepEqual(makePitch(planned).release,pitch.release)
     const replay=makePitch(JSON.parse(JSON.stringify(pitch)))
+    assert.equal(replay.motion,profile.motion)
     assert.deepEqual(replay.release,pitch.release)
     assert.deepEqual(replay.position(.2),pitch.position(.2))
     assert.deepEqual(replay.position(replay.duration),{...pitch.target,z:0})
+  }
+})
+test('delivery study shows a separate fixed pitch without drawing from Blind Mix',()=>{
+  const live=new Practice(),study=new Practice()
+  live.useProfile('randy-johnson')
+  const queue=structuredClone(live.sequence)
+  for(const profile of ROSTER.filter(p=>p.motion)){
+    study.useProfile(profile.id,{blind:false})
+    const sample=makePitch({...study.pitchOptions,seed:.5})
+    assert.equal(sample.motion,profile.motion)
+    assert.equal(sample.id,profile.pitches[0].id)
+    assert.deepEqual(study.sequence,[])
+    assert.deepEqual(live.sequence,queue)
+    const standard=makePitch({...study.pitchOptions,motion:undefined,seed:.5})
+    assert.equal(sample.duration,standard.duration)
+    for(const t of [0,.01,.2,sample.duration])assert.deepEqual(sample.position(t),standard.position(t))
   }
 })
 test('hand mirrors a fit, slot adjustments are continuous, and size presets opt out',()=>{

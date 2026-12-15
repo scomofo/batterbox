@@ -16,32 +16,8 @@ const lime = '#c2ff32'
 // distant ball legible at low resolutions while preserving perspective.
 const releaseRadius=height=>Math.max(2.25,1.45*height/72)
 
-export class Scene {
-  constructor(canvas) {
-    this.canvas=canvas
-    this.park=canvas.parentElement?.querySelector('.stadium')
-    this.pan=0
-    this.ctx=canvas.getContext('2d')
-    // Wait for the lettering before baking the resting bat.
-    Promise.resolve(document.fonts?.load?.('italic 900 80px Barlow')).catch(()=>{}).then(()=>{
-      this.bat=makeBat()
-    })
-    if(window.ResizeObserver)new ResizeObserver(()=>this.resize()).observe(canvas)
-    else window.addEventListener('resize',()=>this.resize())
-    this.resize()
-  }
-  resize() {
-    const {width:w,height:h}=this.canvas.getBoundingClientRect()
-    if(!w||!h)return
-    const dpi=clamp(devicePixelRatio,1,2)
-    this.canvas.width=Math.round(w*dpi)
-    this.canvas.height=Math.round(h*dpi)
-    this.ctx.setTransform(dpi,0,0,dpi,0,0)
-    this.resized=true
-    this.w=w
-    this.h=h
-    this.configure({camera:'Plate'})
-  }
+// Live and close-up views share one perspective and release scale.
+export class PitchView {
   configure(settings,pitch){
     const {w,h}=this
     this.behind=settings.camera!=='Eyes'
@@ -81,6 +57,35 @@ export class Scene {
       ground:mix(plateY,ground,clamp(mixDepth)),
       r:radius*magnification/Math.max(.44,1+(magnification-1)*t)
     }
+  }
+}
+
+export class Scene extends PitchView {
+  constructor(canvas) {
+    super()
+    this.canvas=canvas
+    this.park=canvas.parentElement?.querySelector('.stadium')
+    this.pan=0
+    this.ctx=canvas.getContext('2d')
+    // Wait for the lettering before baking the resting bat.
+    Promise.resolve(document.fonts?.load?.('italic 900 80px Barlow')).catch(()=>{}).then(()=>{
+      this.bat=makeBat()
+    })
+    if(window.ResizeObserver)new ResizeObserver(()=>this.resize()).observe(canvas)
+    else window.addEventListener('resize',()=>this.resize())
+    this.resize()
+  }
+  resize() {
+    const {width:w,height:h}=this.canvas.getBoundingClientRect()
+    if(!w||!h)return
+    const dpi=clamp(devicePixelRatio,1,2)
+    this.canvas.width=Math.round(w*dpi)
+    this.canvas.height=Math.round(h*dpi)
+    this.ctx.setTransform(dpi,0,0,dpi,0,0)
+    this.resized=true
+    this.w=w
+    this.h=h
+    this.configure({camera:'Plate'})
   }
   zone(aim,showZone,tilt,showReticle) {
     const {ctx:c,center,scale}=this

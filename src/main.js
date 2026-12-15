@@ -1,5 +1,6 @@
 import { drawLoad } from './loadFrames.js'
 import { drawFollow } from './followFrames.js'
+import { deliveryTime } from './delivery.js'
 import './style.css'
 import { Scene } from './scene.js'
 import { Practice, pitchNames, barrel } from './practice.js'
@@ -233,7 +234,7 @@ function start(){
     lastPitchFrame=0
   }
   game.result=game.swing=null
-  game.t=-1
+  game.t=deliveryTime(-settings.windup,settings.windup,game.pitch.motion)
   if(settings.mode==='Simple'||(lastInput==='pad'&&!pad.moving)) game.aim={x:0,y:0}
   released=false
   releaseTime=performance.now()+settings.windup*1000
@@ -242,10 +243,7 @@ function start(){
 }
 function timeAt(now){
   const dt=(now-releaseTime)/1000
-  // Give the set and leg lift more time. Keep the arm whip at full speed
-  // and leave every pitch's release velocity and time to plate unchanged.
-  if(dt<-.22)return -.22+(dt+.22)*.78/(settings.windup-.22)
-  return dt<0?dt:dt*game.playbackSpeed
+  return dt<0?deliveryTime(dt,settings.windup,game.pitch.motion):dt*game.playbackSpeed
 }
 function replayPitch(record,save){
   cancelAuto()
@@ -262,7 +260,7 @@ function replayPitch(record,save){
   showCamera()
   released=playedSwing=false
   banner.hidden=read.hidden=true
-  game.t=-1
+  game.t=deliveryTime(-settings.windup,settings.windup,game.pitch.motion)
   setPhase(true)
   game.connects=record.result.contact
   action.disabled=true

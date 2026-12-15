@@ -61,7 +61,7 @@ export class Practice {
   save(){
     try{localStorage.setItem('batterbox.options',JSON.stringify(this.settings))}catch{}
   }
-  useProfile(id){
+  useProfile(id,{blind=true}={}){
     this.tracked=null
     const profile=[BP_COACH,...ROSTER,...AA].find(p=>p.id===id)??null
     this.profile=profile
@@ -70,7 +70,7 @@ export class Practice {
     this.size=profileSize(profile)
     this.id=profile?.pitches[0].id||PITCHES[0].id
     this.tuning={}
-    this.blind=!!profile && profile!==BP_COACH
+    this.blind=blind && !!profile && profile!==BP_COACH
     this.target=this.blind?2:0
     this.prepare()
   }
@@ -100,6 +100,7 @@ export class Practice {
     const listed=this.size==='Listed'?this.profile:null
     const fit=listed?.releaseFit
     return {...PITCHES.find(p=>p.id===id),...this.repertoire.find(p=>p.id===id),
+      ...(this.profile?.motion?{motion:this.profile.motion}:{}),
       ...(this.settings.camera==='Calibrated'?{extension:this.settings.extension}:{}),
       ...(fit?{releaseFit:{...fit,slot:this.profile.armSlot}}:{}),
       ...this.tuning[id],armSlot:this.armSlot,hand:this.hand,stature:listed?listed.height/72:heights[this.size]}
