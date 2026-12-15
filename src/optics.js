@@ -5,10 +5,10 @@ import { BALL_RADIUS, RUBBER_TO_FRONT } from './physics.js'
 // pinhole lens. The horizon is anchored to the park at one fixed depth,
 // independent of the next pitch's release, extension or plate location.
 const setback=112, eyeHeight=39
-export function pitchLens(width,height,settings){
+export function pitchLens(width,height,settings,mound=0){
   const focal=width*settings.eyeDistance/settings.screenWidth
   const scale=focal/setback
-  const horizon=height*(width/height<.95?.458:.552)-eyeHeight*focal/(setback+12*(RUBBER_TO_FRONT-6.4))
+  const horizon=height*(width/height<.95?.458:.552)-(eyeHeight-mound)*focal/(setback+12*(RUBBER_TO_FRONT-6.4))
   const center={x:width/2,y:horizon+(eyeHeight-30)*scale}
   return {focal,scale,horizon,center}
 }

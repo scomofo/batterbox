@@ -2,7 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Scene } from '../src/scene.js'
 import { makePitch } from '../src/physics.js'
-import { defaults } from '../src/practice.js'
+import { defaults, Practice } from '../src/practice.js'
+import { ROSTER } from '../src/roster.js'
 import { TRACKED } from '../src/statcast.js'
 import { Mesh, length, sub, dot, unit, stride } from '../src/mesh.js'
 import { delivery } from '../src/delivery.js'
@@ -76,12 +77,19 @@ test('the elbow rotates continuously even as a low arm passes end-on',()=>{
 
 test('the last in-hand position, radius and projected tangent agree with live ball flight',()=>{
   const pitches=TRACKED.map(row=>makePitch(row))
+  const practice=new Practice()
+  for(const profile of ROSTER){
+    practice.useProfile(profile.id)
+    for(const {id} of profile.pitches){
+      pitches.push(makePitch({...practice.options(id),extension:6.4}))
+    }
+  }
   for(const hand of ['R','L'])for(const armSlot of [-30,-15,0,30,55,90]){
     for(const stature of [.9,1.12])pitches.push(makePitch({hand,armSlot,stature,mph:105,target:{x:9,y:11}}))
   }
   for(const camera of ['Eyes','Plate','Calibrated']){
-    view.configure({...defaults,camera})
     for(const pitch of pitches){
+      view.configure({...defaults,camera},pitch)
       const release=view.project(pitch.position(0),pitch)
       const next=view.project(pitch.position(.001),pitch)
       const at=t=>{
@@ -92,6 +100,32 @@ test('the last in-hand position, radius and projected tangent agree with live ba
       const hand=at(0),prior=at(-1e-7)
       for(const k of ['x','y','r'])near(hand[k],release[k])
       for(const k of ['x','y'])near((hand[k]-prior[k])*1e7,(next[k]-release[k])*1000,.1)
+    }
+  }
+})
+
+test('listed heights and release estimates keep the rubber fixed and the arm in reach',()=>{
+  const practice=new Practice()
+  for(const {id} of ROSTER){
+    practice.useProfile(id)
+    for(const camera of ['Eyes','Plate','Calibrated']){
+      practice.settings.camera=camera
+      const options=practice.pitchOptions
+      view.configure(practice.settings,options)
+      const idle=pitcherFrame(view,{pitchOptions:options},0)
+      const active=pitcherFrame(view,{pitch:makePitch(options),t:0},0)
+      near(idle.lens.y,view.h*.552)
+      near(active.lens.y,idle.lens.y)
+      near(active.lens.scale,idle.lens.scale)
+      near(dist(active.aim,idle.aim),0)
+    }
+    for(let armSlot=-30;armSlot<=90;armSlot++){
+      const pitch=makePitch({...practice.pitchOptions,armSlot})
+      const {p}=pitcherFrame(view,{pitch,t:0},0)
+      near(dist(p.shoulder,p.ball),30.25)
+      near(dist(p.shoulder,p.elbow),13.8)
+      near(dist(p.elbow,p.wrist),12.6)
+      near(dist(p.wrist,p.ball),4.5)
     }
   }
 })

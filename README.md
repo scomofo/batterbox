@@ -46,6 +46,25 @@ After a catch, the umpire calls balls and strikes, including ball four and strik
 
 The default camera is **Behind home plate**. Press **O** and select **Camera** to switch to **Batter’s eyes** or **Calibrated**. Batting side moves the hitter between boxes. The arms and legs have fixed lengths, the hands share a 33-inch bat, and the rear cleat pivots on the front spike. In **Batter’s eyes**, both gloves wrap around the handle in 3D. The lead hand stays closest to the knob as the wrists turn through the swing. You can disable **Gloves in first person** to see the bat alone. New replays and recordings remember the original camera and use your current display measurements.
 
+## Hall of Fame releases
+
+Choose a Hall of Fame pitcher with **R** or **D-pad ↑**, then open **Pitch settings** with **P** or **X / □**. The green dot shows the estimated release in a front view from behind the plate. Switching hands mirrors the dot. The diagram uses a single scale for release height and distance from center. It leaves out depth.
+
+All 12 profiles start at their [MLB-listed height and throwing hand](https://statsapi.mlb.com/api/v1/people?personIds=121597,118377,118120,121250,116615,117277,114849,136880,119786,114756,123004,116249&fields=people,id,fullName,height,pitchHand,code). The roster uses a shared 3D windup and approximate arm slots. The pitch mixes represent each pitcher's prime. The release estimates below use 2008, the last regular season common to all six pitchers with PITCHf/x data. Several were late in their careers that year.
+
+| Pitcher | Pitches used | From center, catcher's view | Above plate level |
+| --- | ---: | ---: | ---: |
+| Pedro Martínez | 1,843 | 26.2″ left | 61.2″ |
+| Greg Maddux | 2,494 | 32.3″ left | 71.4″ |
+| Mariano Rivera | 969 | 31.9″ left | 73.4″ |
+| Randy Johnson | 2,538 | 27.2″ right | 74.5″ |
+| Tom Glavine | 1,080 | 14.8″ right | 79.2″ |
+| Roy Halladay | 3,399 | 25.9″ left | 74.1″ |
+
+MLB's fitted flight paths provide coordinates at 50 ft from the back point of home plate. The [calculation script](scripts/release_estimates.py) excludes incomplete tracks, intentional balls and pitchouts, then projects each fit backward to 54.1 ft using an assumed 6.4 ft extension. The table gives the medians of the projected coordinates. These estimates describe where the ball starts. They cannot establish a pitcher's body motion or actual extension. Run `python3 scripts/release_estimates.py` with internet access to reproduce the table. The game uses bundled values and plays offline.
+
+Every pitch in one mix shares the same origin. Adjusting extension changes depth while keeping the lateral offset and height fixed. Moving the slot slider blends the estimate into the generic arm model. Choosing **Short**, **Regular** or **Tall** switches to the height and slot model. Choose **Restore pitch defaults** to return to the listed height, hand and original slot. The six pitchers who predate tracking use the height and slot model throughout.
+
 ## Pitch lab
 
 1. Choose your window size first. **F** toggles fullscreen. Press **K** or click the right stick.

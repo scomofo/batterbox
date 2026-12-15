@@ -33,10 +33,10 @@ function matchup(practice,id,record,compare){
   const own=practice.repertoire.some(p=>p.id===id)
   const options=saved??(practice.tracked?.id===id?practice.tracked:practice.options(id))
   const primary=makePitch({...options,seed:options.seed??.5})
-  const {hand,armSlot,stature,target}=primary
+  const {hand,armSlot,stature,target,releaseFit}=primary
   const reference=profile?.pitches.find(p=>p.id===compare)
   const second=saved?reference:practice.options(compare)
-  const other=makePitch({...second,id:compare,hand,armSlot,stature,target,extension:primary.extension,seed:.5})
+  const other=makePitch({...second,id:compare,hand,armSlot,stature,target,releaseFit,extension:primary.extension,seed:.5})
   const source=saved ? 'Recorded pitch' : primary.trackId?'Statcast':own ? 'Current settings' : 'Preset'
   const batter=saved?.batter??practice.settings.batter
   const repeat=primary.trackId||own && (!saved || saved.profile===(practice.profile?.name??'Custom'))

@@ -11,10 +11,12 @@ export const BP_COACH = {
 
 // Illustrative prime-career training profiles. Speeds, spin rates, arm slots
 // and usage weights are estimates. Most of these careers predate pitch tracking.
-// Each weight is a percentage of the simulated pitch mix.
+// Listed heights are in inches. The optional 2008 PITCHf/x estimates
+// are inches from center toward the throwing side and above plate level.
+// See scripts/release_estimates.py for the sample and assumptions.
 export const ROSTER = [
   {
-    id: 'nolan-ryan', name: 'Nolan Ryan', hand: 'R', armSlot: 68,
+    id: 'nolan-ryan', name: 'Nolan Ryan', hand: 'R', armSlot: 68, height: 74,
     pitches: [
       { id: 'four-seam', mph: 99, rpm: 2500, weight: 70 },
       { id: 'curveball', mph: 82, rpm: 2750, weight: 25 },
@@ -23,7 +25,8 @@ export const ROSTER = [
     note: 'A blazing four-seamer sets up a hard, sharply dropping curve.',
   },
   {
-    id: 'pedro-martinez', name: 'Pedro Martínez', hand: 'R', armSlot: 42,
+    id: 'pedro-martinez', name: 'Pedro Martínez', hand: 'R', armSlot: 42, height: 71,
+    releaseFit: { lateral: 26.2, height: 61.2, count: 1843 },
     pitches: [
       { id: 'four-seam', mph: 96, rpm: 2450, weight: 39 },
       { id: 'circle-change', mph: 79, rpm: 1550, weight: 28 },
@@ -33,7 +36,8 @@ export const ROSTER = [
     note: 'A fading circle change comes in 17 mph slower than the four-seamer.',
   },
   {
-    id: 'greg-maddux', name: 'Greg Maddux', hand: 'R', armSlot: 43,
+    id: 'greg-maddux', name: 'Greg Maddux', hand: 'R', armSlot: 43, height: 72,
+    releaseFit: { lateral: 32.3, height: 71.4, count: 2494 },
     pitches: [
       { id: 'two-seam', mph: 89, rpm: 2100, weight: 45 },
       { id: 'changeup', mph: 78, rpm: 1600, weight: 25 },
@@ -43,7 +47,8 @@ export const ROSTER = [
     note: 'The two-seamer and cutter break in opposite directions at similar speeds.',
   },
   {
-    id: 'mariano-rivera', name: 'Mariano Rivera', hand: 'R', armSlot: 54,
+    id: 'mariano-rivera', name: 'Mariano Rivera', hand: 'R', armSlot: 54, height: 74,
+    releaseFit: { lateral: 31.9, height: 73.4, count: 969 },
     pitches: [
       { id: 'cutter', mph: 94, rpm: 2550, weight: 88 },
       { id: 'two-seam', mph: 95, rpm: 2200, weight: 12 },
@@ -51,7 +56,8 @@ export const ROSTER = [
     note: 'The signature cutter breaks in on lefties, with an occasional two-seamer.',
   },
   {
-    id: 'randy-johnson', name: 'Randy Johnson', hand: 'L', armSlot: 27,
+    id: 'randy-johnson', name: 'Randy Johnson', hand: 'L', armSlot: 27, height: 82,
+    releaseFit: { lateral: 27.2, height: 74.5, count: 2538 },
     pitches: [
       { id: 'four-seam', mph: 98, rpm: 2450, weight: 57 },
       { id: 'slider', mph: 88, rpm: 2650, weight: 38 },
@@ -60,7 +66,7 @@ export const ROSTER = [
     note: 'A low left-handed slot pairs high velocity with a sweeping, hard slider.',
   },
   {
-    id: 'sandy-koufax', name: 'Sandy Koufax', hand: 'L', armSlot: 78,
+    id: 'sandy-koufax', name: 'Sandy Koufax', hand: 'L', armSlot: 78, height: 74,
     pitches: [
       { id: 'four-seam', mph: 97, rpm: 2500, weight: 63 },
       { id: 'twelve-six', mph: 79, rpm: 2850, weight: 37 },
@@ -68,7 +74,8 @@ export const ROSTER = [
     note: 'An overhand fastball and a steep 12–6 curve stretch the zone vertically.',
   },
   {
-    id: 'tom-glavine', name: 'Tom Glavine', hand: 'L', armSlot: 48,
+    id: 'tom-glavine', name: 'Tom Glavine', hand: 'L', armSlot: 48, height: 72,
+    releaseFit: { lateral: 14.8, height: 79.2, count: 1080 },
     pitches: [
       { id: 'two-seam', mph: 88, rpm: 2050, weight: 37 },
       { id: 'changeup', mph: 77, rpm: 1500, weight: 33 },
@@ -79,7 +86,8 @@ export const ROSTER = [
     note: 'Frequent changeups fade away from righties off the two-seam fastball.',
   },
   {
-    id: 'roy-halladay', name: 'Roy Halladay', hand: 'R', armSlot: 37,
+    id: 'roy-halladay', name: 'Roy Halladay', hand: 'R', armSlot: 37, height: 78,
+    releaseFit: { lateral: 25.9, height: 74.1, count: 3399 },
     pitches: [
       { id: 'sinker', mph: 93, rpm: 2150, weight: 38 },
       { id: 'cutter', mph: 91, rpm: 2450, weight: 32 },
@@ -89,7 +97,7 @@ export const ROSTER = [
     note: 'A sinker and cutter set up a slower curve and a diving splitter.',
   },
   {
-    id: 'phil-niekro', name: 'Phil Niekro', hand: 'R', armSlot: 60,
+    id: 'phil-niekro', name: 'Phil Niekro', hand: 'R', armSlot: 60, height: 73,
     pitches: [
       { id: 'knuckleball', mph: 67, rpm: 55, weight: 86 },
       { id: 'four-seam', mph: 81, rpm: 1900, weight: 10 },
@@ -98,7 +106,7 @@ export const ROSTER = [
     note: 'An unpredictable knuckleball makes even a modest fastball look quick.',
   },
   {
-    id: 'bob-gibson', name: 'Bob Gibson', hand: 'R', armSlot: 47,
+    id: 'bob-gibson', name: 'Bob Gibson', hand: 'R', armSlot: 47, height: 74,
     pitches: [
       { id: 'four-seam', mph: 96, rpm: 2400, weight: 56 },
       { id: 'slider', mph: 88, rpm: 2550, weight: 34 },
@@ -107,7 +115,7 @@ export const ROSTER = [
     note: 'A hard slider breaks across the plate 8 mph below the fastball.',
   },
   {
-    id: 'bruce-sutter', name: 'Bruce Sutter', hand: 'R', armSlot: 51,
+    id: 'bruce-sutter', name: 'Bruce Sutter', hand: 'R', armSlot: 51, height: 74,
     pitches: [
       { id: 'splitter', mph: 84, rpm: 1100, weight: 64 },
       { id: 'four-seam', mph: 90, rpm: 2200, weight: 36 },
@@ -115,7 +123,7 @@ export const ROSTER = [
     note: 'A low-spin splitter dips beneath the path of the four-seamer.',
   },
   {
-    id: 'carl-hubbell', name: 'Carl Hubbell', hand: 'L', armSlot: 50,
+    id: 'carl-hubbell', name: 'Carl Hubbell', hand: 'L', armSlot: 50, height: 72,
     pitches: [
       { id: 'screwball', mph: 76, rpm: 2100, weight: 44 },
       { id: 'four-seam', mph: 87, rpm: 2050, weight: 36 },

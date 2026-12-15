@@ -1,13 +1,13 @@
 import { distanceLabel, playDistance, sprayLabel } from './flight.js'
 import { $, icon, esc, signed, number } from './icons.js'
-import { PITCHES, makePitch, evaluateSwing } from './physics.js'
+import { MOUND_HEIGHT, PITCHES, ZONE_HEIGHT, makePitch, evaluateSwing } from './physics.js'
 import { TRACKED } from './statcast.js'
 import { pitchLens, projectPitch } from './optics.js'
 import { ROSTER, AA, BP_COACH } from './roster.js'
 import { pitchCue } from './tips.js'
 import { guide, lesson } from './guide.js'
 import { trajectory } from './trajectory.js'
-import { locations, pitchNames, profileSize } from './practice.js'
+import { locations, pitchNames, profileSize, heights } from './practice.js'
 import baseball from './baseball.svg'
 import './panels.css'
 
@@ -36,6 +36,31 @@ function select(key,label,value,items){
   }).join('')}</select></label>`
 }
 const hands=[['R','Right'],['L','Left']]
+const feet=inches=>Math.floor(inches/12)+'′'+inches%12+'″'
+const heightOptions=profile=>[
+  ...(profile?.height?[['Listed','Listed · '+feet(profile.height)]]:[]),
+  ...Object.keys(heights),
+]
+function releaseReadout(p,profile){
+  const {x,y}=p.release
+  const height=y+ZONE_HEIGHT
+  const fit=p.releaseFit
+  const source=fit&&fit.slot===p.armSlot?
+    `2008 PITCHf/x estimate · ${number(fit.count)} pitches${p.hand!==profile.hand?' · Mirrored':''}`:
+    fit?'Modeled for your arm slot':'Modeled from height and arm slot'
+  // Front elevation from behind home plate. The zone and release share
+  // one scale, so the dot shows lateral offset and height without depth.
+  return `<svg viewBox="-50 -98 100 106" aria-hidden="true">
+    <path d="M0 -94V0M-45 0H45" stroke="#627387" stroke-dasharray="2 3"/>
+    <path d="M-8.5 -42h17v24h-17z" fill="#dfeaff13" stroke="#a5b6c8" stroke-width="1.5"/>
+    <path d="M-8.5 0h17v3L0 7l-8.5-4z" fill="#a5b6c8"/>
+    <path d="M0 ${-height}H${x}V0" stroke="currentColor" stroke-opacity=".57" stroke-dasharray="3 3"/>
+    <circle cx="${x}" cy="${-height}" r="9" fill="currentColor" fill-opacity=".15"/>
+    <circle cx="${x}" cy="${-height}" r="4.3" fill="currentColor"/>
+  </svg><div><small>Release point · Catcher’s view</small>
+    <b>${feet(Math.round(height))} high · ${Math.round(Math.abs(x))}″ ${x<0?'left':'right'} of center</b>
+    <span>${source}</span></div>`
+}
 const cameras=[['Plate','Behind home plate'],['Eyes','Batter’s eyes'],['Calibrated','Calibrated']]
 const labLink=()=>link('lab',icon('focus')+' Pitch lab · Statcast & calibration')
 const flightStats=p=>statGrid([['Release',p.mph+' mph'],['Plate',p.plateMph.toFixed(1)+' mph'],
@@ -138,9 +163,10 @@ export class Panels {
       ${action('custom',icon('sliders')+'<span>Custom pitcher<small>All '+PITCHES.length+' pitches</small></span>'+check(custom),'row custom'+(custom?' chosen':''))}
       </div>`+
       tabs(view,{roster:'Hall of Fame',aa:'Double-A'})+
-      desc(isAA?'These fictional Double-A pitchers vary in command, speed and spin. Each starts in Blind Mix.':'Estimated speeds, spin and usage from each pitcher’s prime. Each starts in Blind Mix.')+
+      desc(isAA?'These fictional Double-A pitchers vary in command, speed and spin. Each starts in Blind Mix.':'Each profile uses MLB height and handedness with a shared 3D windup. Arm slots and prime pitch mixes are estimates. All start in Blind Mix.')+
       '<div class="pitcher-list">'+roster.map(p=>`<button class="profile ${p.id===this.p.profile?.id?'chosen':''}" data-profile="${p.id}" aria-pressed="${p===this.p.profile}">
-        <span class="code">${p.hand}HP</span><div><b>${p.name}</b><small>${profileSize(p)} · ${p.armSlot}°</small>
+        <span class="code">${p.hand}HP</span><div><b>${p.name}</b><small>${p.height?feet(p.height):profileSize(p)} · ${p.armSlot}° slot</small>
+        ${p.height?`<span class="profile-source">Release · ${p.releaseFit?'2008 PITCHf/x estimate':'Height and slot model'}</span>`:''}
         ${desc(p.note)}<span class="arsenal">${p.pitches.map(s=>`<em>${pitchNames[s.id]} · ${s.mph}</em>`).join('')}</span></div>
         ${check(p.id===this.p.profile?.id)}</button>`).join('')+'</div>'
   }
@@ -184,7 +210,7 @@ export class Panels {
   previewLens(){
     const s=this.p.settings
     const w=innerWidth,h=innerHeight
-    const lens=pitchLens(w,h,s)
+    const lens=pitchLens(w,h,s,this.p.pitchOptions.releaseFit?MOUND_HEIGHT:0)
     const sample=this.p.tracked??TRACKED[0]
     const release=projectPitch(lens,sample.release)
     const arrival=projectPitch(lens,{...sample.target,z:0})
@@ -210,10 +236,11 @@ export class Panels {
       range('axis',opt.axis,'Base spin axis','°',0,359)+
       range('armSlot',opt.armSlot,'Arm slot','°',-30,90)+
       (opt.extension!=null?range('extension',opt.extension,'Release extension',' ft',3,9,.1):'')+
+      (p.profile?.height?'<div id="release-point"></div>':'')+
       `<div id="breaks" class="stat-grid"></div>`+
       desc('Movement is relative to gravity alone. Axis starts at vertical and turns clockwise for a righty at 55°. Lower the arm slot to tilt the break, or switch hands to mirror it.')+
       select('hand','Pitching hand',p.hand,hands)+
-      select('size','Pitcher height',p.size,['Short','Regular','Tall'])+
+      select('size','Pitcher height',p.size,heightOptions(p.profile))+
       select('target','Pitch location',p.target,locations.map((v,i)=>[i,v]))+
       labLink()+
       link('roster',icon('shirt')+(p.profile?.name||'Choose pitcher profile'))+
@@ -222,6 +249,8 @@ export class Panels {
   }
   breaks(){
     const d=makePitch({...this.p.pitchOptions,seed:.5})
+    const readout=$('#release-point')
+    if(readout)readout.innerHTML=releaseReadout(d,this.p.profile)
     $('#breaks').innerHTML=[['Horizontal',signed(d.breakX)+'″'],['Vertical',signed(d.breakY)+'″'],['Axis',d.effectiveAxis+'°'],['Flight',Math.round(d.duration*1000)+' ms']].map(([l,n])=>`<div><small>${l}</small><b>${n}</b></div>`).join('')
   }
   settings(){

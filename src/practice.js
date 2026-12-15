@@ -8,7 +8,7 @@ export const defaults = {
   zone:true, aim:true, trail:true, bat:true, gloves:true, tips:true, vibration:true, umpire:true, mode:'Simple',
 }
 export const heights = { Short:.92, Regular:1, Tall:1.10 }
-export const profileSize=p=>p?.size||({'pedro-martinez':'Short','randy-johnson':'Tall','roy-halladay':'Tall'})[p?.id]||'Regular'
+export const profileSize=p=>p?.height?'Listed':p?.size||'Regular'
 export const pitchNames = Object.fromEntries(PITCHES.map(p=>[p.id,p.name.replace(/\b\w/g, s=>s.toUpperCase())]))
 pitchNames['four-seam']='4-Seam Fastball'
 pitchNames['two-seam']='2-Seam Fastball'
@@ -97,9 +97,12 @@ export class Practice {
   get repertoire(){return this.profile?.pitches??PITCHES}
   get pitchOptions(){return this.tracked??this.options(this.id)}
   options(id){
+    const listed=this.size==='Listed'?this.profile:null
+    const fit=listed?.releaseFit
     return {...PITCHES.find(p=>p.id===id),...this.repertoire.find(p=>p.id===id),
       ...(this.settings.camera==='Calibrated'?{extension:this.settings.extension}:{}),
-      ...this.tuning[id],armSlot:this.armSlot,hand:this.hand,stature:heights[this.size]}
+      ...(fit?{releaseFit:{...fit,slot:this.profile.armSlot}}:{}),
+      ...this.tuning[id],armSlot:this.armSlot,hand:this.hand,stature:listed?listed.height/72:heights[this.size]}
   }
   prepare(){
     this.sequence=[]

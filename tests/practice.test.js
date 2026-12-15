@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Practice,barrel,heights } from '../src/practice.js'
-import { makePitch,evaluateSwing } from '../src/physics.js'
+import { makePitch,evaluateSwing,ZONE_HEIGHT } from '../src/physics.js'
 import { ROSTER,AA,BP_COACH } from '../src/roster.js'
 
 test('Simple tracks an off-center pitch, but timing still determines contact',()=>{
@@ -24,6 +24,48 @@ test('Short and tall release points differ and preserve the intended location',(
   const tall=makePitch({stature:heights.Tall})
   assert.ok(tall.release.y>short.release.y+10)
   assert.ok(Math.abs(tall.position(tall.duration).y-short.position(short.duration).y)<1e-4)
+})
+test('Hall of Fame profiles keep listed heights, one origin per mix and reproducible flights',()=>{
+  const p=new Practice()
+  assert.equal(ROSTER.length,12)
+  assert.equal(ROSTER.filter(row=>row.releaseFit).length,6)
+  assert.equal(ROSTER.reduce((n,row)=>n+(row.releaseFit?.count??0),0),12323)
+  for(const profile of ROSTER){
+    p.useProfile(profile.id)
+    assert.equal(p.size,'Listed')
+    const pitch=p.next()
+    assert.equal(pitch.stature,profile.height/72)
+    const {releaseFit:fit}=profile
+    if(fit){
+      assert.ok(Math.abs(pitch.release.y+ZONE_HEIGHT-fit.height)<1e-6)
+      assert.ok(Math.abs(pitch.release.x-(p.hand==='L'?1:-1)*fit.lateral)<1e-6)
+    }else assert.equal(pitch.releaseFit,undefined)
+    for(const planned of p.sequence)assert.deepEqual(makePitch(planned).release,pitch.release)
+    const replay=makePitch(JSON.parse(JSON.stringify(pitch)))
+    assert.deepEqual(replay.release,pitch.release)
+    assert.deepEqual(replay.position(.2),pitch.position(.2))
+    assert.deepEqual(replay.position(replay.duration),{...pitch.target,z:0})
+  }
+})
+test('hand mirrors a fit, slot adjustments are continuous, and size presets opt out',()=>{
+  const p=new Practice()
+  p.useProfile('randy-johnson')
+  p.pickPitch('slider')
+  const pitch=p.next()
+  assert.equal(pitch.stature,82/72)
+  assert.equal(pitch.release.x,27.2)
+  p.hand='R'
+  assert.deepEqual(p.next().release,{...pitch.release,x:-27.2})
+  p.armSlot++
+  assert.ok(Math.abs(p.next().release.y-pitch.release.y)<1)
+  p.size='Short'
+  assert.equal(p.next().releaseFit,undefined)
+  assert.equal(p.next().stature,heights.Short)
+  p.useProfile('pedro-martinez')
+  assert.equal(p.next().stature,71/72)
+  const legacy=makePitch({profile:p.profile.name,stature:heights.Short,armSlot:42})
+  assert.equal(legacy.releaseFit,undefined)
+  assert.equal(legacy.stature,heights.Short)
 })
 test('BP Coach repeats a slower strike through the middle, including after a Double-A drill',()=>{
   const p=new Practice()

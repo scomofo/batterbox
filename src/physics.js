@@ -3,7 +3,8 @@ import { trackedPitch } from './statcast.js'
 // The camera looks from home plate toward the mound. Public x/y are inches
 // right/up from the zone center. Positive z is feet toward center field.
 export const ZONE = { width: 17, height: 24 }
-const ZONE_HEIGHT = 30
+export const ZONE_HEIGHT = 30
+export const MOUND_HEIGHT = 10
 export const BALL_RADIUS = 1.45
 export const RUBBER_TO_FRONT = 60.5 - 17/12
 const RAD = Math.PI / 180
@@ -37,13 +38,27 @@ export const PITCHES = [
 ].map(([id, name, abbr, mph, rpm, axis, efficiency]) =>
   ({ id, name, abbr, mph, rpm, axis, efficiency }))
 
-export function releasePoint(hand = 'R', armSlot = 55, stature = 1) {
-  const slot = clamp(armSlot, -30, 90)
+function slotRelease(slot, stature) {
   return {
-    x: (hand === 'L' ? 1 : -1) * (6 + 30 * Math.cos(slot * RAD)) * stature,
-    y: (46 + 30 * Math.sin(slot * RAD) + 0.3 * Math.min(slot, 0)) * stature - ZONE_HEIGHT,
-    z: 54.5,
+    lateral: (6 + 30 * Math.cos(slot * RAD)) * stature,
+    height: (46 + 30 * Math.sin(slot * RAD) + 0.3 * Math.min(slot, 0)) * stature,
   }
+}
+
+export function releasePoint(hand = 'R', armSlot = 55, stature = 1, fit) {
+  const slot = clamp(armSlot, -30, 90)
+  let { lateral, height } = slotRelease(slot, stature)
+  if (fit) {
+    // A season estimate fixes only the default launch point. Fade its
+    // correction over 40° of manual adjustment to keep the slider continuous
+    // and extreme slots within the generic rig's reach. Fit heights use the
+    // plate as zero, whereas the model's feet are on the raised rubber.
+    const base = slotRelease(fit.slot, stature)
+    const weight = Math.max(0, 1 - Math.abs(slot - fit.slot) / 40)
+    lateral += weight * (fit.lateral - base.lateral)
+    height += MOUND_HEIGHT + weight * (fit.height - MOUND_HEIGHT - base.height)
+  }
+  return { x: hand === 'L' ? lateral : -lateral, y: height - ZONE_HEIGHT, z: 54.5 }
 }
 
 // Integrate in ft/s. Air density 1.225 kg/m³, mass 145 g, regulation ball.
@@ -81,8 +96,9 @@ export function makePitch(options = {}) {
   const hand = options.hand === 'L' ? 'L' : 'R'
   const sign = hand === 'L' ? -1 : 1
   const armSlot = clamp(options.armSlot ?? 55, -30, 90)
-  const stature = clamp(options.stature ?? 1, .9, 1.12)
-  const release = releasePoint(hand, armSlot, stature)
+  const stature = clamp(options.stature ?? 1, .9, 82 / 72)
+  const { releaseFit } = options
+  const release = releasePoint(hand, armSlot, stature, releaseFit)
   // Retain the old 54.5 ft plane for legacy records and standard practice.
   const extension=Number.isFinite(options.extension)?clamp(options.extension,3,9):null
   if(extension!=null)release.z=RUBBER_TO_FRONT-extension
@@ -157,6 +173,7 @@ export function makePitch(options = {}) {
 
   return {
     ...preset, hand, armSlot, stature, mph, rpm, axis, effectiveAxis, efficiency, seed, target, release, contactModel,
+    ...(releaseFit ? { releaseFit } : {}),
     ...(extension==null?{}:{extension}),
     position, duration: end.t, plateMph: Math.hypot(end.vx, end.vy, end.vz) / FPS,
     approachAngle: Math.atan2(-end.vy, Math.hypot(end.vx, end.vz)) / RAD,

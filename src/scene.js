@@ -1,5 +1,5 @@
 import { drawHitter } from './hitter.js'
-import { ZONE } from './physics.js'
+import { MOUND_HEIGHT, ZONE } from './physics.js'
 import { pitchLens, projectPitch } from './optics.js'
 import { drawPitcher } from './pitcher.js'
 import { makeBat, renderBat } from './maple.js'
@@ -42,14 +42,16 @@ export class Scene {
     this.h=h
     this.configure({camera:'Plate'})
   }
-  configure(settings){
+  configure(settings,pitch){
     const {w,h}=this
     this.behind=settings.camera!=='Eyes'
-    this.lens=settings.camera==='Calibrated'?pitchLens(w,h,settings):null
-    // Keep the rubber at 55% of the park image on all screens.
+    // The park image already includes a raised mound. For releases with
+    // heights referenced to plate level, put the zero plane below the rubber.
+    const mound=pitch?.releaseFit?MOUND_HEIGHT:0
+    this.lens=settings.camera==='Calibrated'?pitchLens(w,h,settings,mound):null
     const portrait = w/h < .95
-    this.ground=h*(portrait?.458:.552)
     this.ph=Math.min(h*.16,w*.285)
+    this.ground=h*(portrait?.458:.552)+mound*this.ph/72
     this.center=this.lens?.center??{x:w/2,y:h*(portrait?.545:this.behind?.622:.653)}
     this.scale=this.lens?.scale??Math.min(h*(portrait?.0094:.0103),w*.018)
   }
@@ -142,7 +144,7 @@ export class Scene {
     if(!w||!h)return
     this.resized=false
     const {pitch,t,swing,result,settings,aim}=game
-    this.configure(settings)
+    this.configure(settings,pitch??game.pitchOptions)
     c.clearRect(0,0,w,h)
     const pan=fieldPan(this,game)
     if(pan!==this.pan){

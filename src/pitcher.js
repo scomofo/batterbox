@@ -1,4 +1,4 @@
-import { releasePoint as physicalRelease, BALL_RADIUS, RUBBER_TO_FRONT } from './physics.js'
+import { releasePoint as physicalRelease, BALL_RADIUS, RUBBER_TO_FRONT, MOUND_HEIGHT } from './physics.js'
 import { Mesh,pt,add,cross } from './mesh.js'
 import { delivery } from './delivery.js'
 import { sculptUniform } from './moundUniform.js'
@@ -86,16 +86,18 @@ function clay(c,p,lens){
 // just to draw the player at rest.
 export function pitcherFrame(view,game,now,pan=0){
   const {pitch,result,coach}=game
-  const {hand,armSlot,stature,extension,release}=pitch||game.pitchOptions
+  const {hand,armSlot,stature,extension,release,releaseFit}=pitch||game.pitchOptions
   const start=release??{
-    ...physicalRelease(hand,armSlot,stature),
+    ...physicalRelease(hand,armSlot,stature,releaseFit),
     z:extension==null?54.5:RUBBER_TO_FRONT-extension
   }
   const origin=view.project(start,{release:start})
   const x=view.w/2,side=hand==='L'?-1:1
-  const depth=(112+12*start.z)/stature,eye=39/stature
+  const mound=releaseFit?MOUND_HEIGHT:0
+  const depth=(112+12*start.z)/stature,eye=(39-mound)/stature
   const scale=stature*(view.lens?origin.r/BALL_RADIUS:view.ph/72)
-  const aim=pt((origin.x-x)*side/scale,(origin.ground-origin.y)/scale,0)
+  const rubber=origin.ground-mound*scale/stature
+  const aim=pt((origin.x-x)*side/scale,(rubber-origin.y)/scale,0)
   const t=pitch?game.t:-1
   let velocity
   if(pitch&&Math.abs(t)<.03){
@@ -112,7 +114,7 @@ export function pitcherFrame(view,game,now,pan=0){
     returning:game.resetAt!=null?t-game.resetAt:0
   }:null
   const p=delivery(t,{armSlot,idle:now/1000,coach,radius:origin.r/scale,aim,velocity,tracking})
-  const lens={x:x-pan,y:origin.ground,scale,side,depth,eye,releaseZ:p.releaseZ}
+  const lens={x:x-pan,y:rubber,scale,side,depth,eye,releaseZ:p.releaseZ}
   return {p,lens,aim}
 }
 
