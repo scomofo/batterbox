@@ -29,11 +29,6 @@ function palmHint(t,slot){
   const c=Math.cos(angle),s=Math.sin(angle)
   return lerp(pt(1,0,0),pt(x*c-y*s,x*s+y*c,z),breakHands*(1-reset))
 }
-function mittHint(t){
-  const reach=ease((t+.385)/.112)*ease((-.02-t)/.102)
-  const tuck=ease((t-.055)/.25)*ease((.885-t)/.419)
-  return pt(-.17+1.57*reach-.06*tuck,.22+.48*reach+.58*tuck,1-.46*reach)
-}
 
 // Distance down the humerus and sleeve radius. The last row turns inside
 // the hem and meets the upper arm. Piping follows the same cloth ripples.
@@ -98,81 +93,94 @@ function arm(m,shoulder,elbow,wrist,p,gloved){
   }
 }
 
-// The shell, finger stalls and closed web share one local frame. Y is
-// measured from the pocket toward the fingertips. Z faces the glove back.
-const hide='#854122', dark='#3a1b19', binding='#d68a46', braid='#edaf66'
+// In the unmirrored rig this is a left-hand glove. Viewed from the
+// back with fingers up, the thumb is on the left. All dimensions are
+// in inches, with the origin inside the pocket, 4.5" above the wrist.
+const hide='#784024',dark='#351e18',binding='#a3653d',braid='#c28c59'
 const pocket=[
-  [-5,.13,.12,.1],[-4.71,1.77,1.25,.23],[-4.03,2.85,1.63,.32],
-  [-3,3.62,1.73,.63],[-1.75,4.05,1.66,.89],[.1,4.19,1.45,1.16],
-  [1.4,4.16,1.06,1.19],[2.6,3.92,.78,1.05],[3.81,3.33,.67,.6],
-  [4.67,2.45,.37,.08],[5.4,.1,.1,-.14]
+  // height, half width, padding, depth
+  [-4.76,.18,.12,.18],[-4.47,1.6,1.15,.26],[-3.9,2.18,1.36,.36],
+  [-3,2.55,1.37,.59],[-1.65,2.96,1.16,.84],[0,3.23,.83,1.04],
+  [1.45,3.31,.72,1.07],[2.52,3.26,.62,1.02],[3.4,3.01,.57,.92],
+  [4,2.31,.4,.89],[4.42,1.35,.32,.87],[4.6,.12,.1,.83]
 ]
-// Base, tip, length, half width, fingertip curled toward pocket.
+// The little finger and the padded thumb close around the ball.
 const stalls=[
-  [-2.2,-4.18,4.75,.97,1.71],[-1.08,-2.67,5.71,.97,1.32],
-  [.21,-1.15,6.28,1.01,1.27],[1.3,.61,6.11,1.04,1.15],
-  [1.94,4.68,2.54,1.34,2.21]
+  // base X, tip X, height, half width, inward curl
+  [-1.57,-3.32,4.16,.78,.5],[-.76,-2.25,4.78,.74,.39],
+  [.02,-1.12,4.99,.73,.27],[.78,.07,4.96,.75,.27],
+  [1.43,3.23,3.23,1.06,.79]
 ]
-const sections=[[0,.15],[.08,.76],[.19,.96],[.35,1],[.55,.93],[.8,.86],[.92,.81],[.976,.59],[1,.06]]
-function mitt(m,p){
+const sections=[[0,.18],[.11,.72],[.23,.96],[.4,1],[.63,.95],[.8,.89],[.91,.85],[.951,.8],[.985,.56],[1,.06]]
+export function pitchingGlove(m,p){
   const up=unit(sub(p.glove,p.gloveWrist))
-  const [back,thumb]=basis(up,mittHint(p.t))
-  const at=frame(p.glove,thumb,up,back)
-  const line=(points,r=.1,color=binding)=>m.line(points,r,color,'leather',5)
-  m.grid(18,pocket.length-1,(u,v)=>{
-    const [h,w,d,z]=pocket[index(v,pocket)]
-    const x=w*Math.cos(u*tau),side=Math.sin(u*tau)
-    const pos=at(x-.45*ease(h/4),h,z+side*d-.1*x*x)
-    pos.tint=.69+.31*Math.abs(x/4)
+  const back=p.gloveBack,thumb=cross(back,up)
+  const local=frame(p.glove,thumb,up,back)
+  // Carry the same cupped shape through the shell, rolled welts and
+  // fingers, with a flatter heel where the sleeve enters the glove.
+  const at=(x,y,z)=>local(x,y,z-(.05+.062*ease((y+3.9)/5))*x*x-.066*Math.max(0,y-.7)**2)
+  const line=(points,r=.085,color=binding)=>m.line(points,r,color,'leather',5)
+  const shell=(a,i,extra=0)=>{
+    const [h,w,d,z]=pocket[i]
+    const x=(w+extra)*Math.cos(a),side=Math.sin(a)
+    const pos=at(x-.52*ease(h/4),h,z+side*(d+extra))
+    pos.tint=.65+.35*Math.abs(x/3.4)
     return pos
-  },hide,'leather')
+  }
+  m.grid(20,pocket.length-1,(u,v)=>shell(u*tau,index(v,pocket)),hide,'leather')
+  for(const edge of [-1,1]){
+    const curve=(i,a)=>shell(-Math.PI/2+edge*a,i,.04)
+    line([1,2,3,4,5,6,7,8,9].map(i=>curve(i,1.22)),.12,binding)
+    for(const i of [3,4,5,6,7]){
+      line([curve(i,1.46),curve(i,1.15),curve(i,.84)],.099,dark)
+    }
+  }
   function finger(i,t,offset=0,front=0){
     const [base,x,end,width,curl]=stalls[i]
-    return at(mix(base,x,t)+offset*width,mix(-3.96,end,t),
-      .91+.93*Math.sin(t*Math.PI*.86)-curl*t*t*t+front*width)
+    return at(mix(base,x,t)+offset*width,mix(-3.52,end,t)+front*.31*t*t,
+      .94+.82*Math.sin(t*Math.PI*.94)-curl*t*t*t+front*width)
   }
   for(const [i,[,,,width]] of stalls.entries()){
     m.grid(10,sections.length-1,(u,v)=>{
       const [t,r]=sections[index(v,sections)]
       const a=u*tau
-      const pos=finger(i,t,r*Math.cos(a),1.03*r*Math.sin(a))
-      pos.tint=.8+.2*Math.abs(Math.sin(a))
+      const pos=finger(i,t,r*Math.cos(a),r*Math.sin(a))
+      pos.tint=.74+.26*Math.abs(Math.sin(a))
       return pos
-    },i===4?'#9d5029':'#a4532c','leather')
+    },i===4?'#784122':'#854727','leather')
     const edge=i===4?1:-1
-    line(sections.slice(2).map(([t,r])=>finger(i,t,edge*r*.71,r*.73)),.093*width)
-    for(const t of [.68,.83]){
-      line([-.64,0,.64].map(s=>finger(i,t+.026*s,s,.93-.58*s*s)),.109,dark)
+    line(sections.slice(2).map(([t,r])=>finger(i,t,edge*r*.69,r*.75)),.087*width)
+    for(const t of [.77,.87]){
+      line([-.64,-.32,0,.32,.64].map(s=>finger(i,t+.024*s,s,.93-.58*s*s)),.093,dark)
     }
-    if(i>0&&i<4)line([finger(i-1,.924,0,.54),finger(i-1,.97,.49,.59),
-      finger(i,.94,-.65,.48),finger(i,.89,0,.69)],.151,braid)
+    if(i>0&&i<4)line([finger(i-1,.898,0,.79),finger(i-1,.917,.43,.73),
+      finger(i,.913,-.59,.64),finger(i,.882,0,.84)],.11,binding)
   }
-  // Web flares from the thumb to the index. Rawhide laces fold around
-  // the top rail and across the two leather crossbars.
+  // A solid, arched web between index finger and thumb hides the grip.
   const web=(s,v,h=0)=>{
-    const left=finger(3,.52+v*.418,.25,.08)
-    const right=finger(4,.42+v*.541,-.23,.08)
-    return add(lerp(left,right,s),back,h-.6*s*(1-s))
+    const left=finger(3,.48+v*.466,.24,.5)
+    const right=finger(4,.46+v*.5,-.27,.69)
+    const arch=4*s*(1-s)
+    return add(add(lerp(left,right,s),up,arch*v*.79),back,h+arch*.65)
   }
-  m.grid(6,6,(s,v)=>web(s,v),dark,'leather',false)
-  for(const t of [.44,.73,.94]){
-    line([0,.25,.5,.75,1].map(s=>web(s,t,.12)),t>.9?.35:.24,'#ae6232')
-    line([0,.25,.5,.75,1].map(s=>web(s,t,.35)),.084,braid)
+  m.grid(6,6,(s,v)=>web(s,v),hide,'leather',false)
+  for(const t of [.4,.65,.95]){
+    line([0,.25,.5,.75,1].map(s=>web(s,t,.08)),t>.9?.26:.17,dark)
+    line([0,.25,.5,.75,1].map(s=>web(s,t,.29)),.072,braid)
   }
-  for(const s of [.28,.52,.76]){
-    line([web(s,.58,.25),web(s+.055,.86,.51),web(s+.055,1.07,.07),web(s,1,-.3),web(s,.55,-.14)],.1,binding)
+  for(const s of [.2,.43,.66,.86]){
+    line([web(s,.64,.21),web(s+.04,.91,.38),web(s+.04,.997,.08),web(s,.95,-.23),web(s,.65,-.1)])
   }
-  // Wide padded heel, wrist strap and the club's two slashes.
-  m.ball(p.gloveWrist,1.56,1.67,1.54,dark,'leather',[thumb,up,back],10)
-  m.ball(at(0,-3.93,.52),2.88,1.09,1.62,hide,'leather',[thumb,up,back],12)
-  const strap=(x,y,z=0)=>at(x,y+.077*x*x,2.08-.169*x*x+z)
-  m.grid(12,3,(u,v)=>strap(-2.78+5.56*u,-4.88+v*1.83),dark,'leather',false)
-  const across=(y,z)=>[-2.76,-1.6,0,1.6,2.76].map(x=>strap(x,y,z))
-  for(const h of [-4.82,-3.09])line(across(h,.01),.116,binding)
-  line([-1.65,-1,0,1,1.65].map(x=>strap(x,-3.92,-.45)),.71,navy)
-  for(const x of [-.56,.23])line([strap(x-.22,-4.34,.29),strap(x+.22,-3.52,.31)],.23,bone)
-  for(const s of [-1,1])for(const x of [1.83,2.27]){
-    line([strap(s*(x-.12),-4.63,.04),strap(s*(x+.12),-3.35,.05)],.08,braid)
+  m.ball(p.gloveWrist,1.36,1.3,1.33,dark,'leather',[thumb,up,back],10)
+  m.ball(at(0,-3.81,.37),2.21,.93,1.29,hide,'leather',[thumb,up,back],12)
+  const strap=(x,y,z=0)=>at(x,y+.085*x*x,1.87-.145*x*x+z)
+  m.grid(12,3,(u,v)=>strap(-2.12+4.24*u,-4.77+v*1.56),dark,'leather',false)
+  const across=y=>[-2.1,-1.25,0,1.25,2.1].map(x=>strap(x,y))
+  for(const h of [-4.74,-3.23])line(across(h),.092,binding)
+  line([-1.27,-.66,0,.66,1.27].map(x=>strap(x,-3.92,-.24)),.55,navy)
+  for(const x of [-.29,.3])line([strap(x+.18,-4.26,.36),strap(x-.18,-3.59,.36)],.145,bone)
+  for(const s of [-1,1])for(const x of [1.45,1.82]){
+    line([strap(s*(x-.1),-4.51,.04),strap(s*(x+.1),-3.39,.05)],.066,braid)
   }
 }
 
@@ -454,6 +462,6 @@ export function throwingHand(m,p){
 export function sculptArms(m,p){
   arm(m,p.shoulder,p.elbow,p.wrist,p,false)
   arm(m,p.gloveShoulder,p.gloveElbow,p.gloveWrist,p,true)
-  mitt(m,p)
+  pitchingGlove(m,p)
   throwingHand(m,p)
 }

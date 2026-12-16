@@ -6,7 +6,7 @@ import { defaults, Practice } from '../src/practice.js'
 import { ROSTER } from '../src/roster.js'
 import { TRACKED } from '../src/statcast.js'
 import { Mesh, length, sub, dot, unit, stride, pt } from '../src/mesh.js'
-import { throwingHand } from '../src/moundArms.js'
+import { pitchingGlove, throwingHand } from '../src/moundArms.js'
 import { delivery, deliveryTime } from '../src/delivery.js'
 import { buildPitcher, pitcherFrame, moundPoint } from '../src/pitcher.js'
 
@@ -196,6 +196,52 @@ test('no changing bone lengths, floating neck or buried cleats from set to recov
         const top=Math.hypot(toe.x,toe.z)
         assert.ok(ankle.y+8.12*toe.y-2.8*top>=ground-.02)
         assert.ok(ankle.y+9.35*toe.y-1.67*top>=ground-.02)
+      }
+    }
+  }
+})
+
+test('the glove fits a left hand before mirroring and cups the ball at the set',()=>{
+  const mesh=new Mesh()
+  pitchingGlove(mesh,{glove:pt(0,0,0),gloveWrist:pt(0,-4.5,0),gloveBack:pt(0,0,1)})
+  const x=[],y=[],z=[]
+  for(let i=0;i<mesh.count*stride;i+=stride){
+    x.push(mesh.vertices[i])
+    y.push(mesh.vertices[i+1])
+    z.push(mesh.vertices[i+2])
+  }
+  const extent=v=>Math.max(...v)-Math.min(...v)
+  assert.ok(extent(x)>7&&extent(x)<8.5)
+  assert.ok(extent(y)>10&&extent(y)<11.6)
+  assert.ok(extent(z)>3.5&&extent(z)<5.5)
+  // Seen from behind, the shorter thumb belongs on the left.
+  const tip=sign=>Math.max(...y.filter((_,i)=>sign*x[i]>2.9))
+  assert.ok(tip(1)>tip(-1)+.45)
+  for(const profile of [{},{coach:true},...filmed]){
+    const p=delivery(-Infinity,profile)
+    near(dot(sub(p.glove,p.ball),p.gloveBack),2)
+    near(dist(p.glove,p.ball),2)
+  }
+})
+
+test('the glove stays aligned with the forearm and the elbow clears the ribs',()=>{
+  for(const profile of [{},{coach:true},...filmed]){
+    for(const armSlot of [-30,profile.armSlot??55,90]){
+      const options={...profile,armSlot}
+      let prev=delivery(-Infinity,options)
+      for(let ms=Math.round(prev.t*1000)+5;ms<=1500;ms+=5){
+        const p=delivery(ms/1000,options)
+        const forearm=unit(sub(p.gloveWrist,p.gloveElbow))
+        const fingers=unit(sub(p.glove,p.gloveWrist))
+        near(length(p.gloveBack),1)
+        near(dot(fingers,p.gloveBack),0)
+        assert.ok(dot(forearm,fingers)>Math.SQRT1_2,'wrist bends past 45°')
+        assert.ok(dot(prev.gloveBack,p.gloveBack)>.98,'glove roll jumps')
+        assert.ok(dist(prev.gloveElbow,p.gloveElbow)<2.2,'elbow jumps')
+        const arm=sub(p.gloveElbow,p.chest)
+        const along=Math.max(-18,Math.min(0,dot(arm,p.spine)))
+        assert.ok(dot(arm,arm)-along*along>8**2,'elbow inside torso')
+        prev=p
       }
     }
   }

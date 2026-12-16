@@ -299,17 +299,68 @@ export function deliveryTime(dt,windup,motion){
 }
 
 const upper=13.8,lower=12.6,palm=4.5
+
+// Carry a perpendicular vector through the shortest rotation from one
+// unit direction to another. The glove stays in front or to the side
+// of the chest, so the two axes never face opposite directions.
+function transport(v,from,to){
+  return add(v,add(from,to),-dot(v,to)/(1+dot(from,to)))
+}
+
+// Leave room for a bent wrist even at full extension. Ease through
+// the last two inches at either end so the elbow never snaps to a stop.
+function gloveReach(distance){
+  const min=11.3,max=upper+lower+palm-1.6
+  if(distance<min+2)return min+2*clamp((distance-min+2)/4)**2
+  if(distance>max-2)return max-2*clamp((max+2-distance)/4)**2
+  return distance
+}
+
 function field(p,style){
-  const [x,y,z,u,v,w]=channels(style.fielding,p.t)
-  const dir=unit(pt(u,v,w))
+  const {t,gloveShoulder:shoulder,shoulders,spine}=p
+  const [x,y,z,u,v,w]=channels(style.fielding,t)
   const step=style===standard?p.step:0
-  const goal=add(p.chest,pt(x+step*8,y+p.breath*.6-15*step+3*p.coil,z))
-  const offset=sub(add(goal,dir,-palm),p.gloveShoulder)
-  const wrist=add(p.gloveShoulder,unit(offset),clamp(length(offset),5,upper+lower-.4))
-  const pole=pt(1,-.8,-.36)
-  p.gloveElbow=hinge(p.gloveShoulder,wrist,pole,upper,lower)
-  p.gloveWrist=wrist
-  p.glove=add(wrist,dir,palm)
+  const target=pt(x+step*8,y+p.breath*.6-15*step+3*p.coil,z)
+  const front=cross(shoulders,spine)
+
+  // As the shoulders turn over the braced leg the glove comes in
+  // under the lead pec. Keep the deeper sweeps into the finish.
+  const tuck=ramp(t,-.092,.04)*ramp(t,.41,.16)
+  const ribs=add(add(mul(shoulders,5),spine,-7.5),front,10)
+  // A deep forward fold tips this shoulder up. Let the glove settle
+  // under its own weight as the shoulder rises.
+  ribs.y-=6*spine.z
+  const goal=add(p.chest,lerp(target,ribs,tuck*.5*ramp(length(target),24,11)))
+  const offset=sub(goal,shoulder),axis=unit(offset)
+  p.glove=add(shoulder,axis,gloveReach(length(offset)))
+
+  // Lead with the elbow as the hands part. Carry the bend plane with
+  // the chest through the turn and clear the ribs during the tuck.
+  const lead=ramp(t,Math.max(style.split[0],-.46),-.204)*ramp(t,-.01,-.156)
+  const angle=34+43*lead+(p.coach?17:11)*ramp(t,-.055,.106)*ramp(t,.68,.39)
+  const rest=add(mul(shoulders,sin(angle)),spine,-cos(angle))
+  const pole=transport(rest,front,axis)
+
+  // The keys give the pocket and a preferred finger direction. Bend
+  // the wrist off the elbow-pocket line by at most 2.3 inches. Shorten
+  // the reach of that triangle before solving the elbow a second time.
+  const straight=hinge(shoulder,p.glove,pole,upper,lower+palm)
+  const along=unit(sub(p.glove,straight))
+  const dir=unit(pt(u,v,w))
+  const bend=mul(add(dir,along,-dot(dir,along)),2.3)
+  const square=dot(bend,bend)
+  const hand=Math.sqrt(palm*palm-square)
+  const span=hand+Math.sqrt(lower*lower-square)
+  p.gloveElbow=hinge(shoulder,p.glove,pole,upper,span)
+  const fore=unit(sub(p.glove,p.gloveElbow))
+  p.gloveWrist=sub(add(p.glove,fore,-hand),transport(bend,along,fore))
+
+  // Roll the glove around the forearm. An axis tied to the elbow
+  // remains defined even when the fingers point at the camera.
+  const normal=unit(cross(fore,sub(p.gloveElbow,shoulder)))
+  const twist=-11-12*lead+26*tuck
+  const back=add(mul(normal,cos(twist)),cross(fore,normal),sin(twist))
+  p.gloveBack=transport(back,fore,unit(sub(p.glove,p.gloveWrist)))
 }
 
 function throwingPole(slot,axis,t){
@@ -382,7 +433,7 @@ function throwingArm(p,slot,release,velocity,style){
   const joined=1-ramp(t,split,free)*ramp(t,1.5,1.12)
   p.holdingBall=t>=split+.03&&t<0
   if(joined>0){
-    const inside=add(p.glove,pt(-1,-1.1,-1.8))
+    const inside=add(p.glove,p.gloveBack,-2)
     const tucked=hinge(shoulder,inside,pt(-.83,-1,-.23),upper,lower+palm)
     elbow=add(shoulder,unit(lerp(sub(elbow,shoulder),sub(tucked,shoulder),joined)),upper)
     end=add(elbow,unit(lerp(b,unit(sub(inside,tucked)),joined)),lower+palm)
