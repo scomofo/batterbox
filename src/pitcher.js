@@ -46,7 +46,7 @@ function shadows(c,p,lens){
     const floor=-Math.max(0,foot.z)*.07
     const {x,y,k}=moundPoint(lens,pt(foot.x,floor,foot.z))
     const lift=Math.max(0,foot.y-3-floor)
-    shade(x+4*k,y,k*12,k*2.3,.8-lift*.039)
+    shade(x+3*k,y,k*12,k*2.6,.86-lift*.045)
     // Ground the front spikes independently of the heel as it rises.
     const up=cross(toe,p[leg+'Right'])
     for(const [along,h] of [[-1,3],[3,2.9],[8.12,2.8],[9.35,1.67]]){
@@ -54,7 +54,7 @@ function shadows(c,p,lens){
       const dirt=-.07*sole.z
       const gap=Math.max(0,sole.y-dirt)
       const a=moundPoint(lens,pt(sole.x,dirt,sole.z))
-      shade(a.x,a.y,k*(4+.42*gap),k*(.81+.31*gap),.71-gap*.13)
+      shade(a.x,a.y,k*(4+.42*gap),k*(1+.31*gap),.86-gap*.16)
     }
   }
 }
@@ -62,15 +62,17 @@ function shadows(c,p,lens){
 // Deterministic flecks of clay come off the planted cleat and dragging
 // toe. Vertical motion uses inches per second and the replay clock.
 function clay(c,p,lens){
-  if(p.t<-.142||p.t>.25)return
+  if(p.t<p.plant||p.t>.21)return
   c.save()
   for(let i=0;i<32;i++){
     const rear=i>=16,u=(i%16)/16
-    const t=p.t+(rear?.116-.105*u:.142-.017*u)
+    const t=p.t-(rear?p.plant*(1-u):p.plant+.017*u)
     const height=t*(23+17*Math.sin(i*17)-193*t)
     if(t<=0||height<=0)continue
-    const x=rear?-12+3*u:p.leadAnkle.x
-    const z=rear?4+u*(p.coach?7:12):p.leadAnkle.z+4
+    // Use fixed points along the scrape so airborne grains stay behind
+    // when the leg kicks up. The far end is the toe at ball release.
+    const x=rear?p.dragEnd.x:p.leadAnkle.x
+    const z=rear?p.dragEnd.z*(.25+.75*u):p.leadAnkle.z+4
     const a=moundPoint(lens,pt(x+(1.5+28*t)*Math.cos(i*2.4),
       height-.07*z,z+(2+18*t)*Math.sin(i*2.4)))
     const size=a.k*(.08+.11*u)

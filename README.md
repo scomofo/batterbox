@@ -103,6 +103,8 @@ The current pitch log, running count, totals and previous session summaries use 
 
 Press **R** or **D-pad ↑** and open **Delivery study**. The first frame shows the ball at the fingertips. **Play** runs the full delivery at quarter speed. Use the speed button for half speed or real time. Pause and move the slider in 5 ms steps. **Release** jumps to zero. Change pitchers to compare poses at the same time relative to release.
 
+Choose **Side view** and press **Plant** to pause as the front cleat settles on the mound. The green dot marks the landing ankle and the blue dot tracks the back ankle. **Stride** measures from the rubber to the front ankle at plant. **Ankle gap** shows the changing distance between the ankles along the line toward home plate. Both measurements come from the animation. Switch to **Home plate** to see the same instant from behind the hitter.
+
 The study uses the listed height, throwing hand, default slot and first pitch in each arsenal. It follows your windup setting. It leaves the batting drill and the next hidden pitch alone until you choose **Face**. The same delivery plays in practice, with your pitch settings and camera. New saved pitches keep their delivery for replay.
 
 Choose **Phil Niekro** and **View knuckleball grip** to inspect the curled fingertips and supporting thumb. Drag the hand or rotate it with the slider. The grip is based on Dan Blewett’s technique demonstration. Niekro’s game footage does not establish his exact finger placement.

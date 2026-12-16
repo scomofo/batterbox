@@ -143,7 +143,8 @@
 .study { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(19rem,1fr); gap:1.5rem; margin-top:1rem; align-items:center; }
 .study-view { position:relative; overflow:hidden; isolation:isolate; aspect-ratio:4/3; border-radius:.9rem; }
 .study-view .stadium { background-size:544.44% 408.33%; background-position:50% 45.33%; }
-.study-view.inspect .stadium { background:radial-gradient(ellipse at 48% 40%,#304860,#101b2a 76%); }
+.study-view:is(.inspect,.side) .stadium { background:radial-gradient(ellipse at 48% 40%,#304860,#101b2a 76%); }
+.study-view.side:not(.left) .study-info { left:auto; right:.85rem; }
 .study-view.inspect canvas { cursor:grab; touch-action:none; }
 .study-view.inspect canvas:active { cursor:grabbing; }
 .study-controls [hidden] { display:none; }
@@ -154,9 +155,14 @@
 .study-controls .note { min-height:4.5em; }
 .study-controls .slider { padding-top:.5rem; }
 .study-buttons { display:flex; gap:.5rem; margin:1.1rem 0 1.5rem; }
+.study-buttons.timeline { margin-bottom:.65rem; }
 .study-buttons button { flex:1; background:#263447; height:2.6rem; border-radius:.65rem; font-weight:600; font-size:.9rem; }
 .study-buttons.timeline button:first-child { color:var(--accent); }
 .study-buttons button:hover { background:#35465e; }
+.study-camera { display:flex; padding:.25rem; border-radius:.8rem; margin-bottom:1.35rem; background:#09101b; }
+.study-camera button { flex:1; height:2.25rem; font-size:.9rem; border-radius:.55rem; color:var(--muted); }
+.study-camera button:hover { background:#ffffff13; }
+.study-camera button[aria-pressed=true] { color:var(--accent); background:#263447; }
 @media (max-width:720px) {
   .study { grid-template-columns:1fr; gap:1rem; }
   .study-view { width:min(100%,53vh); justify-self:center; }

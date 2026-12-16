@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 import { ROSTER } from '../src/roster.js'
+import { plantTime } from '../src/delivery.js'
 
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined})
 try {
@@ -24,8 +25,12 @@ try {
   const range=page.locator('.study input')
   const play=page.locator('[data-study=play]')
   const grip=page.locator('[data-study=grip]')
+  const plate=page.locator('[data-study=plate]')
+  const sideView=page.locator('[data-study=side]')
+  const plant=page.locator('[data-study=plant]')
   const face=page.locator('.study [data-profile]')
   const options=ROSTER.filter(p=>p.motion)
+  assert.equal(await plate.getAttribute('aria-pressed'),'true')
   assert.equal(await select.locator('option').count(),options.length)
   const silhouettes=new Set()
   for(const p of options){
@@ -54,11 +59,17 @@ try {
   await range.fill('-400')
   await range.press('ArrowRight')
   await select.selectOption('phil-niekro')
+  const pixels=()=>page.locator('.study canvas').evaluate(c=>c.toDataURL())
+  const fromPlate=await pixels()
+  await sideView.click()
+  assert.equal(await clock.textContent(),'-395 ms')
+  assert.equal(await sideView.getAttribute('aria-pressed'),'true')
+  assert.notEqual(await pixels(),fromPlate)
   await grip.click()
   assert.equal(await clock.textContent(),'65°')
   assert.equal(await play.isVisible(),false)
+  assert.equal(await sideView.isVisible(),false)
   if(process.env.STUDY_OUT)await page.locator('#panel').screenshot({path:process.env.STUDY_OUT+'/grip.jpg',quality:96})
-  const pixels=()=>page.locator('.study canvas').evaluate(c=>c.toDataURL())
   const side=await pixels()
   await page.click('[data-angle="180"]')
   assert.equal(await clock.textContent(),'180°')
@@ -67,6 +78,7 @@ try {
   assert.equal(await clock.textContent(),'175°')
   await grip.click()
   assert.equal(await clock.textContent(),'-395 ms')
+  assert.equal(await sideView.getAttribute('aria-pressed'),'true')
   await grip.click()
   await select.selectOption('mariano-rivera')
   assert.equal(await clock.textContent(),'-395 ms')
@@ -80,6 +92,39 @@ try {
   assert.equal(await grip.isVisible(),false)
   assert.equal(await play.isVisible(),true)
   assert.equal(await clock.textContent(),'-395 ms')
+  for(const p of options){
+    await select.selectOption(p.id)
+    await plant.click()
+    const ms=Math.round(plantTime(p.motion)*1000)
+    assert.ok(ms<0&&ms%5===0)
+    assert.equal(await clock.textContent(),ms+' ms')
+    assert.equal(await range.inputValue(),String(ms))
+    const readout=await page.textContent('.study-info')
+    assert.match(readout,/^Stride \d′ \d+″ · Ankle gap \d′ \d+″$/)
+    if(p.motion==='johnson')assert.ok(readout.startsWith('Stride 6′ 0″'))
+    if(p.motion==='maddux')assert.ok(readout.startsWith('Stride 5′ 0″'))
+    // At plant, both legs must reach the dirt, one at the rubber and
+    // one at least three feet forward. Sample just above the slope.
+    const legs=await page.locator('.study canvas').evaluate((c,hand)=>{
+      const data=c.getContext('2d').getImageData(0,0,c.width,c.height).data
+      const count=(start,end)=>{
+        let n=0
+        for(let z=start;z<end;z++){
+          const x=hand==='L'?520-z:120+z,y=Math.round(405+.07*z)
+          for(let j=y-42;j<y-8;j++)if(data[(j*c.width+x)*4+3]>180)n++
+        }
+        return n
+      }
+      return [count(-48,96),count(144,336)]
+    },p.hand)
+    assert.ok(legs.every(n=>n>120),p.name+' missing a leg at plant: '+legs)
+    if(process.env.STUDY_OUT)await page.locator('#panel').screenshot({path:process.env.STUDY_OUT+'/'+p.motion+'-plant.jpg'})
+  }
+  const planted=await clock.textContent()
+  await plate.click()
+  assert.equal(await clock.textContent(),planted)
+  assert.match(await page.textContent('.study-info'),/° slot$/)
+  assert.equal(await sideView.getAttribute('aria-pressed'),'false')
   await page.click('[data-study=release]')
   assert.equal(await clock.textContent(),'0 ms')
   await page.click('[data-study=speed]')
@@ -119,6 +164,12 @@ try {
   await tap(13)
   await tap(14)
   assert.equal(await clock.textContent(),'-5 ms')
+  for(const code of [13,13,13,0])await tap(code)
+  const atPlant=await range.inputValue()
+  assert.ok(Number(atPlant)<-5)
+  for(const code of [13,13,13,0])await tap(code)
+  assert.equal(await sideView.getAttribute('aria-pressed'),'true')
+  assert.equal(await range.inputValue(),atPlant)
   await tap(1)
   await page.locator('#panel').waitFor({state:'hidden'})
   assert.equal(await name.textContent(),'Sandy Koufax')
@@ -127,7 +178,7 @@ try {
   const saved=await page.evaluate(()=>JSON.parse(localStorage['batterbox.session.v1']).records.at(-1))
   assert.equal(saved.pitch.motion,'koufax')
   assert.deepEqual(errors,[])
-  console.log(options.length+' delivery studies passed, including playback, scrubbing and selection')
+  console.log(options.length+' delivery studies passed, including side view, stride, playback and selection')
 }finally{
   await browser.close()
 }

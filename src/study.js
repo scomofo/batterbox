@@ -1,14 +1,19 @@
 import { PitchView } from './scene.js'
-import { drawPitcher } from './pitcher.js'
+import { drawPitcher, pitcherFrame } from './pitcher.js'
 import { drawBaseball } from './ball.js'
 import { ROSTER } from './roster.js'
 import { Practice } from './practice.js'
 import { makePitch } from './physics.js'
-import { deliveryTime } from './delivery.js'
+import { deliveryTime, plantTime } from './delivery.js'
 import { drawPitchGrip } from './gripStudy.js'
+import { drawStride } from './strideView.js'
 
 const profiles=ROSTER.filter(p=>p.motion)
 const end=1000
+function feet(value){
+  const inches=Math.round(value)
+  return Math.floor(inches/12)+'′ '+inches%12+'″'
+}
 const grips={
   knuckleball:{
     title:'Classic knuckleball grip',angle:65,
@@ -35,7 +40,12 @@ export function studyMarkup(profile,windup){
       <div class="study-buttons timeline">
         <button data-study="play">Play</button>
         <button data-study="speed" title="Playback speed">0.25×</button>
+        <button data-study="plant" title="Pause at front foot plant">Plant</button>
         <button data-study="release" title="Pause at release">Release</button>
+      </div>
+      <div class="study-camera" role="group" aria-label="Delivery camera">
+        <button data-study="plate" aria-pressed="true">Home plate</button>
+        <button data-study="side" aria-pressed="false" title="View from the throwing side">Side view</button>
       </div>
       <div class="study-buttons angles" hidden>
         <button data-study="angle" data-angle="0">Palm</button>
@@ -57,12 +67,14 @@ export class DeliveryStudy{
     this.practice=new Practice()
     this.practice.settings.camera='Plate'
     this.canvas=panel.querySelector('canvas')
+    this.info=panel.querySelector('.study-info')
     this.ctx=this.canvas.getContext('2d')
     this.view=Object.assign(new PitchView(),{w:1960*16/9,h:1960})
     this.slider=panel.querySelector('input')
     this.clock=panel.querySelector('output')
     this.play=panel.querySelector('[data-study="play"]')
     this.toggle=panel.querySelector('[data-study="grip"]')
+    this.camera='plate'
     this.speed=.25
     this.pos=0
     this.fromStart=true
@@ -87,6 +99,8 @@ export class DeliveryStudy{
     practice.useProfile(id,{blind:false})
     this.pitch=makePitch({...practice.pitchOptions,seed:.5})
     this.view.configure(practice.settings,this.pitch)
+    const plant=pitcherFrame(this.view,{pitch:this.pitch,t:plantTime(this.pitch.motion)},0)
+    this.stride=feet(plant.p.leadAnkle.z*this.pitch.stature)
     this.profile=profile
     this.example=grips[this.pitch.id]
     this.toggle.hidden=!this.example
@@ -101,9 +115,7 @@ export class DeliveryStudy{
     this.grip=grip
     const {profile,panel,slider,canvas}=this
     canvas.parentElement.classList.toggle('inspect',grip)
-    canvas.setAttribute('aria-label',grip?this.example.title+'. Drag to rotate.':'Pitching motion from behind home plate')
-    panel.querySelector('.study-info').textContent=grip?this.example.title:
-      `${profile.hand}HP · ${Math.floor(profile.height/12)}′${profile.height%12}″ · ${profile.armSlot}° slot`
+    panel.querySelector('.study-camera').hidden=grip
     panel.querySelector('.note').textContent=grip?this.example.cue:profile.cue
     panel.querySelector('.timeline').hidden=grip
     panel.querySelector('.angles').hidden=!grip
@@ -113,6 +125,22 @@ export class DeliveryStudy{
     slider.setAttribute('aria-label',label)
     slider.min=grip?-180:-Math.round(this.windup*1000)
     slider.max=grip?180:end
+    this.setCamera(this.camera)
+  }
+  setCamera(camera){
+    this.camera=camera
+    const side=camera==='side'
+    const {profile,info}=this
+    info.textContent=this.grip?this.example.title:
+      `${profile.hand}HP · ${Math.floor(profile.height/12)}′${profile.height%12}″ · ${profile.armSlot}° slot`
+    info.title=side&&!this.grip?'Stride from rubber to lead ankle at plant. Gap between ankles toward home plate.':''
+    this.canvas.parentElement.classList.toggle('side',side&&!this.grip)
+    this.canvas.parentElement.classList.toggle('left',this.pitch.hand==='L')
+    const label=side?'Pitching motion from the throwing side with a scale in feet':'Pitching motion from behind home plate'
+    this.canvas.setAttribute('aria-label',this.grip?this.example.title+'. Drag to rotate.':label)
+    for(const button of this.panel.querySelectorAll('.study-camera button')){
+      button.setAttribute('aria-pressed',button.dataset.study===camera)
+    }
     this.render()
   }
   pause(){
@@ -133,6 +161,10 @@ export class DeliveryStudy{
   }
   click(el){
     switch(el.dataset.study){
+      case 'plate':
+      case 'side':
+        this.setCamera(el.dataset.study)
+        break
       case 'grip':
         this.setGrip(!this.grip)
         break
@@ -140,9 +172,10 @@ export class DeliveryStudy{
         this.angle=Number(el.dataset.angle)
         this.render()
         break
+      case 'plant':
       case 'release':
         this.pause()
-        this.pos=0
+        this.pos=el.dataset.study==='plant'?Math.round(plantTime(this.pitch.motion)*1000):0
         this.fromStart=false
         this.render()
         break
@@ -182,6 +215,13 @@ export class DeliveryStudy{
     }
     this.clock.textContent=(ms>0?'+':'')+ms+' ms'
     const t=deliveryTime(pos/1000,this.windup,pitch.motion)
+    if(this.camera==='side'){
+      const frame=pitcherFrame(view,{pitch,t},0)
+      const {plant,leadAnkle,driveAnkle}=frame.p
+      const gap=feet(Math.abs(leadAnkle.z-driveAnkle.z)*pitch.stature)
+      this.info.textContent='Stride '+this.stride+(t>=plant?' · Ankle gap '+gap:'')
+      return drawStride(ctx,frame,pitch,t)
+    }
     // Crop the same camera around the rubber. The backdrop in panels.css
     // uses the same 1960px-high field and places the rubber at y = 411.
     ctx.translate(320-view.w/2,411-view.h*.552)

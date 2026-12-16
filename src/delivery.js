@@ -49,30 +49,30 @@ const body=[
   [-.73,   -5,36,  4,     59, 67,  4, -1],
   [-.58,   -6,37,  5,     87, 88,  1, -2],
   [-.49,   -6,37,  6,     94, 94, -1, -2],
-  [-.37,   -5,35,  9,     85, 90, -3, -4],
-  [-.27,   -4,31, 15,     75, 85, -5, -5],
-  [-.19,   -4,26, 23,     59, 82, -7, -4],
-  [-.142,  -4,23, 29,     39, 72, -7,  0],
-  [-.09,   -4,24, 33,     16, 51, -1,  6],
-  [-.05,   -4,25, 36,      1, 28, 10, 12],
-  [-.022,  -4,27, 38.5,   -9,  9, 22, 15],
-  [0,      -4,28.7,41,   -15, -7, 31, 16],
-  [.035,   -3,29.5,44,   -24,-32, 46, 17],
-  [.09,    -1,31, 48,    -37,-56, 65, 16],
-  [.17,     2,32, 51,    -52,-68, 77, 13],
-  [.24,     3,33, 52,    -55,-62, 73, 10],
+  [-.37,   -5,35,9.5,     85, 90, -3, -4],
+  [-.27,   -4,31, 18,     75, 85, -5, -5],
+  [-.19,   -4,26,27.5,     59, 82, -7, -4],
+  [-.142,  -4,23, 34,     39, 72, -7,  0],
+  [-.09,   -4,24,37.5,     16, 51, -1,  6],
+  [-.05,   -4,25, 40,      1, 28, 10, 12],
+  [-.022,  -4,27,   42,   -9,  9, 22, 15],
+  [0,      -4,28.7,44,   -15, -7, 31, 16],
+  [.035,   -3,29.5,47,   -24,-32, 46, 17],
+  [.09,    -1,31, 51,    -37,-56, 65, 16],
+  [.17,     2,32,53.5,    -52,-68, 77, 13],
+  [.24,     3,33,53.5,    -55,-62, 73, 10],
   [.35,     4,33, 53,    -43,-46, 56,  8],
   [.48,     2,32, 53,    -24,-24, 33,  6],
   [.62,    -2,30, 52,      0, -6, 17,  3],
   [.77,    -4,30, 48,     11,  5, 10,  0],
-  [.95,    -3,31, 34,     34, 24,  5, -1],
-  [1.10,    2,32, 22,     22, 18,  5,  0],
+  [.95,    -3,31, 40,     34, 24,  5, -1],
+  [1.10,    2,32, 26,     22, 18,  5,  0],
   [1.31,    0,35,  6,     15, 19,  6,  0],
   [1.5,     0,36,  3,     18, 23,  5,  0]
 ]
 
-// Ankle centres and cleat yaw / toe-down pitch. The stride foot stays in
-// one place from landing through the high kick. The recovery has two steps.
+// Ankle centres and cleat yaw / toe-down pitch. Hold the lead foot
+// through the high kick and first step back toward the rubber.
 const stride=[
   [-1,     6, 3,  6, 10, 0],
   [-.86,   6, 3,  6, 10, 0],
@@ -80,35 +80,38 @@ const stride=[
   [-.59,  -7,25, 15,-81,66],
   [-.5,   -9,29, 15,-88,71],
   [-.4,   -8,24, 17,-78,60],
-  [-.32,  -6,14, 25,-55,48],
-  [-.23,   1, 8, 43,-39,28],
-  [-.175,  4, 3, 54,-14, 8],
-  [-.142,  5,-1, 57, -5,-4],
-  [-.124,  5,-1, 57, -5, 0],
-  [.775,   5,-1, 57, -5, 0],
-  [.92,   10, 6, 42, 10,25],
-  [1.077,  7, 2, 20, 19, 0],
-  [1.26,   7, 2, 20, 19, 0],
-  [1.36,   7, 6, 13, 16,14],
-  [1.48,   6, 3,  6, 10, 0]
+  [-.32,  -6,14,26.5,-55,48],
+  [-.23,   1, 8,46.5,-39,28],
+  [-.175,  4, 3, 58,-14, 8],
+  [-.142,  5,-1.27, 61, -5,-4],
+  [-.124,  5,-1.27, 61, -5, 0],
+  [.96,      5,-1.27, 61, -5, 0],
+  [1.06,    10, 6, 40, 10,25],
+  [1.164,    7,1.11, 27, 19, 0],
+  [1.32,     7,1.11, 27, 19, 0],
+  [1.402,    7, 6, 13, 16,14],
+  [1.49,     6, 3,  6, 10, 0]
 ]
 const push=[
   [-1,    -6, 3,  0,-78, 0],
   [-.205, -6, 3,  0,-78, 0],
   [-.146, -6, 5,  1,-76,15],
-  [-.10,  -6, 8,  4,-69,44],
-  [-.05,  -7, 9, 10,-58,65],
-  [0,     -9,10, 16,-52,72],
-  [.06,  -14,17, 21,-60,86],
-  [.12,  -16,32, 25,-69,102],
-  [.195, -19,43, 32,-37,126],
-  [.26,  -19,42, 36,-28,129],
-  [.37,  -20,31, 42,-41,99],
-  [.5,   -20,12, 43,-42,58],
-  [.61,  -14, 0, 44,-18, 0],
-  [.996, -14, 0, 44,-18, 0],
-  [1.155,-12, 7, 24,-47,22],
-  [1.31,  -6, 3,  0,-78, 0]
+  [-.10,  -6, 8,  3,-69,44],
+  [-.05,  -7, 9,  8,-58,65],
+  [0,     -9,10, 14,-52,72],
+  [.06,  -14,17, 19,-60,86],
+  [.12,  -16,32, 22,-69,102],
+  [.195, -19,43, 25,-37,126],
+  [.26,  -19,42, 28,-28,129],
+  [.37,  -20,31, 32,-41,99],
+  [.5,   -20,12, 36,-42,58],
+  [.61,  -14,.27, 39,-18, 0],
+  [.788,   -14,.27, 39,-18, 0],
+  [.874,   -13, 5, 33,-18,14],
+  [.96,    -12,1.11, 27,-18, 0],
+  [1.164,  -12,1.11, 27,-18, 0],
+  [1.244,  -10, 6, 14,-48,20],
+  [1.32,    -6, 3,  0,-78, 0]
 ]
 
 // Intersect two spheres at a chosen bend plane. No frame history is
@@ -123,8 +126,20 @@ function shoe(yaw,dip){
   return {toe:pt(sin(yaw)*cos(dip),-sin(dip),cos(yaw)*cos(dip)),right:pt(cos(yaw),0,-sin(yaw))}
 }
 
+// Ease into the shorter reach over a small distance. A sharp minimum
+// here would snap a knee straight when the two lengths meet.
+function shorter(a,b,width=1.5){
+  return Math.min(a,b)-Math.max(0,width-Math.abs(a-b))**2/(4*width)
+}
+
+const thigh=17.9,shin=17.7
+function reachSquared(bend){
+  return thigh*thigh+shin*shin+2*thigh*shin*cos(bend)
+}
+
 function trunk(t,slot,coach,idle,tracking,style,shift=0){
   const [x,y,z,hips,turn,flex,tilt]=channels(style.body,t)
+  const plant=plants.get(style)
   let [ax,ay,az,yaw,pitch]=channels(style.stride,t)
   let [bx,by,bz,twist,roll]=channels(style.push,t)
   const load=ramp(t,-.32,-.045)*ramp(t,.23,.035)
@@ -157,11 +172,14 @@ function trunk(t,slot,coach,idle,tracking,style,shift=0){
     drive.y-=25*kick
     roll-=57*kick
   }
-  // Clearance under the two front spikes and toe of a tilted shoe.
-  // On a short step the ankle travels lower and needs to roll earlier.
+  // Pivot on the back spikes under load. As the heel comes up the
+  // contact patch moves from the ball of the foot onto the toe.
+  const scrape=ramp(t,plant-.17,plant-.05)*ramp(t,.066,-.014)
   for(const [ankle,dip] of [[lead,pitch],[drive,roll]]){
     const sole=Math.max(9.35*sin(dip)+1.67*cos(dip),8.12*sin(dip)+2.8*cos(dip),3)
-    ankle.y=Math.max(ankle.y,sole-.07*ankle.z)
+    const floor=sole-.07*ankle.z
+    ankle.y=Math.max(ankle.y,floor)
+    if(ankle===drive)ankle.y=mix(ankle.y,floor,scrape)
   }
 
   // Clear the sightline for a long batted ball with a two-step shuffle.
@@ -179,23 +197,32 @@ function trunk(t,slot,coach,idle,tracking,style,shift=0){
     }
   }
 
-  // Let the pelvis settle between the two planted cleats. When the rear
-  // foot unloads, drag the toe forward along the dirt before lifting it.
-  const thigh=17.9,shin=17.7,max=thigh+shin-.055
+  // Absorb the plant on a flexed knee, then post up over the same
+  // cleat. The heel can peel off the rubber while the front leg braces.
   const driveHip=add(hip,axis,-3.8),leadHip=add(hip,axis,3.8)
-  function settle(h,f){
+  const contact=ramp(t,plant-.11,plant-.025)*ramp(t,.34,.13)
+  const extend=ramp(t,plant+.01,.016)
+  const leadReach=reachSquared(8+contact*(26-15*extend))
+  const driveReach=reachSquared(8+contact*(20-10*extend)+17*kick)
+  function settle(h,f,reach){
     const dz=h.z-f.z,dx=h.x-f.x
-    return f.y+Math.sqrt(Math.max(.1,max*max-dx*dx-dz*dz))
+    return f.y+Math.sqrt(Math.max(.1,reach-dx*dx-dz*dz))
   }
-  if(t>-.17&&t<.57){
-    const delta=sub(driveHip,drive)
-    const drag=Math.sqrt(Math.max(.1,max*max-delta.x**2-delta.y**2))
-    drive.z+=Math.max(0,delta.z-drag)
+  hip.y=shorter(hip.y,settle(leadHip,lead,leadReach))
+  // The back toe trails the pelvis. Drag it only as far as the leg
+  // requires, then hand off to the pitcher's own recovery step.
+  const drag=ramp(t,plant-.09,plant)*ramp(t,down,fall)
+  if(drag>0){
+    const span=Math.sqrt(Math.max(.1,driveReach-(hip.y-drive.y)**2-(driveHip.x-drive.x)**2))
+    const dz=driveHip.z-drive.z
+    const slide=drag*(dz-shorter(dz,span,2.5))
+    drive.z+=slide
+    drive.y-=.07*slide*scrape
   }
-  hip.y=Math.min(hip.y,settle(leadHip,lead),settle(driveHip,drive))
+  hip.y=shorter(hip.y,settle(driveHip,drive,driveReach))
   driveHip.y=leadHip.y=hip.y
-  const [rock,top,extend,drop]=style.kneeLift
-  const lift=ramp(t,rock,top)*ramp(t,extend,drop)
+  const [rock,top,straighten,drop]=style.kneeLift
+  const lift=ramp(t,rock,top)*ramp(t,straighten,drop)
   const brace=ramp(t,-.44,-.14)*ramp(t,.95,.68)
   const drivePole=pt(-1+.86*brace,-1.62*kick,.29+.85*ramp(t,-.19,.05)*ramp(t,1.5,1.2)-.77*kick)
   const leadPole=pt(.32-1.42*lift-.25*brace, .27*lift,1-.72*lift)
@@ -215,7 +242,7 @@ function trunk(t,slot,coach,idle,tracking,style,shift=0){
   const chest=add(hip,spine,20.65+.18*breath)
   const shoulder=add(chest,shoulders,-8.05),gloveShoulder=add(chest,shoulders,8.05)
   const head=add(chest,unit(add(spine,up,.22+.43*kick)),9.75)
-  return {t,coach,hip,driveHip,leadHip,driveKnee,leadKnee,driveAnkle:drive,leadAnkle:lead,
+  return {t,coach,plant,hip,driveHip,leadHip,driveKnee,leadKnee,driveAnkle:drive,leadAnkle:lead,
     driveToe:b.toe,driveRight:b.right,leadToe:a.toe,leadRight:a.right,
     chest,head,shoulder,gloveShoulder,spine,shoulders,step,breath,coil}
 }
@@ -279,6 +306,15 @@ const standard={body,stride,push,fielding,circle,split:[-.38,-.30],
 const motions=new Map(Object.entries({
   ryan,martinez,maddux,rivera,johnson,koufax,glavine,halladay,niekro,gibson,sutter,hubbell,hoffman
 }))
+
+// The final stride key before release is the first fully planted pose.
+const plants=new Map([standard,...motions.values()].map(style=>
+  [style,style.stride.findLast(key=>key[0]<0)[0]]))
+
+// Round forward to the next study tick so the stop never precedes plant.
+export function plantTime(motion){
+  return Math.ceil(plants.get(motions.get(motion)??standard)*200)/200
+}
 
 // Stretch the early gather to fit the selected windup. Ease the rate back
 // to 1× before the arm comes through, keeping the release on its own clock.
@@ -390,7 +426,9 @@ function releaseFrame(slot,coach,aim,style){
   const z=start.shoulder.z+Math.sqrt(Math.max(.01,reach*reach-dx*dx-dy*dy))
   const ball=pt(x,y,z)
   const elbow=hinge(start.shoulder,ball,throwingPole(slot,unit(sub(ball,start.shoulder)),0),upper,lower+palm)
-  return {ball,shift,humerus:unit(sub(elbow,start.shoulder)),forearm:unit(sub(ball,elbow))}
+  const tip=add(start.driveAnkle,start.driveToe,9.35)
+  const dragEnd=add(tip,cross(start.driveToe,start.driveRight),-1.67)
+  return {ball,shift,dragEnd,humerus:unit(sub(elbow,start.shoulder)),forearm:unit(sub(ball,elbow))}
 }
 
 function throwingArm(p,slot,release,velocity,style){
@@ -454,6 +492,7 @@ export function delivery(t,{armSlot=55,idle=0,coach=false,tracking=null,aim=null
   p.knuckleball=grip==='knuckleball'
   p.cutter=grip==='cutter'
   p.releaseZ=release.ball.z
+  p.dragEnd=release.dragEnd
   p.armSlot=slot
   p.radius=radius
   field(p,style)

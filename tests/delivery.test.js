@@ -7,7 +7,7 @@ import { ROSTER } from '../src/roster.js'
 import { TRACKED } from '../src/statcast.js'
 import { Mesh, length, sub, dot, unit, stride, pt } from '../src/mesh.js'
 import { pitchingGlove, throwingHand } from '../src/moundArms.js'
-import { delivery, deliveryTime } from '../src/delivery.js'
+import { delivery, deliveryTime, plantTime } from '../src/delivery.js'
 import { buildPitcher, pitcherFrame, moundPoint } from '../src/pitcher.js'
 
 const dist=(a,b)=>length(sub(a,b))
@@ -170,6 +170,52 @@ test('leg lift, hip lead, brace and kick occur in sequence, with a shorter strid
     assert.ok(delivery(0,{armSlot,coach:true}).leadAnkle.z<launch.leadAnkle.z-10)
     assert.ok(delivery(-.5,{armSlot,coach:true}).leadKnee.y<top.leadKnee.y)
     near(dist(set.chest,at(1.5).chest),0)
+  }
+})
+
+test('the stride absorbs the landing and braces at release with the back foot still trailing',()=>{
+  // Joint positions are normalized to a 72-inch pitcher, before the
+  // renderer scales for stature and mirrors left-handed deliveries.
+  for(const profile of [{},{coach:true},...filmed]){
+    const {motion,coach}=profile
+    const at=t=>delivery(t,profile)
+    const gap=p=>p.leadAnkle.z-p.driveAnkle.z
+    const plant=plantTime(motion)
+    const planted=at(plant),release=at(0)
+    for(const windup of [1,2.5])near(deliveryTime(plant,windup,motion),plant)
+    assert.ok(planted.leadAnkle.z >= (coach?40:54),motion)
+    assert.ok(planted.driveAnkle.z<10,motion)
+    assert.ok(release.hip.z>planted.hip.z+4&&release.hip.y>planted.hip.y+3,motion)
+    for(const leg of ['drive','lead']){
+      const span=p=>dist(p[leg+'Hip'],p[leg+'Ankle'])
+      assert.ok(span(release)>span(planted),motion+' '+leg+' knee should extend')
+    }
+    for(let ms=Math.round(plant*1000);ms<=200;ms+=5){
+      const p=at(ms/1000)
+      near(dist(p.leadAnkle,planted.leadAnkle),0)
+      near(dist(p.leadToe,planted.leadToe),0)
+      if(ms<=0)assert.ok(gap(p)>(coach?30:40),motion+' at '+ms)
+      else assert.ok(gap(p)>20,motion+' at '+ms)
+    }
+    // Back spikes skim the mound as the arm comes through.
+    assert.ok(Math.abs(release.dragEnd.y+.07*release.dragEnd.z)<.5,motion)
+  }
+})
+
+test('the feet stay staggered through the finish except for late crossover steps',()=>{
+  for(const profile of [{},{coach:true},...filmed]){
+    const {motion,coach}=profile
+    const gap=t=>{
+      const p=delivery(t,profile)
+      return p.leadAnkle.z-p.driveAnkle.z
+    }
+    if(motion==='martinez'||motion==='gibson'){
+      assert.ok(gap(.3)>15&&gap(.8)<0,motion)
+      continue
+    }
+    for(let ms=250;ms<=1000;ms+=5){
+      assert.ok(gap(ms/1000)>=(coach?14:18),motion+' at '+ms)
+    }
   }
 })
 
