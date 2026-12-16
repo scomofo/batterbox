@@ -9,6 +9,7 @@ import { guide, lesson } from './guide.js'
 import { trajectory } from './trajectory.js'
 import { locations, pitchNames, profileSize, heights } from './practice.js'
 import baseball from './baseball.svg'
+import audioCredits from './audioCredits.html?raw'
 import { DeliveryStudy, studyMarkup } from './study.js'
 import { BoxPanel, boxMarkup, boxSummary } from './boxPanel.js'
 import './panels.css'
@@ -281,7 +282,8 @@ export class Panels {
       range('volume',s.volume,'Volume','%',0,100)+
       toggle('umpire',s.umpire,'Umpire voice')+
       [['auto','Auto pitch every 3.5 seconds'],['tips','Pitch recognition tips'],['vibration','Controller vibration'],['bat','Show hitter and bat'],['gloves','Gloves in first person'],['zone','Strike zone'],['aim','Aim reticle'],['trail','Ball trail · Standard cameras'],['calibratedTrail','Pitch trail · Calibrated camera'],['fadeGuides','Fade guides during calibrated pitches']].map(([k,l])=>toggle(k,s[k],l)).join('')+
-      link('tune',icon('sliders')+' Pitch settings')+link('roster',icon('shirt')+' Pitcher profiles')+link('guide',icon('book')+' Pitch recognition tips')
+      link('tune',icon('sliders')+' Pitch settings')+link('roster',icon('shirt')+' Pitcher profiles')+link('guide',icon('book')+' Pitch recognition tips')+
+      audioCredits
   }
   selectLesson(id,redraw=true){
     const list=this.el.querySelector('.lesson-list')

@@ -305,7 +305,7 @@ function atPlate(now){
   const {pitch,swing}=game
   const r=game.result=evaluateSwing(pitch,swing)
   if(!r.contact){
-    audio.catchBall(pitch.plateMph)
+    audio.catchBall(pitch.plateMph, pitch.seed)
     complete()
     return
   }
@@ -317,7 +317,7 @@ function atPlate(now){
   if(!replay)flightStarted=now
   game.t=impactTime(pitch)
   root.classList.add('in-play')
-  audio.contact(r)
+  audio.contact(r, pitch, swing)
   if(settings.vibration&&!replay)pad.vibrate(r.quality)
 }
 function advanceFlight(now){
@@ -352,7 +352,7 @@ function complete(){
   game.record=record
   const {call,count}=record
   const ruling=umpireCall(record)
-  if(ruling && settings.umpire)audio.umpire(ruling)
+  if(ruling && settings.umpire)audio.umpire(ruling, pitch.seed, r.swung)
   game.result.call=call
   score()
   const verdict=call||r.outcome

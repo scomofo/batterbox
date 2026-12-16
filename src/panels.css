@@ -24,6 +24,8 @@
 .row>.switch { margin-left:auto; }
 .row:last-child, .panel-link:last-child, .profile:last-child { border-bottom:0; }
 .panel-body .note { color:var(--muted); margin:.9rem 0; font-size:.86rem; line-height:1.48; font-weight:430; }
+.audio-credits summary { cursor:pointer; }
+.audio-credits a { color:var(--accent); }
 .tips-heading { font-size:.8rem; color:var(--muted); }
 .choose { font-weight:680; font-size:1.06rem; }
 .row select { margin-left:auto; background:#202c3a; padding:.45rem .6rem; border-radius:.5rem; border:1px solid var(--line); font-size:.9rem; min-width:7.8rem; }

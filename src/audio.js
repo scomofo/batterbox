@@ -2,16 +2,25 @@ import ball from './calls/ball.mp3?inline'
 import strike from './calls/strike.mp3?inline'
 import ballFour from './calls/ball-four.mp3?inline'
 import strikeThree from './calls/strike-three.mp3?inline'
+import wood1 from './impacts/wood-1.wav?inline'
+import wood2 from './impacts/wood-2.wav?inline'
+import wood3 from './impacts/wood-3.wav?inline'
+import wood4 from './impacts/wood-4.wav?inline'
+import mitt1 from './impacts/mitt-1.wav?inline'
+import mitt2 from './impacts/mitt-2.wav?inline'
+import mitt3 from './impacts/mitt-3.wav?inline'
+import { contactSound } from './contactSound.js'
 
 // Short, inharmonic resonances give leather and maple different impact sounds.
 // All timing is on the audio clock, independent of the display frame rate.
 const random = (lo, hi) => lo + Math.random() * (hi - lo)
 const clamp = n => Math.min(1, Math.max(0, n))
-const calls = { ball, strike, 'ball-four': ballFour, 'strike-three': strikeThree }
+const clips = { ball, strike, 'ball-four': ballFour, 'strike-three': strikeThree,
+  wood1, wood2, wood3, wood4, mitt1, mitt2, mitt3 }
 
 // Vite embeds the clips directly in the standalone game. Decode once on the
 // first input so the mitt and voice can share the same audio clock.
-async function decodeCall(context, url) {
+async function decodeClip(context, url) {
   const raw = atob(url.slice(url.indexOf(',') + 1))
   const bytes = Uint8Array.from(raw, c => c.charCodeAt(0))
   return context.decodeAudioData(bytes.buffer)
@@ -66,15 +75,16 @@ export class BallparkAudio {
         const c = this.context = new Audio({ latencyHint: 'interactive' })
         this.master = gainNode(c, c.destination, 0)
         this.effects = gainNode(c, this.master)
-        this.effects.connect(stadium(c, this.master))
-        this.calls = new Map()
-        for (const [name, url] of Object.entries(calls)) {
+        this.room = stadium(c, this.master)
+        this.effects.connect(this.room)
+        this.clips = new Map()
+        for (const [name, url] of Object.entries(clips)) {
           const clip = {}
-          clip.pending = decodeCall(c, url).then(buffer => {
+          clip.pending = decodeClip(c, url).then(buffer => {
             clip.buffer = buffer
             return buffer
           }).catch(() => null)
-          this.calls.set(name, clip)
+          this.clips.set(name, clip)
         }
         this.noise = c.createBuffer(1, Math.floor(c.sampleRate * 3.7), c.sampleRate)
         const samples = this.noise.getChannelData(0)
@@ -209,17 +219,46 @@ export class BallparkAudio {
     this.sound(t + 0.07, 0.16, 0.07, 1820, 610, { noiseQ: 1.8, attack: 0.055 })
   }
 
-  catchBall(mph = 95) {
+  // Impacts must start on the collision frame. If decoding hasn't finished,
+  // use the synthesized layer alone instead of playing a late sample.
+  impact(name, t, { gain, rate, highpass, lowpass, reflection }) {
+    const buffer = this.clips.get(name)?.buffer
+    if (!buffer) return false
+    const c = this.context
+    const source = c.createBufferSource()
+    source.buffer = buffer
+    source.playbackRate.value = rate
+    let output = source
+    for (const [type, hz] of Object.entries({ highpass, lowpass })) {
+      if (!hz) continue
+      const filter = c.createBiquadFilter()
+      filter.type = type
+      filter.frequency.value = Math.min(hz, c.sampleRate * .48)
+      filter.Q.value = -3
+      output = output.connect(filter)
+    }
+    const dry = gainNode(c, this.effects, gain)
+    output.connect(dry)
+    // Hard contact carries into the stands. Keep the extra reflections
+    // local to the crack so the pitch and umpire keep their own space.
+    if (reflection) dry.connect(gainNode(c, this.room, reflection))
+    source.start(t)
+    return true
+  }
+
+  catchBall(mph = 95, seed = .5) {
     if (!this.audible) return
     this.stopPitch()
     const t = this.context.currentTime
-    const v = 0.51 + 0.52 * clamp((mph - 35) / 60)
-    // The leather snaps first, then the pocket compresses and the mitt closes.
-    this.sound(t, 0.052, 0.58 * v, 3050, 820, { noiseQ: 0.78, attack: 0.0004 })
-    this.sound(t + 0.001, 0.118, 0.39 * v, random(174, 195), 58)
-    this.sound(t + 0.002, 0.088, 0.21 * v, 425, 146)
-    this.sound(t + 0.009, 0.089, 0.43 * v, 1320, 390, { noiseQ: 0.71 })
-    this.sound(t + 0.023, 0.094, 0.15 * v, 2900, 1610, { noiseQ: 1.2 })
+    const speed = clamp((mph - 35) / 60)
+    const take = 1 + Math.floor(Math.abs(seed % 1) * 3)
+    const sampled = this.impact('mitt' + take, t, {
+      gain: .36 + .32 * speed, rate: .88 + .14 * speed, lowpass: 2900 + 5400 * speed,
+    })
+    // Give the pocket a little more depth behind the snap of the leather.
+    const depth = (.5 + .5 * speed) * (sampled ? .13 : .39)
+    this.sound(t + .002, .118, depth, 154 + speed * 34, 58)
+    if (!sampled) this.sound(t, .083, depth * 1.5, 3050, 640, { noiseQ: .78, attack: .0004 })
   }
 
   fieldCatch({distance, sprayAngle}) {
@@ -246,43 +285,47 @@ export class BallparkAudio {
     this.sound(t + .008, .062, .092 * level, 3150, 1470, { noiseQ: 1.2, pan })
   }
 
-  async umpire(call) {
-    if (!this.audible || !this.calls?.has(call)) return
+  async umpire(call, seed = .5, swung = false) {
+    if (!this.audible || !this.clips?.has(call)) return
     const c = this.context
-    const when = c.currentTime + 0.16 // leave room for the clip's short consonant lead-in
+    const strike = call.startsWith('strike')
+    const punchOut = call === 'strike-three'
+    const variation = Math.abs(seed % 1)
+    const when = c.currentTime + (strike && !swung ? .19 : .135) + .06 * variation
     // Schedule a decoded voice on the audio clock before drawing the
     // hitter. Even awaiting a resolved promise would wait for that frame.
-    const clip = this.calls.get(call)
+    const clip = this.clips.get(call)
     const buffer = clip.buffer ?? await clip.pending
     if (!buffer || !this.audible || c !== this.context || c.currentTime > when + 0.15) return
     const voice = c.createBufferSource()
     voice.buffer = buffer
-    voice.playbackRate.value = random(0.98, 1.02)
-    voice.connect(gainNode(c, this.effects, call.startsWith('strike') ? 0.34 : 0.24))
-    voice.start(Math.max(when, c.currentTime + .01))
+    const t = Math.max(when, c.currentTime + .01)
+    const rate = .963 + .074 * ((variation * 7) % 1)
+    voice.playbackRate.setValueAtTime(rate, t)
+    voice.playbackRate.linearRampToValueAtTime(rate + .055 * (variation - .5), t + .39)
+    const gain = punchOut ? .41 : strike ? (swung ? .26 : .34) : call === 'ball-four' ? .27 : .21
+    voice.connect(gainNode(c, this.effects, gain))
+    // On a swinging strikeout, go straight to the recorded "You're out!"
+    voice.start(t, punchOut && swung ? .60 : 0)
   }
 
-  contact({ exitMph, quality, fair, sprayAngle = 0 } = {}) {
+  contact(result, pitch, swing) {
     if (!this.audible) return
     this.stopPitch()
     const t = this.context.currentTime
-    const power = clamp((exitMph || 0) / 110)
-    const volume = 0.55 + 0.67 * power
-    const pitch = random(0.96, 1.04) * (1.25 - 0.28 * clamp(quality || 0))
-    // A grazed pitch can still travel fast toward the catcher. Shorten
-    // the maple resonance as the deflection approaches straight back.
-    const graze = fair === false ? clamp((Math.abs(sprayAngle) - 45) / 70) : 0
-    const body = volume * (1 - .84 * graze)
-    this.sound(t, .036 - .018 * graze, .69 * volume, 3800 + 1200 * graze, 1650 + 900 * graze, { noiseQ: .74, attack: .00035 })
-    this.sound(t + .005, .088, .44 * body, 1380, 870, { noiseQ: 1.2 })
-    for (const [hz, gain, decay] of [[172, 0.21, 0.15], [525, 0.2, 0.11], [1230, 0.145, 0.078], [2250, 0.075, 0.055]]) {
-      this.sound(t, decay * (1 - .48 * graze), gain * body, hz * pitch, hz * pitch * .98)
+    const hit = contactSound(result, pitch, swing)
+    if (!this.impact('wood' + (hit.take + 1), t, hit)) {
+      this.sound(t, .041, hit.gain, 3950 * hit.rate, 1540, { noiseQ: .74, attack: .00035 })
     }
+    // The hand feels more bat vibration on off-center strikes. Keep these
+    // modes below the real transient, especially for light deflections.
+    this.sound(t + .003, .20, hit.body, 188 * hit.rate, 166 * hit.rate, { attack: .006 })
+    this.sound(t + .002, .175, hit.ring, 528 * hit.rate, 519 * hit.rate)
 
     const swell = this.crowd.gain
     swell.cancelScheduledValues(t)
     swell.setValueAtTime(swell.value, t)
-    swell.linearRampToValueAtTime(1 + power * (1 - .65 * graze), t + 0.35)
+    swell.linearRampToValueAtTime(1 + hit.swell, t + 0.35)
     swell.setTargetAtTime(1, t + 0.65, 0.64)
   }
 
@@ -305,8 +348,8 @@ export class BallparkAudio {
 
   destroy() {
     this.closed = true
-    this.calls?.clear()
+    this.clips?.clear()
     this.context?.close?.()?.catch(() => {})
-    this.context = this.master = this.crowd = this.effects = this.noise = this.incoming = null
+    this.context = this.master = this.crowd = this.effects = this.room = this.noise = this.incoming = null
   }
 }

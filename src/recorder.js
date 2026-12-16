@@ -45,13 +45,22 @@ function wordmark(c,width,height) {
   c.restore()
 }
 
-function scoreboard(pitch, result) {
-  const c = surface(1200, 240, true)
+// Keep attribution with exported clips, even when shared away from the game.
+function soundCredit({ result, settings }) {
+  if (result.contact) return 'Bat · CGEffex · freesound.org/s/93136 · CC BY 4.0 · edited'
+  if (!settings.umpire || result.call === 'Walk') return ''
+  const source = result.call === 'Strikeout' ? '504 + 506' : result.strike ? '504' : '505'
+  return `Umpire · Mike Koenig · SoundBible.com #${source} · CC BY 3.0 · edited`
+}
+
+function scoreboard(pitch, result, credit) {
+  const height = credit ? 142 : 120
+  const c = surface(1200, height * 2, true)
   c.scale(2, 2)
   c.fillStyle = '#0a1221ec'
   c.beginPath()
-  if (c.roundRect) c.roundRect(1, 1, 598, 118, 18)
-  else c.rect(1, 1, 598, 118)
+  if (c.roundRect) c.roundRect(1, 1, 598, height - 2, 18)
+  else c.rect(1, 1, 598, height - 2)
   c.fill()
   c.strokeStyle = '#ffffff36'
   c.stroke()
@@ -90,6 +99,11 @@ function scoreboard(pitch, result) {
     c.font = '600 25px "Barlow Condensed", sans-serif'
     c.fillText(value, x, 102, 600 / columns.length - 20)
   })
+  if (credit) {
+    c.fillStyle = muted
+    c.font = '500 12px Inter, sans-serif'
+    c.fillText(credit, 300, 127, 560)
+  }
   return c.canvas
 }
 
@@ -132,7 +146,7 @@ export class PitchRecorder {
       if (mime) options.mimeType = mime
       const recorder = new MediaRecorder(stream, options)
       const parts = []
-      const clip = { c, recorder, video: stream.getVideoTracks()[0], impactFrames: 0 }
+      const clip = { c, recorder, video: stream.getVideoTracks()[0], impactFrames: 0, hasAudio: !!detach }
       clip.done = new Promise(resolve => {
         recorder.ondataavailable = e => { if (e.data.size) parts.push(e.data) }
         recorder.onerror = e => { clip.error = e.error || new Error('Video encoding failed') }
@@ -195,9 +209,10 @@ export class PitchRecorder {
     c.drawImage(field,0,0,w,park.height)
     c.restore()
     if (game.result && !impact && showScore) {
-      clip.board ??= scoreboard(game.pitch, game.result)
+      clip.board ??= scoreboard(game.pitch, game.result, clip.hasAudio && this.audio.audible && soundCredit(game))
       const size = Math.min(width * 0.94, height * 0.9)
-      c.drawImage(clip.board, (width - size) / 2, height * 0.965 - size / 5, size, size / 5)
+      const h = size * clip.board.height / clip.board.width
+      c.drawImage(clip.board, (width - size) / 2, height * 0.965 - h, size, h)
     }
   }
 
