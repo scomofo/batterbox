@@ -1,4 +1,5 @@
 import { distanceLabel, playDistance } from './flight.js'
+import { impactTime } from './box.js'
 // Record only the game. No screen capture, device permissions or network uploads.
 const lime = '#c0fa37'
 const muted = '#c0cad7'
@@ -184,7 +185,7 @@ export class PitchRecorder {
       clip.impactStart ??= performance.now()
       clip.impactFrames++
     }
-    if (impact || Math.abs(game.t - game.pitch.duration) <= 0.16) clip.video.requestFrame?.()
+    if (impact || Math.abs(game.t - impactTime(game.pitch)) <= 0.16) clip.video.requestFrame?.()
     const { park, x, y, w } = clip
     const start=Math.max(0,Math.min(park.width-w,(park.width-w)/2+pan*w))
     c.save()

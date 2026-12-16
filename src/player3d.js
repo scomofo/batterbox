@@ -132,7 +132,7 @@ export function makeRenderer(gl,maps=playerMaps()){
     const side=p.mirror?-1:1
     if(last&&side===last.side&&scale===last.scale&&p.tau===.51&&last.pose.tau===.51&&
       Math.hypot(p.look-last.pose.look,p.tilt-last.pose.tilt)*scale<.065&&
-      p.head.y===last.pose.head.y)return composite(c,last)
+      p.head.y===last.pose.head.y&&p.boxIn===last.pose.boxIn&&p.boxUp===last.pose.boxUp)return composite(c,last)
     const start=performance.now()
     buildPlayer(m,p)
     // Supersample cloth and lettering as well as the silhouette. Drop

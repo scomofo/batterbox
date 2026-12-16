@@ -1,5 +1,6 @@
 import { releasePoint as physicalRelease, BALL_RADIUS, RUBBER_TO_FRONT, MOUND_HEIGHT } from './physics.js'
 import { Mesh,pt,add,cross } from './mesh.js'
+import { impactTime } from './box.js'
 import { delivery } from './delivery.js'
 import { sculptUniform } from './moundUniform.js'
 import { sculptLower } from './moundLegs.js'
@@ -112,7 +113,7 @@ export function pitcherFrame(view,game,now,pan=0){
   }
   const tracking=result?.fair&&result.distance>90?{
     side:result.sprayAngle<0?side:-side,
-    since:t-pitch.duration,
+    since:t-impactTime(pitch),
     returning:game.resetAt!=null?t-game.resetAt:0
   }:null
   const grip=id==='knuckleball'||(motion==='rivera'&&id==='cutter')?id:null

@@ -1,6 +1,7 @@
 import { contactInset } from './contactInset.js'
 import { plateScale } from './swing.js'
 import { groundSpeed } from './physics.js'
+import { impactTime } from './box.js'
 
 // Samples from the same physics integration are used for the sky, inset and
 // scoring. In particular, do not project a non-clearing ball through the wall.
@@ -76,23 +77,24 @@ function flightFrame(result,behind){
   if(cache.has(result))return cache.get(result)
   const end=result.wallTime??flightEnd(result)
   const start=result.flight(0), finish=result.flight(end)
-  const distance=p=>Math.hypot((p.x-start.x)/12,p.z)
+  const distance=p=>Math.hypot((p.x-start.x)/12,p.z-start.z)
+  const finishZ=finish.z-start.z
   const range=Math.max(.0001,distance(finish))
   const degrees=Math.abs(result.sprayAngle)
   const angle=result.sprayAngle*Math.PI/180
   const wallDepth=(result.wallDistance??330)*Math.cos(angle)
-  const camera=behind?112/12:4.5
+  const camera=(behind?112/12:4.5)+start.z
   const startFt=(start.y+30)/12, endFt=(finish.y+30)/12
   const low=grounder(result)
   const close=low?1:smooth((degrees-48)/30)
   const direct=low?1:smooth((degrees-70)/16)
   const depth=lerp(8,camera,close)
-  const fieldScale=(1+depth/Math.max(wallDepth,200))/(Math.max(0,finish.z)+depth)
+  const fieldScale=(1+depth/Math.max(wallDepth,200))/(Math.max(0,finishZ)+depth)
   // The same perspective drives the ball, its shadow and the pan. The
   // normalization cancels out for a side shot, even at exactly 90°.
   function lens(u,z){
     const wide=lerp(1.15/(1+.15*u),(range+112/12)/(range*u+112/12),.37)
-    const local=(Math.max(0,finish.z)+camera)/Math.max(.08*camera,camera+z)
+    const local=(Math.max(0,finishZ)+camera)/Math.max(.08*camera,camera+z)
     return lerp(wide,local,close)
   }
   // Fit a forward arc using the simulated height above its chord.
@@ -101,11 +103,11 @@ function flightFrame(result,behind){
   if(direct<1)for(let i=1;i<40;i++){
     const p=result.flight(i*end/40)
     const u=distance(p)/range
-    peak=Math.max(peak,((p.y+30)/12-lerp(startFt,endFt,u))*lens(u,p.z))
+    peak=Math.max(peak,((p.y+30)/12-lerp(startFt,endFt,u))*lens(u,p.z-start.z))
   }
   const dt=Math.min(.012,end)
   const fallSpeed=low?(result.flight(end-dt).y-finish.y)/(12*dt):0
-  const frame={range,fieldScale,startFt,endFt,peak,lens,finish,close,direct,low,camera,
+  const frame={range,fieldScale,startFt,endFt,peak,lens,start,finishZ,close,direct,low,camera,
     across:Math.sin(angle),along:Math.cos(angle),rebound:Math.min(7,fallSpeed*.32)}
   cache.set(result,frame)
   return frame
@@ -115,19 +117,20 @@ export function flightPoint(view, pitch, result, t){
   const end=flightEnd(result)
   const p=result.flight(Math.min(t,end))
   const {w,h,scale,center}=view
-  const {range,fieldScale,startFt,endFt,peak,lens,finish,close,direct,low,camera,
+  const {range,fieldScale,startFt,endFt,peak,lens,start:origin,finishZ,close,direct,low,camera,
     across,along,rebound}=flightFrame(result,view.behind)
   // Keep moving after a chop. Carry still ends at the first bounce.
   const roll=low?clamp(t-end,.46):0
   const run=roll?roll*(groundSpeed(result.exitMph,result.launchAngle)-3*roll):0
   const high=roll?roll*Math.max(0,rebound-16.087*roll):Math.max(0,(p.y+30)/12)
-  const sideways=(p.x-pitch.target.x)/12+run*across
-  const z=p.z+run*along
+  const sideways=(p.x-origin.x)/12+run*across
+  const z=p.z-origin.z+run*along
   const d=Math.hypot(sideways,z)
   const u=d/range
   const plate=h*(w/h<.95?.893:.987)
   const span=Math.max(w,h*1.58)
-  const startY=center.y-scale*pitch.target.y
+  const impact=origin.z?view.project(origin,pitch):null
+  const startY=impact?.y??center.y-scale*origin.y
   const zoom=camera/Math.max(.08*camera,camera+z)
   // Use one projection for both axes and the ball's ground shadow. The
   // chalk stays at 45 degrees. A shot past the camera never wraps around.
@@ -145,9 +148,10 @@ export function flightPoint(view, pitch, result, t){
   const lateral=sideways*factor*lerp(.566,halfWidth/Math.max(depth,.001),track)
   const follow=low?1:clamp(end/1.2)
   const pan=(span-w)*Math.max(-.5,Math.min(.5,lateral))*follow
-  const x=center.x+scale*pitch.target.x*lerp(1-k,zoom,close)*(1-track)+span*lateral-pan
+  const startX=impact?impact.x-center.x:scale*origin.x
+  const x=center.x+startX*lerp(1-k,zoom,close)*(1-track)+span*lateral-pan
 
-  const start=plateScale(view)*1.45
+  const start=impact?.r??plateScale(view)*1.45
   const minimum=Math.min(start,Math.max(2.2,h*.0035))
   const size=lerp(camera/(camera+d),zoom,close)
   const r=Math.hypot(minimum,Math.sqrt(start**2-minimum**2)*size)
@@ -157,23 +161,23 @@ export function flightPoint(view, pitch, result, t){
   let y=local
   if(direct<1){
     const wallScale=h*.025/8
-    const groundEnd=plate-h*.482*finish.z*fieldScale
+    const groundEnd=plate-h*.482*finishZ*fieldScale
     const endY=groundEnd-endFt*wallScale
     const clearance=Math.min(startY,endY)-h*.15
-    const vertical=Math.max(wallScale,(plate-startY)/startFt*camera/(camera+finish.z))
+    const vertical=Math.max(wallScale,(plate-startY)/startFt*camera/(camera+finishZ))
     const arcScale=Math.min(vertical,Math.max(0,clearance)/Math.max(1,peak))
     const rise=(high-lerp(startFt,endFt,u))*perspective
     const field=lerp(startY,endY,k)-rise*arcScale
     y=lerp(field,local,direct)
   }
   // Fade the physical contact-plane shadow into the park's painted dirt.
-  const shadow=view.lens?lerp(center.y+30*scale,ground,smooth(d/8)):ground
+  const shadow=view.lens?lerp(impact?.ground??center.y+30*scale,ground,smooth(d/8)):ground
   return {x,y,r,d,high,ground:shadow,pan,seconds:Math.min(t,end)+roll,behindCamera:z<=-.92*camera}
 }
 
 function displayTime(game){
   const {result:r,flightTime}=game
-  if(grounder(r)&&flightTime>=flightEnd(r))return Math.max(flightTime,game.t-game.pitch.duration)
+  if(grounder(r)&&flightTime>=flightEnd(r))return Math.max(flightTime,game.t-impactTime(game.pitch))
   return flightTime
 }
 
@@ -383,7 +387,7 @@ export function drawFlightChart(c,view,game){
   const {result,pitch,flightTime}=game
   if(flightTime<=0)return
   const point=t=>flightPoint(view,pitch,result,t)
-  const elapsed=game.t-pitch.duration
+  const elapsed=game.t-impactTime(pitch)
   const end=flightEnd(result)
   if(!result.fair||grounder(result)){
     const opacity=clamp((elapsed-.16)/.13)

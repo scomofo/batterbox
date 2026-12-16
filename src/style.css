@@ -60,7 +60,7 @@ nav { display:flex; align-items:center; gap:.68rem }
   border-radius:100px; background:#0a1221a8; backdrop-filter:blur(16px);
   box-shadow:0 3px 12px #0a132614,inset 0 0 0 1px #ffffff26;
 }
-.controls { padding:0 1.15rem; font-size:.95rem; font-weight:600; gap:.65rem; }
+.controls { padding:0 .8rem; font-size:.95rem; font-weight:600; gap:.52rem; }
 .controls svg { width:1.6rem; height:1.6rem; }
 .status { display:none; background:var(--accent); box-shadow:0 0 7px #bafd3390; width:.48rem; height:.48rem; border-radius:100%; }
 .connected .status { display:block }
@@ -373,6 +373,13 @@ kbd { display:inline-grid; place-content:center; height:1.58rem; min-width:1.58r
 #result .arrival { color:var(--accent); font-variant-numeric:tabular-nums; }
 @media (max-width:1220px) { #lab span { display:none; } #lab { padding:0; } }
 @media (max-width:680px) { #lab { display:none; } }
+#box.adjusted { color:var(--accent); box-shadow:inset 0 0 0 1px #bcf943ab; }
+#game.calibrated #controls span { display:none; }
+#game.calibrated #controls { padding:0; }
+@media (max-width:1280px) { #game.calibrated #lab span { display:none; } #game.calibrated #lab { padding:0; } }
+@media (max-width:1370px) { #controls span { display:none; } #controls { padding:0; } }
+@media (max-width:1040px) { #box span { display:none; } #box { padding:0; } }
+@media (max-width:720px) { #box { display:none; } }
 @media (min-width:800px) {
   #game.calibrated.live .play { left:auto; right:0; transform:none; }
   #game.calibrated.live #stopAuto { bottom:calc(var(--bottom) + 8rem); }

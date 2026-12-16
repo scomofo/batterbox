@@ -6,6 +6,8 @@ import { Mesh, stride, add, sub, dot, unit } from '../src/mesh.js'
 import { flightClock, flightEnd, flightPoint, grounder, playDistance } from '../src/flight.js'
 import { evaluateSwing, makePitch } from '../src/physics.js'
 import { trajectory } from '../src/trajectory.js'
+import { PitchView } from '../src/scene.js'
+import { barrel } from '../src/practice.js'
 
 function viewport(w=1280,h=720) {
   const portrait=w/h<.95
@@ -13,6 +15,56 @@ function viewport(w=1280,h=720) {
 }
 
 const close=(actual,expected,tolerance=.0001)=>assert.ok(Math.abs(actual-expected)<tolerance,actual+' vs '+expected)
+
+test('the first-person load follows the batter and mirrors on the other side',()=>{
+  const view=Object.assign(new PitchView(),{w:1280,h:720})
+  function load(batter,boxIn,boxUp){
+    const settings={batter,boxIn,boxUp,camera:'Eyes'}
+    view.configure(settings)
+    return swingPose(view,{settings,t:-1},0)
+  }
+  for(const boxUp of [-12,0,8]){
+    const away=load('R',-8,boxUp),near=load('R',8,boxUp)
+    assert.ok(near.x>away.x)
+    close(near.x+load('L',8,boxUp).x,view.w)
+    close(away.x+load('L',-8,boxUp).x,view.w)
+  }
+  assert.ok(load('R',0,-12).len>load('R',0,8).len)
+})
+
+test('first-person hits and misses pass through their own depth with a rigid grip',()=>{
+  const view=Object.assign(new PitchView(),{w:1280,h:720})
+  for(const batter of ['R','L'])for(const boxIn of [-8,8])for(const boxUp of [-12,8]){
+    const settings={batter,boxIn,boxUp,camera:'Eyes'}
+    const pitch=makePitch({...settings,id:'curveball',seed:.5})
+    const point=pitch.contactPoint
+    view.configure(settings,pitch)
+    for(const mode of ['Simple','Hard']){
+      const aim={x:(batter==='R'?1:-1)*boxIn,y:-18}
+      const swing={time:point.time+.02,...barrel(pitch,mode,aim),batter}
+      const result=evaluateSwing(pitch,swing)
+      assert.equal(result.contact,mode==='Simple')
+      const t=result.contact?point.time:swing.time
+      const pose=swingPose(view,{settings,pitch,swing,result,t},0)
+      const target=result.contact?pitch.position(t):{...aim,z:point.z}
+      const marker=view.project(target,pitch)
+      close(pose.sweet.x,marker.x)
+      close(pose.sweet.units*1.45,marker.r)
+      if(result.contact){
+        assert.ok(pose.sweet.y>marker.y&&pose.sweet.y<marker.y+marker.r)
+        const start=flightPoint(view,pitch,result,0)
+        for(const key of ['x','y','r'])close(start[key],marker[key])
+      }else close(pose.sweet.y,marker.y)
+      for(let ms=-90;ms<=180;ms+=5){
+        const p=swingPose(view,{settings,pitch,swing,result,t:t+ms/1000},0)
+        const {arms}=gripPose(p,view.w,view.h,batter==='R'?-1:1)
+        const gap=sub(arms[1].center,arms[0].center)
+        close(Math.hypot(gap.x,gap.y,gap.z),3.41)
+        for(const arm of arms)assert.ok(dot(arm.fore,unit(sub(arm.center,arm.wrist)))>Math.cos(.53))
+      }
+    }
+  }
+})
 
 test('the contact patch and batted ball meet at the projected plate on both sides',()=>{
   for(const view of [viewport(),viewport(390,844),viewport(844,390)]){

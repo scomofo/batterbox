@@ -26,6 +26,7 @@ Press **Enter** to start and **Space** to swing. Press **C** to see the controls
 | Session stats | Y | △ | T |
 | Pitcher profiles | D-pad up | D-pad up | R |
 | Pitch recognition guide | D-pad down | D-pad down | G |
+| Batter’s box | Click left stick | L3 | J or Stance |
 | Pitch lab | Click right stick | R3 | K |
 | Cycle manual pitch | LB or RB | L1 or R1 | [ or ] |
 | Practice settings | Menu | Options | O |
@@ -33,6 +34,10 @@ Press **Enter** to start and **Space** to swing. Press **C** to see the controls
 Press **V** for the latest pitch review, **H** for history, **M** for mute, **F** for fullscreen and **Esc** to stop auto pitch. In menus, use Tab to focus a control, arrows to adjust it, Enter to select and Esc to close. On a controller, move between controls with the D-pad, adjust with left or right, select with A or ✕ and exit with B or ○. On a touch screen, use the field to drag the reticle and tap Swing.
 
 **Simple** tracks the pitch for you within reach. Start the swing about 120 ms before contact at normal speed. **Hard** lets you steer the barrel and adjust the swing path through contact. The windup defaults to 1.6 seconds. Press **O** to adjust time to release from 1 to 2.5 seconds, switch batting sides, adjust bat speed, reduce pitch playback speed, or turn on auto pitch.
+
+Between pitches, open **Stance** with **J** or click the left stick. Drag the cleats or use the arrow keys or D-pad to move one inch at a time. Up moves toward the pitcher and down moves toward the catcher. Left and right follow the picture for either batting side. You can move up to 8 inches toward or away from the plate, 8 inches forward or 12 inches back. Press **X** on the keyboard, **X** on Xbox or **□** on PlayStation to reset. Press **Enter**, **A** or **✕** to finish.
+
+Stepping closer improves outside reach but can jam you on an inside pitch. Moving up means the barrel meets the ball earlier, before it breaks as far. Moving back gives you a little more time. The strike zone stays fixed. Your browser saves the stance, and each replay uses the position you had for that pitch. Changing stance keeps the next hidden pitch intact.
 
 Open **Choose pitcher** with **R** or **D-pad ↑**. Select **BP Coach** to practice timing against a 60 mph four-seamer down the middle. Turn on **Blind Mix** to add a 52 mph changeup and a 54 mph curveball at the same target. You can change the location in Pitch settings.
 
@@ -127,6 +132,6 @@ Use Node.js 22.12 or later. Run `npm ci`, then `npm run dev` for development. Ru
 
 For a browser smoke test after building, run `node checks/play.mjs` with a Playwright Chromium installation, or set `CHROMIUM_PATH` to a local Chromium executable. This test uses simulated controller events on a nested project URL. Set `PAGES_URL` to the served build and run `node checks/hitter.mjs` to check 3D rendering, left and right batter placement and the Canvas fallback. Run `node checks/eyes.mjs` to check both first-person grips and the bat-only setting during a swing. Run `node checks/fouls.mjs` to verify live foul travel, the count and slow replay. Run `node checks/recognition.mjs` to check pitch comparisons, controller navigation and Blind Mix. Run `node checks/keyboard.mjs`, `node checks/profiles.mjs`, `node checks/pages.mjs` and `node checks/umpire.mjs` for keyboard play, pitcher selection, layouts, spoken calls and replay counts.
 
-Run `node checks/study.mjs` to exercise the delivery viewer and roster controls. Run `node checks/delivery.mjs` to compare the pitcher’s motion with and without a worker. Run `node checks/calibration.mjs` against the served build to compare canvas positions and radii with the tracking fit on the browser clock. It also checks the calibrated contact frame, recorded timings, controller input and replay persistence.
+Run `node checks/box.mjs` to check batter positioning and saved replays. Run `node checks/study.mjs` to exercise the delivery viewer and roster controls. Run `node checks/delivery.mjs` to compare the pitcher’s motion with and without a worker. Run `node checks/calibration.mjs` against the served build to compare canvas positions and radii with the tracking fit on the browser clock. It also checks the calibrated contact frame, recorded timings, controller input and replay persistence.
 
 The build embeds font and icon license notices in the page. The stadium artwork is included in the source package.

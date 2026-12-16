@@ -1,3 +1,6 @@
+import { BALL_RADIUS } from './physics.js'
+import { impactTime } from './box.js'
+
 // Camera space is in inches, with positive Z pointing at the mound. The bat
 // is a rigid rod. Projecting the knob, sweet spot and end separately gives
 // foreshortening as the hands turn over, rather than stretching the barrel.
@@ -32,29 +35,37 @@ function angleAt(keys,t,component) {
 export const plateScale=view=>view.behind?view.scale:Math.min(view.h*.0205,view.w*.026)
 
 export function swingPose(view, game, now) {
-  const {w,h,center}=view
-  const scale=plateScale(view)
-  const lens={x:center.x,y:center.y,f:scale*CAMERA,height:h}
+  const {w,h,center,aimCenter=center,aimScale=view.scale}=view
   const {swing,settings,pitch,t,result}=game
+  // The close-up camera travels with the hitter. The apparent size of
+  // the ball in the aiming plane gives the bat's scale at that depth.
+  const scale=aimCenter.r?aimCenter.r/BALL_RADIUS:plateScale(view)
+  const lens={x:center.x,y:center.y,f:scale*CAMERA,height:h}
   const hand=settings.batter==='R'?1:-1
+  const {boxIn=0,boxUp=0}=settings
   const portrait=w/h<.95
   const load=smooth((t+.53)/.64)*smooth((.68-t)/.32)
-  const idleLength=portrait?Math.min(h*.79,w*1.78):h*.957
-  const spread=portrait?w*.59:Math.min(w*.433,idleLength*1.07)
-  const idleX=center.x-hand*spread
+  // Move the loaded bat with the shoulders. The same offset comes
+  // towards the plate from either box, independent of the pitcher.
+  const length=portrait?Math.min(h*.79,w*1.78):h*.957
+  const spread=portrait?w*.59:Math.min(w*.433,length*1.07)
+  const depth=aimScale/view.scale
+  const idleLength=length*depth
+  const idleX=center.x-hand*(spread-boxIn*view.scale)*depth
   const idleY=(portrait?h*.94:center.y+idleLength*.51)-load*idleLength*.036
-  const idleAngle=hand*(clamp((spread-w*.21)/idleLength,.23,.35)+Math.sin(now*.0022)*.005-load*.085)
+  const idleAngle=hand*(clamp((spread-w*.21)/length,.23,.35)+Math.sin(now*.0022)*.005-load*.085)
   const ready={lens,x:idleX,y:idleY,a:idleAngle,len:idleLength,width:idleLength*.084,handScale:idleLength/(BAT*23)}
   if(!swing)return ready
 
   const start=swing.time-.12
-  // Timing still decides quality and spray. Only swings that make contact
-  // converge on the ball at the front of the plate, including glancing hits.
+  // A miss passes through the aim point on the swing clock. Contact
+  // follows the ball to the hitter's chosen depth in the box.
   const connects=result?.contact??game.connects
-  const impact=connects?pitch.duration:swing.time
+  const crossing=impactTime(pitch)
+  const impact=connects?crossing:swing.time
   if(t<start)return ready
   const delta=t<impact?-.12*(impact-t)/(impact-start):t-impact
-  const reset=Math.max(impact+.39,pitch.duration+.27,result?.contact?(game.resetAt??Infinity):0)
+  const reset=Math.max(impact+.39,crossing+.27,result?.contact?(game.resetAt??Infinity):0)
   if(t>=reset){
     const v=smooth((t-reset)/.42)
     return {...ready,x:idleX-hand*(1-v)*(.72*idleLength+Math.max(0,Math.min(idleX,w-idleX)))}
@@ -64,8 +75,8 @@ export function swingPose(view, game, now) {
   // is below the distant barrel even when the shaft slopes down in world
   // space. Looking farther down in portrait keeps the wrists in the foreground.
   const down=clamp((1.52-w/h)/1.07)
-  const pull=51+down*5+clamp((pitch.duration-swing.time)*108,-8,8)
-  const shaft=20+down*35+clamp(swing.y*.68,-10,10)
+  const pull=51+down*5+clamp((crossing-swing.time)*108,-8,8)+boxIn*.36
+  const shaft=20+down*35+boxUp*.28+clamp(swing.y*.68,-10,10)
   const rise=clamp((swing.attack??8)-8,-27,27)
   // Load beside the shoulder, turn the hips, drive through the ball,
   // then wrap toward the lead shoulder with the barrel moving into depth.
@@ -90,11 +101,11 @@ export function swingPose(view, game, now) {
 
   // The barrel is below the ball at impact. Resolve the signed vertical
   // offset into the barrel's contact patch. Keep the sweet spot within wood.
-  const target=connects?pitch.target:swing
+  const target=connects?(pitch.contactPoint??pitch.target):swing
   const offset=connects?clamp((target.y-swing.y)*.26+.85,-1.8,2.1):0
-  const along=connects?clamp((target.x-swing.x)*hand*.5,-5,4.5):0
-  const hitX=target.x*view.scale/scale-(SWEET+along)*ix
-  const hitY=target.y*view.scale/scale-(SWEET+along)*iy-offset
+  const along=clamp((target.x-swing.x)*hand*.5-boxIn*.34,-5,4.5)
+  const hitX=(aimCenter.x-center.x+target.x*aimScale)/scale-(SWEET+along)*ix
+  const hitY=(center.y-aimCenter.y+target.y*aimScale)/scale-(SWEET+along)*iy-offset
   const hitZ=-(SWEET+along)*iz
   const z0=CAMERA*(scale*BAT/idleLength-1)
   const z=mix(z0,hitZ,smooth((delta+.12)/.096))+onward*14-finish*20

@@ -1,6 +1,8 @@
 // Catcher's camera. World distances are inches: X to first base, Y down
 // from the middle of the strike zone, Z toward the mound. The entire body
 // is mirrored at draw time, after converting the target to the hitter's side.
+import {impactTime} from './box.js'
+
 const rad=Math.PI/180
 const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x))
 const mix=(a,b,t)=>a+(b-a)*t
@@ -59,10 +61,12 @@ function rearFoot(pivot){
 
 export function hitterPose(game,now=0){
   const {swing,pitch,t,settings,result}=game
+  const {boxIn=0,boxUp=0}=settings
   const mirror=settings.batter==='L'
   const sign=mirror?-1:1
   const connects=!!swing&&(result?.contact??game.connects)
-  const duration=pitch?.duration??.42
+  const target=pitch?.contactPoint??pitch?.target
+  const duration=pitch?impactTime(pitch):.42
   const impact=swing?(connects?duration:swing.time):duration
   const sinceImpact=swing?t-impact:-1
   const sincePlant=pitch?t-duration*.69:-1
@@ -91,8 +95,10 @@ export function hitterPose(game,now=0){
   const ready=pt(-16.5-1.9*coil,-22-1.4*coil+bounce,-11.8-6.2*coil+.5*waggle)
   const startYaw=-93-8*coil+6*waggle
   const startRise=72-10*coil+4*waggle
-  const aim=(connects?pitch?.target:swing)??{x:0,y:0}
-  const x=aim.x*sign,y=aim.y
+  // Work in the hitter's frame until all the joints are solved. Both
+  // the pitch and the chosen swing point are measured from the plate.
+  const aim=(connects?target:swing)??{x:boxIn*sign,y:0}
+  const x=aim.x*sign-boxIn,y=aim.y
   const attack=(swing?.attack??8)-8
   const tilt=clamp(28-y*.98,10,45)
   const timing=swing?clamp((duration-swing.time)*110,-8,8):0
@@ -105,9 +111,12 @@ export function hitterPose(game,now=0){
   const offset=connects?clamp(.65+(y-swing.y)*.22,-1.2,1.5):0
   // For a pitch just above the dirt catch it nearer the end cap, keeping
   // the end of the barrel clear of the ground even on an inside pitch.
-  const barrel=25.2+clamp(x*.57+(x-(swing?.x??0)*sign)*.22,-7.6,5.9)
+  const miss=connects?(aim.x-swing.x)*sign:0
+  const barrel=25.2+clamp(x*.57+miss*.22,-7.6,5.9)
   const sweetAt=Math.max(barrel,Math.min(31.5,33-(23.5+y-offset)/Math.sin(tilt*rad)))
-  const meet=add(pt(x,-y+offset,0),axis(angle,-tilt),gripAt-sweetAt)
+  // The calibrated ball lens sits seven inches below the player lens.
+  const drop=settings.camera==='Calibrated'?7*boxUp/112:0
+  const meet=add(pt(x,-y+offset+drop,0),axis(angle,-tilt),gripAt-sweetAt)
   const [gx,gy,gz,yaw,elevation]=sample(tau,[
     [-.12,ready.x,ready.y,ready.z,startYaw,startRise],
     [-.077,-19.4,-21.8,-15.8,-111,24],
@@ -175,14 +184,14 @@ export function hitterPose(game,now=0){
   const neck=add(chest,pt(.64,-1.65,.52))
   const head=add(neck,pt(.86+reach*.36,-4.48+.56*reach,1.26))
   let look=1.33-.8*phase(t,duration-.23,duration+.01)*(1-phase(t,duration+.08,duration+.33))
-  const dip=clamp(.26-(pitch?.target?.y??0)*.009,.08,.35)
+  const dip=clamp(.26-(target?.y??0)*.009,.08,.35)
   let nod=.075+dip*phase(t,duration-.21,duration)*(1-phase(t,duration+.03,duration+.32))
   // Keep the chin down through contact. Then follow the same trajectory
   // shown on the field, with the eyes taking the last part of the turn.
   // Only rotate the head here. Its anchor always moves with the shoulders.
   if(result?.contact&&result.flight&&game.flightTime>0){
     const ball=result.flight(game.flightTime)
-    const dx=ball.x*sign-head.x,dz=ball.z*12-head.z
+    const dx=ball.x*sign-boxIn-head.x,dz=ball.z*12-boxUp-head.z
     const elevationToBall=Math.atan2(ball.y+head.y,Math.hypot(dx,dz))
     const watch=phase(sinceImpact,.065,.32)*(1-reset)
     look=mix(look,clamp(Math.atan2(dz,dx),.58,2.22),watch)
@@ -204,7 +213,14 @@ export function hitterPose(game,now=0){
   const world={hip,leadHip,trailHip,leadAnkle,trailAnkle,leadKnee,trailKnee,trailHeel,pivotKnee,chest,neck,head,
     leadShoulder,trailShoulder,leadElbow,trailElbow,leadWrist,trailWrist,leadHand,trailHand,
     knob,tip,sweet:add(knob,dir,sweetAt)}
-  const pose={mirror,turn,hips,look,tilt:nod,stride,pivot,lift,drive,tau,sinceImpact,sincePlant,world}
-  for(const key in world)pose[key]=projectHitter(world[key])
+  const pose={mirror,boxIn,boxUp,turn,hips,look,tilt:nod,stride,pivot,lift,drive,tau,sinceImpact,sincePlant,world}
+  // Move every joint in inches before projection. Mirroring at draw time
+  // keeps a positive move toward the plate for either batting side.
+  for(const key in world){
+    const point=world[key]
+    point.x+=boxIn
+    point.z+=boxUp
+    pose[key]=projectHitter(point)
+  }
   return pose
 }

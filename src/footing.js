@@ -82,12 +82,12 @@ function soft(c,x,y,rx,ry,color,opacity){
 
 // Short spike tracks and their raised edges in the two well-worn patches.
 // Project both ends onto the dirt so the cuts follow the plane of the box.
-function scuffs(c,scale){
+function scuffs(c,scale,{boxIn,boxUp}){
   c.save()
   for(const [i,r] of cuts.entries()){
     const rear=i%2===0
-    const x=rear?rearSpike.x+4-14*r.u:-36+12*r.u
-    const z=rear?rearSpike.z+3-7*r.v:2+18*r.v
+    const x=boxIn+(rear?rearSpike.x+4-14*r.u:-36+12*r.u)
+    const z=boxUp+(rear?rearSpike.z+3-7*r.v:2+18*r.v)
     const a=ground(x,z)
     const b=ground(x+(rear?.55:1.3)*r.speed,z+(rear?-1:1)*(.6+r.size*2))
     c.lineWidth=Math.max(.65/scale,.06+r.size*.13)
@@ -120,11 +120,11 @@ function sole(c,shoe,lift){
 }
 
 export function drawFooting(c,p,scale){
-  scuffs(c,scale)
+  scuffs(c,scale,p)
   castShadow(c,p)
   sole(c,solePoint(p,true),p.lift)
   sole(c,solePoint(p,false),p.pivot)
-  const toe=projectHitter(rearSpike)
+  const toe=ground(rearSpike.x+p.boxIn,rearSpike.z+p.boxUp)
   soft(c,toe.x-.8,toe.y+.14,4,1.62,'#120a10',.83)
 }
 
@@ -165,6 +165,6 @@ function kick(c,scale,x,z,t,power){
 export function drawDust(c,p,scale){
   // An early cut forces the lead foot down before the scheduled plant.
   const planted=Math.max(p.sincePlant,p.sinceImpact+.042)
-  kick(c,scale,-31,15,planted,.84)
-  kick(c,scale,rearSpike.x-1,rearSpike.z,p.sinceImpact+.018,1)
+  kick(c,scale,-31+p.boxIn,15+p.boxUp,planted,.84)
+  kick(c,scale,rearSpike.x-1+p.boxIn,rearSpike.z+p.boxUp,p.sinceImpact+.018,1)
 }

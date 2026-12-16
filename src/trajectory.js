@@ -98,12 +98,14 @@ export function trajectory(pitch, result) {
   const isCatch = caught(result)
   const duration = foul ? result.flightTime : hit ? flightEnd(result) : pitch.duration
   const sample = hit ? result.flight : pitch.position
+  const origin = hit ? sample(0) : pitch.target
   const points = Array.from({ length: 81 }, (_, i) => {
     const { x, y, z } = sample(duration * (i / 80))
     // A side view follows the spray direction, so even a foul gets true carry.
-    const across = (x - pitch.target.x) / 12
-    const distance = hit ? Math.hypot(across, z) : pitch.release.z - z
-    return { distance, height: (y + 30) / 12, across, forward: z }
+    const across = (x - origin.x) / 12
+    const forward = hit ? z - origin.z : z
+    const distance = hit ? Math.hypot(across, forward) : pitch.release.z - z
+    return { distance, height: (y + 30) / 12, across, forward }
   })
   const end = points[points.length-1]
   const peak = points.reduce((best, p) => p.height > best.height ? p : best)

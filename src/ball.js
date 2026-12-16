@@ -1,3 +1,5 @@
+import { impactTime } from './box.js'
+
 // A continuous spherical seam. The two leather panels meet along this curve,
 // whose squared radius is (a + b)². Both ends of each stitch follow the skin.
 const TAU = 2 * Math.PI
@@ -129,7 +131,7 @@ export function drawBaseball(c, pos, pitch, t, marker = false, exposure = .001, 
   if (!(r > 0)) return
   const speed = (hit ? hit.spin : pitch.rpm) * TAU / 60
   const angle = speed * (hit ? pos.seconds : marker ? pitch.duration : t)
-  const contact = hit && rotation(pitch, pitch.rpm * TAU / 60 * pitch.duration)
+  const contact = hit && rotation(pitch, pitch.rpm * TAU / 60 * impactTime(pitch))
   const orientation = theta => hit
     ? afterContact(contact,hit.sprayAngle*Math.PI/180,theta)
     : rotation(pitch,theta)

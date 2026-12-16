@@ -1,0 +1,67 @@
+#panel[data-view="box"] { width:min(55rem,95vw); }
+.box-layout {
+  display:grid; grid-template-columns:minmax(0,1.28fr) minmax(20rem,1fr);
+  align-items:center; gap:1.7rem; margin:1.35rem 0 .3rem;
+}
+.box-field {
+  position:relative; overflow:hidden; border-radius:1rem; color:var(--accent);
+  background:radial-gradient(ellipse at center,#22344c,#0d192b 82%); touch-action:none;
+}
+.box-field svg { display:block; width:100%; height:auto; }
+.box-field text { text-anchor:middle; fill:#cee0f7; font-size:4px; font-weight:640; letter-spacing:.45px; }
+.box-field [data-facing] { cursor:crosshair; }
+.box-field [data-feet] { cursor:grab; }
+.box-field:active, .box-field:active * { cursor:grabbing; }
+#box-help { text-align:center; margin:.78rem 0 0; font-size:.87rem; }
+.box-controls .row { padding-top:0; }
+.box-controls .slider { padding-top:1.12rem; }
+.box-controls .slider>span { margin-bottom:.45rem; }
+.box-controls .slider small { display:flex; justify-content:space-between; color:var(--muted); margin-top:.37rem; font-weight:500; font-size:.79rem; }
+.box-controls .slider input {
+  background:linear-gradient(90deg,transparent calc(var(--neutral) - 1px),white 0 calc(var(--neutral) + 1px),transparent 0),
+    linear-gradient(90deg,#ffffff2b min(var(--neutral),var(--pct)),var(--accent) 0 max(var(--neutral),var(--pct)),#ffffff2b 0);
+}
+.box-controls .note { margin:.9rem 0 1rem; }
+.box-actions { display:flex; gap:.75rem; }
+.box-actions button {
+  padding:.8rem .85rem; background:#273648; font-size:.9rem; border-radius:.8rem; white-space:nowrap;
+}
+.box-actions button:disabled { color:#a1adc0; background:#1b2635; }
+.box-actions button:enabled:hover { background:#35465e; }
+.box-actions button svg { width:1rem; height:1rem; }
+#panel .box-actions .primary { background:var(--accent); width:auto; flex:1; }
+#panel .box-actions .primary:hover { background:#d0ff5d; }
+.box-actions kbd,.box-controls .row kbd { background:#0b1320; border:1px solid #ffffff45; height:1.42rem; min-width:1.42rem; font-size:.71rem; }
+.box-actions .primary kbd { color:var(--accent); }
+.box-pad, .box-layout.using-pad .box-key { display:none; }
+.box-layout.using-pad span.box-pad { display:inline; }
+.box-layout.using-pad kbd.box-pad { display:inline-grid; }
+.panel-link[data-action="box"] small { margin-left:auto; color:var(--accent); }
+.panel-link[data-action="box"] svg:last-child { margin:0; }
+/* Leave the actual hitter and both feet visible while positioning.
+   The controls stay on the same side when the hitter switches boxes. */
+@media (min-width:1000px) and (min-height:600px) and (min-aspect-ratio:7/5) {
+  body:has(#panel[open][data-view="box"]) { --box-width:max(27rem,31vw); }
+  body:has(#panel[open][data-view="box"]) #game .stadium { width:calc(100% - var(--box-width)); }
+  body:has(#panel[open][data-view="box"]) #game :is(.hud,.difficulty,nav,.score,.notification,#read,#result) { visibility:hidden; }
+  #panel[open][data-view="box"] {
+    margin:0 0 0 auto; width:var(--box-width); height:100dvh; max-height:100dvh;
+    border:0; border-left:1px solid var(--line); border-radius:0; animation:none;
+  }
+  #panel[data-view="box"]::backdrop { background:transparent; backdrop-filter:none; }
+  #panel[data-view="box"] .panel-body { margin-block:auto; }
+  .box-layout { grid-template-columns:minmax(0,1fr); gap:1.4rem; }
+  .box-field { max-width:min(100%,43vh); margin:auto; }
+  .box-actions button { padding:.82rem .72rem; }
+}
+@media (min-width:1000px) and (max-height:730px) and (min-aspect-ratio:7/5) {
+  .box-layout { margin:.9rem 0 0; gap:1rem; }
+  .box-controls .slider { padding-top:.8rem; }
+  .box-controls .note { margin:.75rem 0; }
+  .box-field { max-width:min(100%,39vh); }
+}
+@media(max-width:745px) {
+  .box-layout { grid-template-columns:1fr; gap:1.6rem; }
+  .box-field { max-width:min(75vw,48vh); margin:auto; }
+  .box-actions button { padding:.7rem; }
+}

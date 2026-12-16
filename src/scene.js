@@ -1,4 +1,5 @@
 import { drawHitter } from './hitter.js'
+import { projectHitter } from './hitterPose.js'
 import { MOUND_HEIGHT, ZONE } from './physics.js'
 import { pitchLens, projectPitch } from './optics.js'
 import { drawPitcher } from './pitcher.js'
@@ -30,9 +31,29 @@ export class PitchView {
     this.ground=h*(portrait?.458:.552)+mound*this.ph/72
     this.center=this.lens?.center??{x:w/2,y:h*(portrait?.545:this.behind?.622:.653)}
     this.scale=this.lens?.scale??Math.min(h*(portrait?.0094:.0103),w*.018)
+    // Ease the framing back with the rear cleat. The calibrated lens
+    // always uses the screen dimensions entered by the player.
+    const back=Math.max(0,-(settings.boxUp??0))
+    if(settings.previewWidth){
+      this.scale=Math.min(h*.00835,settings.previewWidth*.0066)
+    }else if(back&&this.behind&&!this.lens){
+      this.scale*=1-.011*back
+      this.center.y-=h*.003*back
+    }
+    // Aiming happens in the barrel's plane. The strike-zone grid and
+    // umpire's marker always refer to the front edge of home plate.
+    this.contactZ=(settings.boxUp??0)/12
+    this.aimCenter=this.center
+    this.aimScale=this.scale
+    if(this.contactZ){
+      const path=pitch?.release?pitch:{release:{z:54.5}}
+      const at=x=>this.project({x,y:0,z:this.contactZ},path)
+      this.aimCenter=at(0)
+      this.aimScale=(at(10).x-this.aimCenter.x)/10
+    }
   }
   fromScreen(x,y) {
-    return {x:(x-this.center.x)/this.scale,y:(this.center.y-y)/this.scale}
+    return {x:(x-this.aimCenter.x)/this.aimScale,y:(this.aimCenter.y-y)/this.aimScale}
   }
   plate(x,y) {
     return {x:this.center.x+x*this.scale,y:this.center.y-y*this.scale}
@@ -51,12 +72,23 @@ export class PitchView {
     // plate. At the plate the radius must also match the barrel camera.
     const radius=releaseRadius(this.ph)
     const magnification=plateScale(this)*1.45/radius
-    return {
+    const projected={
       x:w/2 + p.x*size,
       y:center.y - p.y*size + mixDepth*(ground-30*far-center.y),
       ground:mix(plateY,ground,clamp(mixDepth)),
       r:radius*magnification/Math.max(.44,1+(magnification-1)*t)
     }
+    // In the last few feet blend into the same camera as the hitter.
+    // This keeps the ball on the bat even when it meets it behind home.
+    if(this.behind&&this.contactZ&&p.z<6){
+      const u=clamp((6-p.z)/5)
+      const k=u*u*(3-2*u)
+      const near=projectHitter({x:p.x,y:-p.y,z:12*Math.max(-4,p.z)})
+      projected.x=mix(projected.x,center.x+scale*near.x,k)
+      projected.y=mix(projected.y,center.y+scale*near.y,k)
+      projected.r=mix(projected.r,1.45*scale*near.k,k)
+    }
+    return projected
   }
 }
 
@@ -122,8 +154,7 @@ export class Scene extends PitchView {
     c.restore()
     if(!showReticle) return
     c.save()
-    const a=this.plate(aim.x,aim.y)
-    c.translate(a.x,a.y)
+    c.translate(this.aimCenter.x+aim.x*this.aimScale,this.aimCenter.y-aim.y*this.aimScale)
     c.rotate(tilt)
     const s=clamp(scale/8, .7, 1.6)
     c.scale(s,s)
@@ -151,6 +182,12 @@ export class Scene extends PitchView {
     const {pitch,t,swing,result,settings,aim}=game
     this.configure(settings,pitch??game.pitchOptions)
     c.clearRect(0,0,w,h)
+    // Center the preview on the visible field without reallocating
+    // the game canvas or clearing it as the controls open and close.
+    if(settings.previewWidth){
+      c.save()
+      c.translate((settings.previewWidth-w)/2,0)
+    }
     const pan=fieldPan(this,game)
     if(pan!==this.pan){
       this.pan=pan
@@ -178,7 +215,7 @@ export class Scene extends PitchView {
     // A ball that has passed the hitter can disappear behind the body.
     // Deflections back toward the camera stay in front of the silhouette.
     const hitter=this.behind&&settings.bat&&this.bat
-    const beyondHitter=hitter&&follow&&!contact&&result.flight(game.flightTime).z>1.5
+    const beyondHitter=hitter&&follow&&!contact&&result.flight(game.flightTime).z>1.5+this.contactZ
     if(hitter&&!beyondHitter)drawHitter(c,this,game,now,this.bat)
     let hitBall
     if(pitch && t>=0){
@@ -273,5 +310,6 @@ export class Scene extends PitchView {
     }
     if(beyondHitter)drawHitter(c,this,game,now,this.bat)
     if(follow)drawFlightChart(c,this,game)
+    if(settings.previewWidth)c.restore()
   }
 }

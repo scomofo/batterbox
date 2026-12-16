@@ -1,4 +1,5 @@
 import { trackedPitch } from './statcast.js'
+import { impactTime, positionBatter, reachCenter } from './box.js'
 
 // The camera looks from home plate toward the mound. Public x/y are inches
 // right/up from the zone center. Positive z is feet toward center field.
@@ -90,7 +91,7 @@ function interpolate(samples, t, dt) {
 export function makePitch(options = {}) {
   if(options.trackId){
     const tracked=trackedPitch(options.trackId,PITCHES)
-    if(tracked)return tracked
+    if(tracked)return positionBatter(tracked,options)
   }
   const preset = PITCHES.find(p => p.id === options.id) ?? PITCHES[0]
   const hand = options.hand === 'L' ? 'L' : 'R'
@@ -171,7 +172,7 @@ export function makePitch(options = {}) {
     return { x: target.x + 12 * dt * end.vx, y: target.y + 12 * dt * end.vy, z: dt * end.vz }
   }
 
-  return {
+  return positionBatter({
     ...preset, hand, armSlot, stature, mph, rpm, axis, effectiveAxis, efficiency, seed, target, release, contactModel,
     ...(options.motion ? { motion: options.motion } : {}),
     ...(releaseFit ? { releaseFit } : {}),
@@ -179,7 +180,7 @@ export function makePitch(options = {}) {
     position, duration: end.t, plateMph: Math.hypot(end.vx, end.vy, end.vz) / FPS,
     approachAngle: Math.atan2(-end.vy, Math.hypot(end.vx, end.vz)) / RAD,
     breakX: end.x - baseline.x, breakY: end.y - baseline.y,
-  }
+  },options)
 }
 
 // Carry until first ground contact in an unobstructed field. Backspin is an
@@ -195,7 +196,8 @@ function ballFlight(origin, exitMph, launchAngle, sprayAngle, legacy) {
   const wallHeight = fair ? 8 : null
   let vx = exitMph * FPS * horizontal, vy = exitMph * FPS * Math.sin(launchAngle * RAD)
   let t = 0, s = 0, h = Math.max(0.01, (ZONE_HEIGHT + origin.y) / 12)
-  const samples = [{ ...origin, z: 0, t }]
+  const z0 = origin.z ?? 0
+  const samples = [{ x:origin.x, y:origin.y, z:z0, t }]
   let wallTime = null, heightAtWall = null, clearsWall = false
   while (h > 0) {
     const speed = Math.hypot(vx, vy)
@@ -218,7 +220,7 @@ function ballFlight(origin, exitMph, launchAngle, sprayAngle, legacy) {
     vx += ax * step
     vy += ay * step
     t += step
-    samples.push({ x: origin.x + 12 * s * dx, y: 12 * h - ZONE_HEIGHT, z: s * dz, t })
+    samples.push({ x: origin.x + 12 * s * dx, y: 12 * h - ZONE_HEIGHT, z: z0 + s * dz, t })
   }
   const flight = seconds => interpolate(samples, clamp(seconds, 0, t), dt)
   return { flight, spin, flightTime: t, distance: Math.round(s), wallDistance, wallHeight, wallTime, heightAtWall, clearsWall }
@@ -305,7 +307,7 @@ function collision(pitch, batMph, attack, dy, seconds, quality) {
   const combinedRadius = BALL_RADIUS + 1.31
   const slipMph = (batY * pitchX - pitchY * batX) / vx
   const liftInches = clamp(slipMph, -1.25, 1.25) * seconds * FPS * 12
-  const offset = .25 - .012 * pitch.target.y + combinedRadius * dy / 9 + liftInches
+  const offset = .25 - .012 * (pitch.contactPoint??pitch.target).y + combinedRadius * dy / 9 + liftInches
   const normal = Math.atan2(vy, vx) + Math.asin(clamp(offset / combinedRadius, -.8, .8))
   const nx = Math.cos(normal), ny = Math.sin(normal)
   // Approximate bat-ball collision efficiency of .21 along the line of
@@ -343,16 +345,20 @@ function glancingContact(pitch, contact, sprayAngle, timing) {
 // Tracking in Hard mode only needs the contact test. Integrate the
 // outgoing flight once, after the player has finished steering the bat.
 function contactError(pitch, swing) {
-  const { x, y } = pitch.target
+  const { x, y } = pitch.contactPoint??pitch.target
   const dx = x - (swing.x ?? 0), dy = y - (swing.y ?? 0)
-  const timing = (swing.time - pitch.duration) / (0.088 * Math.sqrt(95 / pitch.mph))
-  const error = (dx / 11) ** 2 + (dy / 7.5) ** 2 + timing ** 2
-  return { dx, dy, timing, error }
+  const timing = (swing.time - impactTime(pitch)) / (0.088 * Math.sqrt(95 / pitch.mph))
+  const relativeX=x-reachCenter(pitch)
+  // Beyond the end of the bat or inside the hands, even a well-timed
+  // cut can't reach the ball. Keep legacy replays at the old limits.
+  const outOfReach=(pitch.boxIn||pitch.boxUp)&&Math.abs(relativeX)>16
+  const error = outOfReach?Infinity:(dx / 11) ** 2 + (dy / 7.5) ** 2 + timing ** 2
+  return { dx, dy, timing, error, relativeX, outOfReach }
 }
 export const makesContact = (pitch, swing) => contactError(pitch, swing).error <= 1
 
 /**
- * swing.time is when the barrel crosses the plate, in seconds since release.
+ * swing.time is when the barrel reaches the contact plane, in seconds since release.
  * swing.x/y locate the sweet spot. Omit swing entirely for a take.
  * Contact uses a forgiving ellipsoid in space and time for controller play.
  */
@@ -361,7 +367,7 @@ export function evaluateSwing(pitch, swing) {
   const inZone = Math.hypot(Math.max(0, Math.abs(x) - ZONE.width / 2),
     Math.max(0, Math.abs(y) - ZONE.height / 2)) <= BALL_RADIUS
   const swung = Number.isFinite(swing?.time)
-  const timingMs = swung ? Math.round((swing.time - pitch.duration) * 1000) : null
+  const timingMs = swung ? Math.round((swing.time - impactTime(pitch)) * 1000) : null
   const result = {
     inZone, swung, contact: false, fair: false, hit: false, bases: 0, strike: swung || inZone,
     timingMs, timing: swung ? timingLabel(timingMs) : 'Take',
@@ -373,9 +379,12 @@ export function evaluateSwing(pitch, swing) {
     return { ...result, outcome: inZone ? 'Called strike' : 'Ball',
       description: inZone ? 'Caught the zone' : 'Outside the zone' }
   }
-  const {dx,dy,timing,error}=contactError(pitch,swing)
+  const {dx,dy,timing,error,relativeX,outOfReach}=contactError(pitch,swing)
   if (error > 1) {
-    const description = Math.abs(timing) > 0.8
+    const outside=relativeX*(pitch.batter==='L'?-1:1)>0
+    const description = outOfReach
+      ? (outside?'Out of reach · Move closer to the plate':'Jammed · Back off the plate')
+      : Math.abs(timing) > 0.8
       ? (timing < 0 ? 'Swing later' : 'Swing earlier')
       : Math.abs(dy / 7.5) > Math.abs(dx / 11)
         ? (dy > 0 ? 'Aim higher' : 'Aim lower')
@@ -390,9 +399,9 @@ export function evaluateSwing(pitch, swing) {
   // The normal component of the timing error falls off as the barrel
   // sweeps across the ball. Applying all of it vertically was driving
   // early grazes into the ground and late ones to the 87° launch cap.
-  const spray = clamp((swing.batter === 'L' ? -1 : 1) * 66 * timing + 0.65 * x + dx, -89, 89)
+  const spray = clamp(((swing.batter??pitch.batter) === 'L' ? -1 : 1) * 66 * timing + 0.65 * relativeX + dx, -89, 89)
   const graze = pitch.contactModel >= 3 ? clamp((Math.abs(spray) - 45) / 16, 0, 1) : 0
-  const slip = (swing.time - pitch.duration) * (1 - .82 * graze ** 2 * (3 - 2 * graze))
+  const slip = (swing.time - impactTime(pitch)) * (1 - .82 * graze ** 2 * (3 - 2 * graze))
   const contact = legacy ? {
     exitMph: tenth((1.2 * batMph + 0.21 * pitch.plateMph) * (0.15 + 0.85 * quality)),
     launchAngle: tenth(clamp(25 + (attack - 8) * 0.86 + dy * 10 + timing * 5, -55, 87)),
@@ -403,7 +412,7 @@ export function evaluateSwing(pitch, swing) {
     ? glancingContact(pitch, contact, angle, timing) : { ...contact, sprayAngle: angle }
   const battedType = launchAngle < 10 ? 'Ground ball' : launchAngle < 25 ? 'Line drive'
     : launchAngle < 55 ? 'Fly ball' : 'Pop-up'
-  const path = ballFlight(pitch.target, exitMph, launchAngle, sprayAngle, legacy)
+  const path = ballFlight(pitch.contactPoint??pitch.target, exitMph, launchAngle, sprayAngle, legacy)
   const outcome = projectPlay({ ...path, exitMph, launchAngle, sprayAngle }, legacy)
   const fair = outcome !== 'Foul ball'
   const bases = { 'Home run': 4, Triple: 3, Double: 2, Single: 1 }[outcome] ?? 0

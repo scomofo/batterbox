@@ -10,10 +10,11 @@ import { trajectory } from './trajectory.js'
 import { locations, pitchNames, profileSize, heights } from './practice.js'
 import baseball from './baseball.svg'
 import { DeliveryStudy, studyMarkup } from './study.js'
+import { BoxPanel, boxMarkup, boxSummary } from './boxPanel.js'
 import './panels.css'
 
 const names={
-  lab:['Pitch lab','focus'],
+  lab:['Pitch lab','focus'],box:['Batter’s box','feet'],
   pitches:['Choose pitch','target'],tune:['Pitch settings','sliders'],settings:['Practice settings','settings'],
   study:['Pitcher profiles','shirt'],roster:['Pitcher profiles','shirt'],aa:['Pitcher profiles','shirt'],controls:['Controls','gamepad'],
   stats:['Session stats','stats'],log:['Pitch history','history'],progress:['Progress','trend'],
@@ -30,8 +31,8 @@ function range(key,value,label,unit,min,max,step=1){
   return `<label class="slider"><span>${label}<output>${number(value)}${unit}</output></span>
     <input type="range" data-key="${key}" data-unit="${unit}" min="${min}" max="${max}" step="${step}" value="${value}" aria-label="${label}" style="--pct:${100*(value-min)/(max-min)}%"></label>`
 }
-function select(key,label,value,items){
-  return `<label class="row">${label}<select data-key="${key}" aria-label="${label}">${items.map(item=>{
+function select(key,label,value,items,hint=''){
+  return `<label class="row">${label}${hint}<select data-key="${key}" aria-label="${label}">${items.map(item=>{
     const [id,text]=Array.isArray(item)?item:[item,item]
     return `<option value="${id}" ${value===id?'selected':''}>${text}</option>`
   }).join('')}</select></label>`
@@ -80,6 +81,7 @@ export class Panels {
     this.el.oninput=e=>this.oninput(e.target)
     this.el.onclick=e=>this.click(e)
     this.el.onkeydown=e=>{
+      if(this.box)return this.box.keydown(e)
       if(this.view!=='guide'||!e.key.startsWith('Arrow'))return
       if(this.navigateGuide(e.target,e.key.slice(5)))e.preventDefault()
     }
@@ -116,14 +118,17 @@ export class Panels {
     const inRoster=this.el.open && ['roster','aa','study'].includes(this.view)
     this.study?.pause()
     this.study=null
+    this.box=null
     if(view==='roster' && !inRoster && AA.includes(this.p.profile))view='aa'
+    const fromSettings=view==='box'&&this.el.open&&this.view==='settings'
     this.view=view
     const [title,ico]=names[view]
-    const back=view==='guide'&&this.guideFromReview?'record':view==='record'?'log':view==='new'?'stats':null
+    const back=fromSettings?'settings':view==='guide'&&this.guideFromReview?'record':view==='record'?'log':view==='new'?'stats':null
     const p=this.p
     let content
     switch(view){
       case 'lab':content=this.lab();break
+      case 'box':content=boxMarkup(select('batter','Batting side',p.settings.batter,hands,'<kbd class="box-pad">Y / △</kbd>'));break
       case 'pitches':content=this.pitches();break
       case 'study':content=rosterTabs(view)+studyMarkup(p.profile,p.settings.windup);break
       case 'roster':case 'aa':content=this.roster(view);break
@@ -143,6 +148,10 @@ export class Panels {
       ${['tune','settings'].includes(view)?'<div class="panel-bottom">'+action('close','Done','primary')+'</div>':''}`
     if(!this.el.open)this.el.showModal()
     this.el.querySelector('.panel-body').scrollTop=0
+    if(view==='box'){
+      this.box=new BoxPanel(this.el,p.settings,()=>{this.clear();this.refresh()},()=>this.close(),this.padMode)
+      return
+    }
     if(view==='study')this.study=new DeliveryStudy(this.el,p.settings.windup)
     if(view==='tune')this.breaks()
     if(view==='lab')this.previewLens()
@@ -263,6 +272,7 @@ export class Panels {
     const s=this.p.settings
     return select('mode','Swing mode',s.mode,['Simple','Hard'])+
       select('batter','Batting side',s.batter,hands)+
+      link('box',icon('feet')+' Batter’s box <small>'+boxSummary(s)+'</small>')+
       select('camera','Camera',s.camera,cameras)+labLink()+
       (this.p.tracked?'':select('hand','Pitching hand',this.p.hand,hands))+
       select('windup','Windup to release',s.windup,[[1,'1.0 s'],[1.6,'1.6 s'],[2,'2.0 s'],[2.5,'2.5 s']])+
@@ -339,6 +349,7 @@ export class Panels {
     return `<h3>#${this.index+1} · ${pitchNames[p.id]} · ${p.mph} mph</h3>
       <div class="verdict">${record.call||r.outcome}</div>`+
       desc(esc(record.pitch.profile)+' · '+p.hand+'HP · '+esc(record.pitch.mode??'Hard')+' · '+timing(r)+' · '+r.description)+
+      (record.pitch.boxIn||record.pitch.boxUp?desc('Batter’s box · '+boxSummary(record.pitch)):'')+
       trajectory(p,r)+
       (r.heightAtWall!=null?desc(`At the ${Math.round(r.wallDistance)} ft fence, the ball was ${r.heightAtWall.toFixed(1)} ft high. The fence is ${r.wallHeight} ft high.`):'')+
       (r.contact?statGrid([['Exit velo',r.exitMph+' mph'],['Launch',r.launchAngle+'°'],[distanceLabel(r),playDistance(r)+' ft'],['Spray',esc(sprayLabel(r.sprayAngle))]]):'')+
@@ -358,7 +369,7 @@ export class Panels {
       ['Start pitch','A / ✕','Enter'],['Swing','RT / R2','Space / click'],['Simple / Hard','LT / L2','D'],['Aim (Hard)','Left stick','Mouse / arrows'],['Path (Hard)','Right stick ↕','W / S'],
       ['Blind Mix','B / ○','B'],['Pitch settings','X / □','P'],['Session stats','Y / △','T'],['Pitch history','—','H'],['Last pitch review','—','V'],['Center aim','—','X'],
       ['Pitcher profiles','D-pad ↑','R'],['Pitch guide','D-pad ↓','G'],['Change pitch','LB / RB','[ / ]'],
-      ['Pitch lab','Click right stick','K'],
+      ['Batter’s box','Click left stick','J'],['Pitch lab','Click right stick','K'],
       ['Settings','Start','O'],['Controls','View','C'],['Mute / fullscreen','—','M / F'],['Navigate','D-pad','Tab / arrows'],['Select or back','A / B','Enter / Esc']]
     return `<div class="device">${icon('gamepad')}${this.connected?'Controller connected':'Keyboard ready · Press a gamepad button to connect'}</div>`+
       desc('Press Enter to start a pitch and Space to swing. Simple aims for you. Press D for Hard, then use the arrows to aim. Hold W to swing up or S to swing down. Press X to center the barrel.')+
@@ -371,6 +382,7 @@ export class Panels {
     if(this.study)return this.study.input(el)
     const key=el.dataset.key
     if(!key)return
+    if(this.box)return this.box.update({[key]:el.value})
     const p=this.p
     const v=['hand','size','batter','mode','camera'].includes(key)?el.value:Number(el.value)
     if(key in p.settings) p.settings[key]=v
@@ -383,7 +395,7 @@ export class Panels {
     if(this.view==='tune')this.breaks()
     if(this.view==='lab')this.previewLens()
     if(!['volume','batMph','speed','windup'].includes(key)){
-      if(!['screenWidth','eyeDistance'].includes(key))p.prepare()
+      if(!['screenWidth','eyeDistance','batter'].includes(key))p.prepare()
       this.clear()
     }
     this.refresh()
@@ -398,6 +410,7 @@ export class Panels {
     if(!el)return
     const {action:a,toggle,pitch,profile,review,track}=el.dataset
     const p=this.p
+    if(a==='centerBox')return this.box.reset()
     if(el.dataset.study)return this.study.click(el)
     if(el.dataset.lesson)return this.selectLesson(el.dataset.lesson)
     if(a==='guide')return this.show('guide',this.view==='record'?this.s.records[this.index]:null)
@@ -450,6 +463,7 @@ export class Panels {
   }
   input(code){
     this.padMode=true
+    if(this.box)return this.box.pad(code)
     if(this.view==='guide'){
       if(code===1&&this.guideFromReview)return this.show('record')
       const active=this.el.querySelector('.pad-focus')||this.el.querySelector('.lesson-list [aria-pressed=true]')

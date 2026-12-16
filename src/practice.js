@@ -1,9 +1,10 @@
 import { PITCHES, makePitch } from './physics.js'
 import { TRACKED } from './statcast.js'
 import { ROSTER, AA, BP_COACH } from './roster.js'
+import { boxPosition, reachCenter } from './box.js'
 
 export const defaults = {
-  batter:'R', camera:'Plate', batMph:74, speed:1, windup:1.6, auto:false, volume:80,
+  batter:'R', boxIn:0, boxUp:0, camera:'Plate', batMph:74, speed:1, windup:1.6, auto:false, volume:80,
   screenWidth:60, eyeDistance:60, extension:6.4, calibratedTrail:false, fadeGuides:true,
   zone:true, aim:true, trail:true, bat:true, gloves:true, tips:true, vibration:true, umpire:true, mode:'Simple',
 }
@@ -19,11 +20,13 @@ const between = n=>(Math.random()*2-1)*n
 // The swing passes through its chosen point 120 ms after the trigger.
 // In Simple mode the batter tracks the pitch up to a realistic reach limit.
 export function barrel(pitch,mode,aim,path=0){
+  const center=reachCenter(pitch)
+  const target=pitch.contactPoint??pitch.target
   if(mode==='Simple')return {
-    x:Math.max(-10,Math.min(10,pitch.target.x)),
-    y:Math.max(-13,Math.min(13,pitch.target.y)), attack:8
+    x:Math.max(center-10,Math.min(center+10,target.x)),
+    y:Math.max(-13,Math.min(13,target.y)), attack:8
   }
-  return {x:aim.x,y:aim.y,attack:Math.round(8+path*27)}
+  return {x:Math.max(center-15,Math.min(center+15,aim.x)),y:aim.y,attack:Math.round(8+path*27)}
 }
 
 function location(index) {
@@ -57,6 +60,7 @@ export class Practice {
         if (typeof saved[key]===typeof defaults[key]) this.settings[key]=saved[key]
       }
     } catch {}
+    Object.assign(this.settings,boxPosition(this.settings))
   }
   save(){
     try{localStorage.setItem('batterbox.options',JSON.stringify(this.settings))}catch{}
@@ -136,10 +140,13 @@ export class Practice {
     return options
   }
   next(){
-    if(this.tracked)return {...makePitch(this.tracked),profile:'Statcast'}
     if(this.blind&&!this.sequence.length)this.prepare()
-    const pitch=makePitch(this.blind?this.sequence.shift():this.plan(this.id))
-    pitch.profile=this.profile?.name||'Custom'
+    // Choose the hitter's position when the delivery starts. Moving
+    // between pitches must not change any preselected blind pitches.
+    const options=this.tracked??(this.blind?this.sequence.shift():this.plan(this.id))
+    const {boxIn,boxUp,batter}=this.settings
+    const pitch=makePitch({...options,boxIn,boxUp,batter})
+    pitch.profile=this.tracked?'Statcast':this.profile?.name||'Custom'
     return pitch
   }
 }

@@ -13,6 +13,7 @@ import { BallparkAudio } from './audio.js'
 import { Panels } from './panels.js'
 import { $, byId, icon, number } from './icons.js'
 import { Controller } from './controller.js'
+import { boxPosition, impactTime, reachCenter } from './box.js'
 import { PitchRecorder, CONTACT_HOLD_MS } from './recorder.js'
 import { caught, distanceLabel, flightClock, foulReplaySeconds, grounder, offWall, playDistance } from './flight.js'
 
@@ -64,6 +65,7 @@ const pad=new Controller({
       case 7: swing(); break
       case 8: open('controls'); break
       case 9: open('settings'); break
+      case 10: open('box'); break
       case 11: open('lab'); break
       case 12: open('roster'); break
       case 13: open('guide'); break
@@ -88,6 +90,7 @@ function hints(){
   const pad=lastInput==='pad', touch=lastInput==='touch'
   root.dataset.input=pad?'pad':touch?'touch':'keyboard'
   $('#rosterKey').textContent=pad?'↑':'R'
+  $('#box').title='Batter’s box ('+(pad?'L3':'J')+')'
   $('.a-key').textContent=replay?'▶':pad?(game.live?'RT':'A'):game.live?'Space':'Enter'
   $('#aimHint').innerHTML=settings.mode==='Simple'?icon('target')+' Auto aim'
     :pad?'<kbd class="stick">LS</kbd> Aim <kbd class="stick">RS</kbd> Path'
@@ -137,6 +140,7 @@ function refresh(){
   const simple=settings.mode==='Simple'
   $('#simple').setAttribute('aria-pressed',simple)
   $('#hard').setAttribute('aria-pressed',!simple)
+  $('#box').classList.toggle('adjusted',!!(settings.boxUp||settings.boxIn))
   hints()
   read.hidden=!settings.tips||!game.result
   score()
@@ -227,7 +231,6 @@ function start(){
   banner.hidden=read.hidden=true
   game.pitch=practice.next()
   game.pitch.mode=settings.mode
-  game.pitch.batter=settings.batter
   game.pitch.camera=settings.camera
   if(settings.camera==='Calibrated'){
     game.pitch.display={speed:settings.speed,frames:0,gapMs:0}
@@ -249,7 +252,7 @@ function replayPitch(record,save){
   cancelAuto()
   audio.unlock()
   game.pitch=makePitch(record.pitch)
-  game.settings={...settings,mode:record.pitch.mode,batter:record.pitch.batter??settings.batter,
+  game.settings={...settings,...boxPosition(record.pitch),mode:record.pitch.mode,batter:record.pitch.batter??settings.batter,
     camera:record.pitch.camera??settings.camera}
   game.swing=record.swing
   game.aim=record.swing&&record.pitch.mode==='Hard'?{x:record.swing.x,y:record.swing.y}:{x:0,y:0}
@@ -291,7 +294,7 @@ async function endReplay(){
 function swing(){
   if(!game.live || game.swing || replay || game.result)return
   const t=timeAt(performance.now())
-  if(t>game.pitch.duration+.04)return
+  if(t>impactTime(game.pitch)+.04)return
   game.swing={time:t+.12,...barrel(game.pitch,settings.mode,game.aim,game.path),batter:settings.batter,batMph:settings.batMph}
   game.connects=makesContact(game.pitch,game.swing)
   audio.swing()
@@ -312,7 +315,7 @@ function atPlate(now){
   // The collision is visible for one rendered frame. Start live flight
   // on that same clock tick so the next draw shows the full exit speed.
   if(!replay)flightStarted=now
-  game.t=pitch.duration
+  game.t=impactTime(pitch)
   root.classList.add('in-play')
   audio.contact(r)
   if(settings.vibration&&!replay)pad.vibrate(r.quality)
@@ -326,7 +329,7 @@ function advanceFlight(now){
   const real=(now-flightStarted)/1000
   const elapsed=replay&&!r.fair?foulReplaySeconds(real):real
   const clock=flightClock(r,elapsed,!!replay)
-  game.t=pitch.duration+elapsed
+  game.t=impactTime(pitch)+elapsed
   game.flightTime=clock.time
   if(!clock.finished)return
   // Show even short, low drives at their last valid point before calling them.
@@ -387,7 +390,9 @@ function complete(){
   }
 }
 function aim(x,y){
-  if(!replay&&settings.mode==='Hard') game.aim={x:clamp(x,-15,15),y:clamp(y,-18,18)}
+  if(replay||settings.mode!=='Hard')return
+  const center=reachCenter(settings)
+  game.aim={x:clamp(x,Math.max(-15,center-15),Math.min(15,center+15)),y:clamp(y,-18,18)}
 }
 let last=performance.now()
 function frame(now){
@@ -403,7 +408,7 @@ function frame(now){
     if(game.pitch){
       if(game.result?.contact){
         if(!game.resolved)advanceFlight(now)
-        else game.t=game.pitch.duration+(now-flightStarted)/1000
+        else game.t=impactTime(game.pitch)+(now-flightStarted)/1000
       }else game.t=timeAt(now)
       if(game.live&&!game.result){
         // Count actual animation callbacks in the release-to-plate interval.
@@ -428,16 +433,22 @@ function frame(now){
           released=true
           audio.pitch(Math.max(.01,game.pitch.duration-game.t)/game.playbackSpeed,game.pitch.mph,game.pitch.rpm)
         }
-        if(game.t>=game.pitch.duration+(game.connects?0:.035))atPlate(now)
+        const end=game.connects?impactTime(game.pitch):game.pitch.duration+.035
+        if(game.t>=end)atPlate(now)
       }
     }
   }
-  if(!activePanel()||scene.resized)scene.render(game,now)
+  if(activePanel()&&panels.box){
+    // Preview the actual stance at a fixed scale, including when a
+    // previous result is on screen or the player uses the eye camera.
+    scene.render({settings:{...settings,previewWidth:scene.park.clientWidth,camera:'Plate',bat:true,aim:false},
+      pitchOptions:game.pitchOptions,coach:game.coach,aim:{x:0,y:0},path:0,t:-1},now)
+  }else if(!activePanel()||scene.resized)scene.render(game,now)
   if(recorder.active)recorder.frame(game,{showScore:game.resolved,impact:game.result?.contact&&game.flightTime===0,pan:scene.pan/scene.w})
   if(replay&&replayUntil&&now>=replayUntil)endReplay()
   requestAnimationFrame(frame)
 }
-const surfaces={lab:'lab',controls:'controls',settings:'settings',selectPitch:'pitches',roster:'roster',tune:'tune',attributes:'tune',counts:'stats',log:'log',count:'stats',session:'stats',read:'guide'}
+const surfaces={box:'box',lab:'lab',controls:'controls',settings:'settings',selectPitch:'pitches',roster:'roster',tune:'tune',attributes:'tune',counts:'stats',log:'log',count:'stats',session:'stats',read:'guide'}
 for(const [id,key] of Object.entries(surfaces))byId(id).onclick=()=>open(key)
 $('#mix').onclick=toggleMix
 $('#simple').onclick=()=>switchMode('Simple')
@@ -513,6 +524,7 @@ document.addEventListener('keydown',e=>{
     case 'BracketRight': changePitch(1);break
     case 'KeyT': open('stats');break
     case 'KeyO': open('settings');break
+    case 'KeyJ': open('box');break
     case 'KeyK': open('lab');break
     case 'KeyV':
       if(session.records.length){
