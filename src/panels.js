@@ -30,6 +30,32 @@ const desc=text=>`<p class="note">${text}</p>`
 const tabs=(view,items)=>`<div class="tabs">${Object.entries(items).map(([id,text])=>action(id,text,view===id?'active':'')).join('')}</div>`
 const check=on=>on?icon('check'):icon('right')
 const toggle=(k,v,label)=>`<button data-toggle="${k}" class="row" aria-pressed="${v}">${label}<span class="switch"></span></button>`
+const contactHint=status=>status==='unavailable'?'3D contact is unavailable in this browser. Standard contact is active.':
+  status==='loading'?'Loading 3D contact…':'The ball must touch the moving bat. Open Pitch review to see where it hit and how fast the bat was moving.'
+function contactToggle(enabled,status){
+  return `<button data-toggle="contactPhysics" class="row contact-option" aria-pressed="${enabled}"
+    aria-disabled="${status==='unavailable'}" aria-labelledby="contact-label" aria-describedby="contact-hint">
+    <span><span id="contact-label">3D contact</span><small>Experimental</small>
+    <span role="status" id="contact-hint">${contactHint(status)}</span></span><span class="switch"></span></button>`
+}
+function impactDetail(impact){
+  if(!Number.isFinite(impact?.along)||!Number.isFinite(impact.batSpeed))return ''
+  // The bat runs from knob to end cap at ten SVG units per inch.
+  const x=10*Math.max(0,Math.min(33,impact.along))
+  return `<div class="stat-grid impact-detail">
+    <div><small>3D contact</small>
+      <svg viewBox="-18 -21 366 42" aria-hidden="true">
+        <path fill="#e9c190" d="M3 -5 H86 C170 -5 222 -13.4 280 -13.4 H325 Q330 -13.4 330 -9 V9 Q330 13.4 325 13.4 H280 C222 13.4 170 5 86 5 H3 Z"/>
+        <path fill="#8995a6" d="M0 -7 H6 V-5 H86 V5 H6 V7 H0 Z"/>
+        <circle cx="${x}" cy="0" r="15" stroke="currentColor" stroke-width="3" fill="#101822"/>
+        <circle cx="${x}" cy="0" r="8" fill="currentColor"/>
+      </svg>
+    </div>
+    <div><small>From knob</small><b>${impact.along.toFixed(1)} in</b></div>
+    <div><small>Bat speed</small><b>${impact.batSpeed.toFixed(1)} mph</b></div>
+    <div><small>Exit spin</small><b>${number(Math.round(impact.spinRpm))} rpm</b></div>
+  </div>`
+}
 const statGrid=values=>`<div class="stat-grid">${values.map(([label,value])=>`<div><small>${label}</small><b>${value}</b></div>`).join('')}</div>`
 function range(key,value,label,unit,min,max,step=1){
   return `<label class="slider"><span>${label}<output>${number(value)}${unit}</output></span>
@@ -106,7 +132,12 @@ export class Panels {
       if(this.view!=='guide'||!e.key.startsWith('Arrow'))return
       if(this.navigateGuide(e.target,e.key.slice(5)))e.preventDefault()
     }
-    this.el.onclose=()=>{this.refresh();document.activeElement?.blur()}
+    this.el.onclose=()=>{
+      // A close event may arrive after the next dialog has opened.
+      if(this.el.open)return
+      this.refresh()
+      document.activeElement?.blur()
+    }
     window.addEventListener('resize',()=>{
       if(this.el.open&&this.view==='lab')this.previewLens()
     })
@@ -295,9 +326,18 @@ export class Panels {
     if(readout)readout.innerHTML=releaseReadout(d,this.p.profile)
     $('#breaks').innerHTML=[['Horizontal',signed(d.breakX)+'″'],['Vertical',signed(d.breakY)+'″'],['Axis',d.effectiveAxis+'°'],['Flight',Math.round(d.duration*1000)+' ms']].map(([l,n])=>`<div><small>${l}</small><b>${n}</b></div>`).join('')
   }
+  setContactStatus(status){
+    this.contactStatus=status
+    const toggle=this.el.querySelector('[data-toggle="contactPhysics"]')
+    if(!toggle)return
+    toggle.setAttribute('aria-disabled',String(status==='unavailable'))
+    toggle.setAttribute('aria-pressed',String(this.p.settings.contactPhysics))
+    toggle.querySelector('#contact-hint').textContent=contactHint(status)
+  }
   settings(){
     const s=this.p.settings
     return select('mode','Swing mode',s.mode,['Simple','Hard'])+
+      contactToggle(s.contactPhysics,this.contactStatus)+
       select('batter','Batting side',s.batter,hands)+
       link('box',icon('feet')+' Batter’s box <small>'+boxSummary(s)+'</small>')+
       select('camera','Camera',s.camera,cameras)+labLink()+
@@ -386,6 +426,7 @@ export class Panels {
       trajectory(p,r)+
       (r.heightAtWall!=null?desc(`At the ${Math.round(r.wallDistance)} ft fence, the ball was ${r.heightAtWall.toFixed(1)} ft high. The fence is ${r.wallHeight} ft high.`):'')+
       (r.contact?statGrid([['Exit velo',r.exitMph+' mph'],['Launch',r.launchAngle+'°'],[distanceLabel(r),playDistance(r)+' ft'],['Spray',esc(sprayLabel(r.sprayAngle))]]):'')+
+      impactDetail(record.result.impact??r.impact)+
       flightStats(p)+
       (display?desc(`At ${Number(display.speed)}× the game drew ${Number(display.frames)} pitch frames. Longest gap was ${Number(display.gapMs)} ms.`+
         (display.gapMs>40?' For smoother flight, turn off the hitter in Practice settings.':'')):'')+
@@ -442,7 +483,7 @@ export class Panels {
       return
     }
     const el=e.target.closest('button')
-    if(!el)return
+    if(!el||el.getAttribute('aria-disabled')==='true')return
     const {action:a,toggle,pitch,profile,review,track}=el.dataset
     const p=this.p
     if(a==='centerBox')return this.box.reset()

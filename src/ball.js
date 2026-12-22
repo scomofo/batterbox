@@ -152,24 +152,25 @@ function seams(ctx, r, basis, sweep, fourSeam, size) {
 }
 
 // Keep the leather orientation at the instant of contact. The outgoing
-// ball spins about the axis perpendicular to its own launch plane.
-function afterContact(basis,spray,angle){
-  const x=Math.cos(spray), z=Math.sin(spray)
+// spin axis is axial, so reflecting world Z into view space reverses
+// its X and Y components. Standard hits have backspin in the launch plane.
+function afterContact(basis,spray,angle,axis){
+  const x=axis?-axis.x:Math.cos(spray), y=axis?-axis.y:0, z=axis?axis.z:Math.sin(spray)
   const c=Math.cos(angle), s=Math.sin(angle)
   return basis.map(([i,j,k])=>{
-    const along=(1-c)*(x*i+z*k)
-    return [c*i-s*z*j+x*along,c*j+s*(z*i-x*k),c*k+s*x*j+z*along]
+    const along=(1-c)*(x*i+y*j+z*k)
+    return [c*i+s*(y*k-z*j)+x*along,c*j+s*(z*i-x*k)+y*along,c*k+s*(x*j-y*i)+z*along]
   })
 }
 
 export function drawBaseball(c, pos, pitch, t, marker = false, exposure = .001, hit = null, calibrated = false) {
   const {x, y, r} = pos
   if (!(r > 0)) return
-  const speed = (hit ? hit.spin : pitch.rpm) * TAU / 60
+  const speed = (hit ? hit.impact?.spinRpm??hit.spin : pitch.rpm) * TAU / 60
   const angle = speed * (hit ? pos.seconds : marker ? pitch.duration : t)
   const contact = hit && rotation(pitch, pitch.rpm * TAU / 60 * impactTime(pitch))
   const orientation = theta => hit
-    ? afterContact(contact,hit.sprayAngle*Math.PI/180,theta)
+    ? afterContact(contact,hit.sprayAngle*Math.PI/180,theta,hit.impact?.spinAxis)
     : rotation(pitch,theta)
   c.save()
   c.translate(x, y)

@@ -210,7 +210,7 @@ export class Scene extends PitchView {
     const follow=result?.contact&&!game.resolved
     const contact=follow&&game.flightTime===0
     const track=swing&&settings.mode==='Simple'?clamp((t-swing.time+.12)/.12):0
-    const reticle=track?{x:mix(0,swing.x,track),y:mix(0,swing.y,track)}:aim
+    const reticle=settings.mode==='Hard'&&swing?.swept?swing:track?{x:mix(0,swing.x,track),y:mix(0,swing.y,track)}:aim
     const tilt=settings.mode==='Hard'?(settings.batter==='R'?-1:1)*(swing?(swing.attack-8)/27:game.path)*.47:0
     // A physical-size pitch can be just a few pixels wide at release.
     // Dim the grid before the arm comes through. Hard mode keeps its aim.

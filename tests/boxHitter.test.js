@@ -1,3 +1,4 @@
+import { battingSole as sole } from '../src/cleats.js'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {hitterPose,rearSpike} from '../src/hitterPose.js'
@@ -24,7 +25,7 @@ test('the entire load and pivot move in the box before left-right mirroring',()=
         near(b.z,a.z+boxUp)
         near(b.y,a.y)
       }
-      const toe=solePoint(moved,false)(7.6,2.8,0)
+      const toe=solePoint(moved,false)(sole.front,sole.depth,0)
       near(toe.x,rearSpike.x+boxIn)
       near(toe.z,rearSpike.z+boxUp)
       near(toe.y,rearSpike.y)

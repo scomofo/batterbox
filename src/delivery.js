@@ -1,6 +1,7 @@
 // Pose in inches, in a right-handed pitcher's frame. X runs to the
 // catcher's right, Y is up from the rubber and Z is toward home plate.
 // Mirror *after* solving. All clocks are in seconds from ball release.
+import { pitchingSole as sole } from './cleats.js'
 import {pt,basis,add,sub,dot,unit,length,lerp,mul,mix,cross} from './mesh.js'
 import {releasePoint} from './physics.js'
 import {johnson} from './johnson.js'
@@ -48,20 +49,21 @@ const body=[
   [-.86,   -2,35,  3,     25, 32,  6, -1],
   [-.73,   -5,36,  4,     59, 67,  4, -1],
   [-.58,   -6,37,  5,     87, 88,  1, -2],
-  [-.49,   -6,37,  6,     94, 94, -1, -2],
-  [-.37,   -5,35,9.5,     85, 90, -3, -4],
-  [-.27,   -4,31, 18,     75, 85, -5, -5],
-  [-.19,   -4,26,27.5,     59, 82, -7, -4],
-  [-.142,  -4,23, 34,     39, 72, -7,  0],
-  [-.09,   -4,24,37.5,     16, 51, -1,  6],
-  [-.05,   -4,25, 40,      1, 28, 10, 12],
+  [-.49, -6.6,37,  6,     94, 94, -1, -2],
+  [-.37, -6.4,35,10.5,    88, 92, -3, -4],
+  [-.27, -6.1,31,18.7,    78, 89, -6, -5],
+  [-.19, -5.8,25.3,28.2,  60, 84, -8, -4],
+  [-.142,-5.3,22.3,35,    37, 76, -7,  0],
+  [-.118,-4.9,22.1,36.8,  26, 67, -5,  2],
+  [-.09, -4.5,23.1,38.1,  14, 53, -1,  6],
+  [-.05, -4.1,24.9,40.2,   1, 28, 10, 12],
   [-.022,  -4,27,   42,   -9,  9, 22, 15],
   [0,      -4,28.7,44,   -15, -7, 31, 16],
   [.035,   -3,29.5,47,   -24,-32, 46, 17],
-  [.09,    -1,31, 51,    -37,-56, 58, 16],
-  [.17,     2,32,53.5,    -52,-68, 62, 13],
-  [.24,     3,33,53.5,    -55,-62, 60, 10],
-  [.35,     4,33, 53,    -43,-46, 50,  8],
+  [.09,    -1,31, 51,    -37,-56, 59, 18],
+  [.17,     2,32,53.5,    -52,-71, 67, 16],
+  [.24,     3,33,53.5,    -55,-67, 64, 13],
+  [.35,     4,33, 53,    -43,-48, 51,  9],
   [.48,     2,32, 53,    -24,-24, 33,  6],
   [.62,    -2,30.6,52,     0, -6,17,  3],
   [.77,    -4,31.4,50,    10,  4,10,  1],
@@ -86,9 +88,9 @@ const stride=[
   [-.59,  -7,25, 15,-81,66],
   [-.5,   -9,29, 15,-88,71],
   [-.4,   -8,24, 17,-78,60],
-  [-.32,  -6,14,26.5,-55,48],
-  [-.23,   1, 8,46.5,-39,28],
-  [-.175,  4, 3, 58,-14, 8],
+  [-.32,  -6,13,26.5,-55,48],
+  [-.23,   1,6.8,45.8,-39,28],
+  [-.175,  4, 1,56.5,-14, 5],
   [-.142,  5,-1.27, 61, -5,-4],
   [-.124,  5,-1.27, 61, -5, 0],
   [.95,      5,-1.27,61, -5, 0],
@@ -103,16 +105,16 @@ const stride=[
 const push=[
   [-1,    -6, 3,  0,-78, 0],
   [-.205, -6, 3,  0,-78, 0],
-  [-.146, -6, 5,  1,-76,15],
-  [-.10,  -6, 8,  3,-69,44],
-  [-.05,  -7, 9,  8,-58,65],
-  [0,     -9,10, 14,-52,72],
-  [.06,  -14,17, 19,-60,86],
-  [.12,  -16,32, 22,-69,102],
-  [.195, -19,43, 25,-37,126],
-  [.26,  -19,42, 28,-28,129],
-  [.37,  -20,31, 32,-41,99],
-  [.5,   -17,12, 36,-36,58],
+  [-.146, -6.5, 5,  1,-76,15],
+  [-.10,  -8.5, 8,  3,-69,44],
+  [-.05, -10.3, 9,  8,-58,65],
+  [0,    -11.9,10, 14,-52,72],
+  [.06,  -14,17, 21,-55,87],
+  [.12,  -16,32, 27,-48,111],
+  [.195, -19,44, 36,-30,130],
+  [.26,  -21,42, 39,-24,124],
+  [.37,  -22,30, 41,-30,98],
+  [.5,   -17,12, 41,-25,57],
   [.62,   -9,.27, 39,-10, 0],
   [1.19,  -9,.27, 39,-10, 0],
   [1.23,  -8,3.7, 34, -8,11],
@@ -204,7 +206,13 @@ function trunk(t,slot,coach,idle,play,style,shift=0){
   const open=play?play.open-hips*play.body:0
   const pelvis=hips+5*coil-(coach?moving*18:0)+open
   const hip=pt(x+.36*sway+(4.3*low**2+shift)*load,y+(coach?moving*2.1:0),z*scale)
-  const axis=pt(cos(pelvis),0,sin(pelvis))
+  // The free hip rises with the stride knee. Let it settle as the
+  // front leg takes the load and the trailing hip passes over it.
+  const [rock,top,straighten,drop]=style.kneeLift
+  const lift=ramp(t,rock,top)*ramp(t,straighten,drop)
+  const absorb=ramp(t,plant-.115,plant-.01)*ramp(t,-.024,plant+.018)
+  const bank=effort*(13*lift-6*absorb-12*kick*ramp(t,0,.115))
+  const axis=pt(cos(pelvis)*cos(bank),sin(bank),sin(pelvis)*cos(bank))
   const lead=pt(ax,ay,az*scale),drive=pt(bx,by,bz*scale)
   const tracks=t>.8&&walks.get(style)
   if(tracks){
@@ -224,15 +232,20 @@ function trunk(t,slot,coach,idle,play,style,shift=0){
     lead.x+=8*lift
     pitch*=1-.69*lift
     drive.x+=10*kick
-    drive.y-=25*kick
+    drive.z-=4.5*kick
+    // The coach trails the spikes just above the dirt. Reduce the
+    // height of the kick without pinning the toe to the slope.
+    const trail=ramp(t,-.014,.048)*ramp(t,.61,.35)
+    drive.y=mix(drive.y,8+(drive.y-8)*.25,trail)
     roll-=57*kick
   }
   // Pivot on the back spikes under load. As the heel comes up the
   // contact patch moves from the ball of the foot onto the toe.
   const scrape=ramp(t,plant-.17,plant-.05)*ramp(t,.066,-.014)
   for(const [ankle,dip] of [[lead,pitch],[drive,roll]]){
-    const sole=Math.max(9.35*sin(dip)+1.67*cos(dip),8.12*sin(dip)+2.8*cos(dip),3)
-    const floor=sole-.07*ankle.z
+    const s=sin(dip),c=cos(dip)
+    const clearance=Math.max(sole.tip*s+sole.tipDepth*c,sole.front*s+sole.frontDepth*c,3)
+    const floor=clearance-.07*ankle.z
     ankle.y=Math.max(ankle.y,floor)
     if(ankle===drive)ankle.y=mix(ankle.y,floor,scrape)
   }
@@ -267,29 +280,34 @@ function trunk(t,slot,coach,idle,play,style,shift=0){
   // Absorb the plant on a flexed knee, then post up over the same
   // cleat. The heel can peel off the rubber while the front leg braces.
   const driveHip=add(hip,axis,-3.8),leadHip=add(hip,axis,3.8)
+  const riseOfHip=3.8*axis.y
   const contact=ramp(t,plant-.11,plant-.025)*ramp(t,.34,.13)
   const extend=ramp(t,plant+.01,.016)
-  const leadReach=reachSquared(8+contact*(26-15*extend))
+  // Allow the shin to reach forward while the heel is airborne.
+  // Requiring a deep bend too soon pulls the pelvis down before plant.
+  const leadReach=reachSquared(8+contact*ramp(t,plant-.046,plant)*(26-15*extend))
   const driveReach=reachSquared(8+contact*(20-10*extend)+17*kick)
   function settle(h,f,reach){
     const dz=h.z-f.z,dx=h.x-f.x
     return f.y+Math.sqrt(Math.max(.1,reach-dx*dx-dz*dz))
   }
-  hip.y=shorter(hip.y,settle(leadHip,lead,leadReach))
+  hip.y=shorter(hip.y,settle(leadHip,lead,leadReach)-riseOfHip)
   // The back toe trails the pelvis. Drag it only as far as the leg
   // requires, then hand off to the pitcher's own recovery step.
   const drag=ramp(t,plant-.09,plant)*ramp(t,down,fall)
   if(drag>0){
-    const span=Math.sqrt(Math.max(.1,driveReach-(hip.y-drive.y)**2-(driveHip.x-drive.x)**2))
+    const span=Math.sqrt(Math.max(.1,driveReach-(hip.y-riseOfHip-drive.y)**2-(driveHip.x-drive.x)**2))
     const dz=driveHip.z-drive.z
     const slide=drag*(dz-shorter(dz,span,2.5))
     drive.z+=slide
     drive.y-=.07*slide*scrape
   }
-  hip.y=shorter(hip.y,settle(driveHip,drive,driveReach))
-  driveHip.y=leadHip.y=hip.y
-  const [rock,top,straighten,drop]=style.kneeLift
-  const lift=ramp(t,rock,top)*ramp(t,straighten,drop)
+  // Ease into full extension under load. When the trailing foot
+  // reaches waist height the hip no longer needs to yield to it.
+  const softness=.03+1.47*ramp(hip.y-riseOfHip-drive.y,0,9)
+  hip.y=shorter(hip.y,settle(driveHip,drive,driveReach)+riseOfHip,softness)
+  driveHip.y=hip.y-riseOfHip
+  leadHip.y=hip.y+riseOfHip
   const brace=ramp(t,-.44,-.14)*ramp(t,.95,.68)
   const drivePole=pt(-1+.86*brace,-1.62*kick,.29+.85*ramp(t,-.19,.05)*ramp(t,1.5,1.2)-.77*kick)
   const leadPole=pt(.32-1.42*lift-.25*brace, .27*lift,1-.72*lift)
@@ -379,9 +397,9 @@ const circle=[
   // Decelerate outside the lead knee. The forearm travels farther
   // across the body while the upper arm starts back toward the ribs.
   [.103,      .19,-.72,.67,       .78,-.6,-.16],
-  [.146,      .32,-.84,.43,       .74,-.48,-.48],
-  [.186,      .27,-.895,.35,      .63,-.53,-.57],
-  [.246,      .11,-.925,.36,      .55,-.69,-.47],
+  [.146,      .32,-.80,.48,       .75,-.47,-.47],
+  [.186,      .29,-.85,.43,       .66,-.49,-.56],
+  [.246,      .12,-.91,.38,       .54,-.58,-.54],
   [.317,     -.16,-.92,.35,       .4,-.86,-.32],
   [.4,       -.4,-.88,.28,        .13,-.98,-.12],
   [.5,       -.5,-.86,.09,       -.13,-.98,.14],
@@ -397,7 +415,7 @@ const circle=[
 ]
 
 const standard={body,stride,push,fielding,circle,split:[-.38,-.30],
-  kneeLift:[-.82,-.6,-.18,-.43],kick:[-.05,.16,.61,.25],realtime:.22}
+  kneeLift:[-.82,-.6,-.18,-.43],kick:[-.05,.16,.61,.25],realtime:.32}
 const motions=new Map(Object.entries({
   ryan,martinez,maddux,rivera,johnson,koufax,glavine,halladay,niekro,gibson,sutter,hubbell,hoffman
 }))
@@ -450,7 +468,6 @@ export function deliveryTime(dt,windup,motion){
   if(dt>=-sync)return dt
   const gather=-start-sync,available=windup-sync
   const remaining=-dt-sync
-  if(style===standard)return -sync-remaining*gather/available
   // Integrate a linear change in rate through the end of the gather.
   // Limit the blend to keep the start moving on even the longest setting.
   const blend=Math.min(.32,available*.55,gather*.7)
@@ -586,8 +603,8 @@ function releaseFrame(slot,coach,aim,style){
   const ball=pt(x,y,z)
   const off=sub(ball,start.shoulder)
   const pole=releasePole(slot,unit(off))
-  const tip=add(start.driveAnkle,start.driveToe,9.35)
-  const dragEnd=add(tip,cross(start.driveToe,start.driveRight),-1.67)
+  const tip=add(start.driveAnkle,start.driveToe,sole.tip)
+  const dragEnd=add(tip,cross(start.driveToe,start.driveRight),-sole.tipDepth)
   return {off,pole,shift,dragEnd,ball,shoulder:start.shoulder}
 }
 
@@ -647,7 +664,16 @@ function whip(p,slot,release,velocity,style,stop){
   const side=cross(normal,axis),exit=cross(normal,dest)
   const angle=Math.acos(clamp(dot(axis,dest),-1,1))
   const r=length(edge.off)
-  const sweep=angle*weight+dot(step,side)*lead/reach+dot(slope,exit)*tail/r
+  // A slow arm can be overtaken by its own shoulder. As the torso
+  // turns, keep the hand moving along the arc toward the lead knee.
+  // Ease off the velocity constraint only after the ball has separated.
+  const advance=dot(step,side)/reach
+  const coast=returning?ramp(time,0,.0045)*ramp(p.armRate,.925,.66):0
+  // A soft lower bound of one third of uniform angular travel. The
+  // lead basis fades to zero with zero slope at the end of the arc.
+  const arc=phase*angle
+  const forward=coast?mix(advance,-shorter(-advance,-arc/3,arc/2),coast):advance
+  const sweep=angle*weight+forward*lead+dot(slope,exit)*tail/r
   const pitch=dot(step,normal)*lead/reach+dot(slope,normal)*tail/r
   const tangent=add(mul(axis,Math.cos(sweep)),side,Math.sin(sweep))
   const endAxis=add(mul(tangent,Math.cos(pitch)),normal,Math.sin(pitch))
@@ -693,7 +719,9 @@ function recover(p,end,elbow){
 
 function throwingArm(p,slot,release,velocity,style){
   const {shoulder,t}=p
-  const time=t>0?t*mix(1,p.armRate,ramp(t,.26,.11)):t
+  // A soft toss needs the full follow-through to return to the torso
+  // clock. Catching up during deceleration gives the arm a second whip.
+  const time=t>0?t*mix(1,p.armRate,ramp(t,.44,.125)):t
   p.armTime=time
   const {a,b,off,angle}=armDirections(style,time,slot)
   let elbow=add(shoulder,a,upper)

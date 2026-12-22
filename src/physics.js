@@ -1,5 +1,5 @@
 import { trackedPitch, savantPitch } from './statcast.js'
-import { impactTime, positionBatter, reachCenter } from './box.js'
+import { crossingTime, positionBatter, reachCenter } from './box.js'
 
 // The camera looks from home plate toward the mound. Public x/y are inches
 // right/up from the zone center. Positive z is feet toward center field.
@@ -67,6 +67,7 @@ const R = BALL_RADIUS / 12
 const AERO = 0.5 * (1.225 / 35.3147) * Math.PI * R ** 2 / 0.145
 const drag = speed => -AERO * speed * (0.34 + 0.06 * clamp((140 - speed) / 60, 0, 1))
 const lift = (speed, rpm) => {
+  if(speed<1e-8)return 0
   const spin = (2 * Math.PI / 60) * R * rpm / speed
   return AERO * speed * 1.1 * spin / (1 + 1.7 * Math.abs(spin))
 }
@@ -189,14 +190,18 @@ export function makePitch(options = {}) {
   },options)
 }
 
-// Carry until first ground contact in an unobstructed field. Backspin is an
-// estimate from launch angle. A fence crossing is evaluated independently so
+// Carry until first ground contact in an unobstructed field. Use the spin
+// component lifting the launch plane. A fence is evaluated independently so
 // a home run still reports its projected carry, including the distance beyond.
-function ballFlight(origin, exitMph, launchAngle, sprayAngle, legacy) {
+function ballFlight(origin, exitMph, launchAngle, sprayAngle, legacy, impact) {
   const dt = 1 / 120
   const horizontal = Math.cos(launchAngle * RAD)
-  const spin = clamp(launchAngle * 80, -1000, 2700) * horizontal
   const dx = Math.sin(sprayAngle * RAD), dz = Math.cos(sprayAngle * RAD)
+  // This planar carry model only applies lift from forward travel.
+  // Taper it on near-vertical pop-ups so lift cannot reverse the path.
+  const spin = horizontal * (impact
+    ? impact.spinRpm * (impact.spinAxis.z * dx - impact.spinAxis.x * dz)
+    : clamp(launchAngle * 80, -1000, 2700))
   const fair = Math.abs(sprayAngle) <= 45
   const wallDistance = fair ? 398 - 68 * (Math.abs(sprayAngle) / 45) ** 1.7 : null
   const wallHeight = fair ? 8 : null
@@ -353,7 +358,7 @@ function glancingContact(pitch, contact, sprayAngle, timing) {
 function contactError(pitch, swing) {
   const { x, y } = pitch.contactPoint??pitch.target
   const dx = x - (swing.x ?? 0), dy = y - (swing.y ?? 0)
-  const timing = (swing.time - impactTime(pitch)) / (0.088 * Math.sqrt(95 / pitch.mph))
+  const timing = (swing.time - crossingTime(pitch)) / (0.088 * Math.sqrt(95 / pitch.mph))
   const relativeX=x-reachCenter(pitch)
   // Beyond the end of the bat or inside the hands, even a well-timed
   // cut can't reach the ball. Keep legacy replays at the old limits.
@@ -361,19 +366,20 @@ function contactError(pitch, swing) {
   const error = outOfReach?Infinity:(dx / 11) ** 2 + (dy / 7.5) ** 2 + timing ** 2
   return { dx, dy, timing, error, relativeX, outOfReach }
 }
-export const makesContact = (pitch, swing) => contactError(pitch, swing).error <= 1
+export const makesContact = (pitch, swing) => swing.swept ? !!swing.impact : contactError(pitch, swing).error <= 1
 
 /**
  * swing.time is when the barrel reaches the contact plane, in seconds since release.
  * swing.x/y locate the sweet spot. Omit swing entirely for a take.
- * Contact uses a forgiving ellipsoid in space and time for controller play.
+ * Standard mode uses a forgiving ellipsoid. Swept swings save first touch
+ * or a miss, so recordings never need to re-run the collision engine.
  */
 export function evaluateSwing(pitch, swing) {
   const { x, y } = pitch.target
   const inZone = Math.hypot(Math.max(0, Math.abs(x) - ZONE.width / 2),
     Math.max(0, Math.abs(y) - ZONE.height / 2)) <= BALL_RADIUS
   const swung = Number.isFinite(swing?.time)
-  const timingMs = swung ? Math.round((swing.time - impactTime(pitch)) * 1000) : null
+  const timingMs = swung ? Math.round((swing.time - crossingTime(pitch)) * 1000) : null
   const result = {
     inZone, swung, contact: false, fair: false, hit: false, bases: 0, strike: swung || inZone,
     timingMs, timing: swung ? timingLabel(timingMs) : 'Take',
@@ -385,12 +391,16 @@ export function evaluateSwing(pitch, swing) {
     return { ...result, outcome: inZone ? 'Called strike' : 'Ball',
       description: inZone ? 'Caught the zone' : 'Outside the zone' }
   }
+  if (swing.swept && swing.impact) {
+    const {exitVelocity:exitMph, launchAngle, sprayAngle, quality}=swing.impact
+    return scoreContact(result, swing.impact.origin, {exitMph, launchAngle, sprayAngle, quality}, false, swing.impact)
+  }
   const {dx,dy,timing,error,relativeX,outOfReach}=contactError(pitch,swing)
-  if (error > 1) {
+  if (swing.swept || error > 1) {
     const outside=relativeX*(pitch.batter==='L'?-1:1)>0
     const description = outOfReach
       ? (outside?'Out of reach · Move closer to the plate':'Jammed · Back off the plate')
-      : Math.abs(timing) > 0.8
+      : Math.abs(timing) > (swing.swept ? .2 : .8) || (swing.swept && !dx && !dy)
       ? (timing < 0 ? 'Swing later' : 'Swing earlier')
       : Math.abs(dy / 7.5) > Math.abs(dx / 11)
         ? (dy > 0 ? 'Aim higher' : 'Aim lower')
@@ -407,7 +417,7 @@ export function evaluateSwing(pitch, swing) {
   // early grazes into the ground and late ones to the 87° launch cap.
   const spray = clamp(((swing.batter??pitch.batter) === 'L' ? -1 : 1) * 66 * timing + 0.65 * relativeX + dx, -89, 89)
   const graze = pitch.contactModel >= 3 ? clamp((Math.abs(spray) - 45) / 16, 0, 1) : 0
-  const slip = (swing.time - impactTime(pitch)) * (1 - .82 * graze ** 2 * (3 - 2 * graze))
+  const slip = (swing.time - crossingTime(pitch)) * (1 - .82 * graze ** 2 * (3 - 2 * graze))
   const contact = legacy ? {
     exitMph: tenth((1.2 * batMph + 0.21 * pitch.plateMph) * (0.15 + 0.85 * quality)),
     launchAngle: tenth(clamp(25 + (attack - 8) * 0.86 + dy * 10 + timing * 5, -55, 87)),
@@ -416,9 +426,13 @@ export function evaluateSwing(pitch, swing) {
   const angle = legacy ? tenth(spray) : Math.round(spray * 1e9) / 1e9
   const { exitMph, launchAngle, sprayAngle } = pitch.contactModel >= 3 && Math.abs(angle) > 45
     ? glancingContact(pitch, contact, angle, timing) : { ...contact, sprayAngle: angle }
+  return scoreContact(result, pitch.contactPoint??pitch.target, {exitMph, launchAngle, sprayAngle, quality}, legacy)
+}
+
+function scoreContact(result, origin, {exitMph, launchAngle, sprayAngle, quality}, legacy, impact) {
   const battedType = launchAngle < 10 ? 'Ground ball' : launchAngle < 25 ? 'Line drive'
     : launchAngle < 55 ? 'Fly ball' : 'Pop-up'
-  const path = ballFlight(pitch.contactPoint??pitch.target, exitMph, launchAngle, sprayAngle, legacy)
+  const path = ballFlight(origin, exitMph, launchAngle, sprayAngle, legacy, impact)
   const outcome = projectPlay({ ...path, exitMph, launchAngle, sprayAngle }, legacy)
   const fair = outcome !== 'Foul ball'
   const bases = { 'Home run': 4, Triple: 3, Double: 2, Single: 1 }[outcome] ?? 0
@@ -426,7 +440,7 @@ export function evaluateSwing(pitch, swing) {
   return {
     ...result, outcome, contact: true, fair, strike: !fair, hit: bases > 0, bases,
     quality, exitMph: tenth(exitMph), launchAngle: tenth(launchAngle), sprayAngle, battedType,
-    ...path,
+    ...path, ...(impact ? {impact} : {}),
     description: fair ? battedType + ' to ' + field
       : Math.abs(sprayAngle) >= 160 ? 'Fouled straight back'
       : Math.abs(sprayAngle) > 90 ? 'Fouled back to the ' + field

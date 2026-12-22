@@ -5,7 +5,7 @@ import { ROSTER, AA, BP_COACH } from './roster.js'
 import { boxPosition, reachCenter } from './box.js'
 
 export const defaults = {
-  batter:'R', boxIn:0, boxUp:0, camera:'Plate', batMph:74, speed:1, windup:1.6, auto:false, volume:80,
+  batter:'R', boxIn:0, boxUp:0, camera:'Plate', batMph:74, contactPhysics:false, speed:1, windup:1.6, auto:false, volume:80,
   screenWidth:60, eyeDistance:60, extension:6.4, calibratedTrail:false, fadeGuides:true,
   zone:true, aim:true, trail:true, bat:true, gloves:true, tips:true, vibration:true, umpire:true, mode:'Simple',
 }

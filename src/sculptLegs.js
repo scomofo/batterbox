@@ -1,8 +1,8 @@
-import {pt,add,mul,sub,unit,lerp,basis,mix,dot,stride,bindPart} from './mesh.js'
+import { battingSole as sole } from './cleats.js'
+import {pt,add,cross,mul,sub,unit,lerp,basis,mix,dot,stride,bindPart} from './mesh.js'
 import {cleatPose} from './hitterPose.js'
 
 const tau=2*Math.PI
-const down=pt(0,1,0)
 const forward=a=>pt(Math.cos(a),0,Math.sin(a))
 const lateral=a=>pt(-Math.sin(a),0,Math.cos(a))
 const cloth='#d7d9dc', navy='#14274a', blue='#1c4083', white='#f0eee7', red='#bd3a37'
@@ -39,11 +39,11 @@ function waistband(m,waist){
 // the shoe's length and the pivot in all three directions.
 const last=[
   // length, half width, upper, outsole
-  [-3,.006,-.72,2.08],[-2.77,1.19,-1.12,2.29],[-2.2,1.66,-1.32,2.47],
-  [-1.15,1.78,-1.25,2.48],[.3,1.8,-1.16,2.44],[1.5,1.81,-1.49,2.25],
-  [2.6,1.83,-1.53,2.14],[3.65,1.87,-.77,2.33],[4.68,2.06,-.11,2.45],
-  [5.9,2.17,.18,2.44],[7.15,2.03,.31,2.4],[8.22,1.68,.46,2.22],
-  [8.89,1.06,.77,1.94],[9.27,.06,1.25,1.61]
+  [-2.68,.006,-.45,2.1],[-2.48,1.08,-.79,2.3],[sole.heel,1.53,-1,2.47],
+  [-1.02,1.67,-1.04,2.48],[.27,1.67,-1.02,2.44],[1.33,1.62,-1.21,2.25],
+  [2.32,1.63,-1.29,2.14],[3.24,1.69,-.54,2.33],[4.16,1.85,.08,2.45],
+  [sole.ball,1.93,.36,2.44],[6.32,1.8,.52,2.4],[7.25,1.46,.68,2.22],
+  [7.88,.89,.9,1.94],[8.2,.06,1.22,1.61]
 ]
 export function solePoint(p,lead){
   const pose=cleatPose(p.pivot)
@@ -58,10 +58,11 @@ export function solePoint(p,lead){
     let x=c*l-s*h,y=s*l+c*h
     let a=c,b=-s,d=s,e=c
     if(!lead&&pitch&&l>.5){
-      const t=Math.min(1,(l-.5)/6.45)
-      const weight=.72*t*t*(3-2*t),slope=4.32*t*(1-t)/6.45
-      const dx=(1-c)*(l-7.6)+s*(h-2.8)
-      const dy=(1-c)*(h-2.8)-s*(l-7.6)
+      const span=sole.front-.65-.5
+      const t=Math.min(1,(l-.5)/span)
+      const weight=.72*t*t*(3-2*t),slope=4.32*t*(1-t)/span
+      const dx=(1-c)*(l-sole.front)+s*(h-sole.depth)
+      const dy=(1-c)*(h-sole.depth)-s*(l-sole.front)
       x+=weight*dx
       y+=weight*dy
       a+=weight*(1-c)+slope*dx
@@ -120,7 +121,7 @@ function buildCleat(m){
   m.grid(14,last.length-1,(u,v)=>{
     const [l,w,h,b]=last[row(v,last.length)]
     const t=u*tau,ca=Math.cos(t),sa=Math.sin(t)
-    const q=shoe(l,b-.34+Math.sign(ca)*Math.abs(ca)**.45*.34,
+    const q=shoe(l,b-.27+Math.sign(ca)*Math.abs(ca)**.45*.27,
       w*1.014*Math.sign(sa)*Math.abs(sa)**.48)
     q.tint=.92-.26*ca
     return q
@@ -130,32 +131,33 @@ function buildCleat(m){
   m.grid(18,5,(u,v)=>{
     const c=Math.cos(u*tau),s=Math.sin(u*tau)
     const j=Math.round(v*5)
-    const pad=[-.27,.04,.1,.03,-.32,-.94][j]
+    const pad=[-.27,.04,.1,.03,-.28,-.8][j]
     const h=[1.04,.12,-.49,-.72,-.78,-.63][j]
-    const q=shoe(-.06+(2.58+pad)*c+(j===5?.54:0),-1.13+h-.31*c*c+.27*s*s,(1.82+pad)*s)
+    const throat=[.04,.04,.06,.14,.32,.46][j]
+    const q=shoe(throat+(2.24+pad)*c,-.86+h-.26*c*c+.22*s*s,(1.67+pad)*s)
     q.tint=[.67,.93,1,1.23,.72,.41][j]
     return q
   },navy,'leather')
   m.grid(18,2,(u,v)=>{
     const c=Math.cos(u*tau),s=Math.sin(u*tau)
-    const q=shoe(-.06+2.69*c,-1.16-.31*c*c+.27*s*s-.27*v,1.94*s)
+    const q=shoe(.04+2.35*c,-.89-.26*c*c+.22*s*s-.19*v,1.79*s)
     q.tint=.77+.22*Math.sin(v*Math.PI)
     return q
   },white,'leather')
   // A leather toe protector, shaded toward the edge of the stud plate.
   const cap=m.count
-  m.grid(12,4,(u,v)=>{
-    const i=9+Math.round(v*4)
+  m.grid(12,3,(u,v)=>{
+    const i=10+Math.round(v*3)
     const q=profile((u-.5)*4.15,i,.056)
     q.tint=.98-.22*(2*u-1)**4-.14*v
     return q
-  },'#dedacb','leather',false)
+  },'#bac0c3','leather',false)
   for(let i=0;i<m.count-cap;i++)clay(m,cap+i,(.06+i*.005)*(.75+.25*Math.cos(4.1*i)))
   // The rounded back of the heel becomes visible as the foot turns.
   function counter(a,v,pad=0){
     const r=1-.15*(2*v-1)**4
-    return shoe(-2.17-(.98+pad)*Math.cos(a)*r,-1.82+3.52*v+.38*a*a*(1-v),
-      (1.77+pad)*Math.sin(a)*r)
+    return shoe(-1.9-(.9+pad)*Math.cos(a)*r,-1.44+3.14*v+.33*a*a*(1-v),
+      (1.61+pad)*Math.sin(a)*r)
   }
   m.grid(10,6,(u,v)=>counter(2.2*u-1.1,v),blue,'leather',false)
   m.grid(10,2,(u,v)=>counter(2.2*u-1.1,.39+.14*v,.042),red,'leather',false)
@@ -167,8 +169,8 @@ function buildCleat(m){
   // Stitch the pull tab into the heel counter and roll it over the collar.
   m.grid(4,4,(u,v)=>{
     const j=Math.round(v*4)
-    const q=shoe([-3.21,-3.19,-3.11,-2.93,-2.41][j],
-      [-.66,-1.42,-2.09,-2.42,-2.01][j],(u-.5)*.62)
+    const q=shoe([-2.84,-2.78,-2.66,-2.45,-2.08][j],
+      [-.54,-1.21,-1.72,-1.95,-1.58][j],(u-.5)*.54)
     q.tint=(.71+.38*v)*(u===0||u===1?.71:1)
     return q
   },red,'cloth',false)
@@ -184,7 +186,7 @@ function buildCleat(m){
     // Rolled midsole, heel tab and stitched leather quarter.
     m.grid(13,3,(u,v)=>{
       const i=Math.round(u*13),[l,w,,b]=last[i]
-      const q=shoe(l,b-.68+v*.47,sign*(w+[.04,.09,.085,.008][v*3]))
+      const q=shoe(l,b-.54+v*.36,sign*(w+[.04,.09,.085,.008][v*3]))
       q.tint=1-.36*v
       return q
     },'#d9d6cd','rubber',false)
@@ -200,11 +202,11 @@ function buildCleat(m){
     m.line([2,3,4,5,6,7].map((i,j)=>profile(sign*(1.81-.132*j),i,.149)),.075,white,'leather',4)
     m.line([5,6,7,8,9].map((i,j)=>profile(sign*[.58,.5,.65,.88,1.24][j],i,.079)),.054,navy,'leather',4)
     // The edge of the toe cap wraps down over the white foam.
-    m.line([8,9,10,11,12,13].map((i,j)=>profile(sign*[1.14,1.37,1.5,1.52,1.59,1.64][j],i,.09)),.158,blue,'rubber',5)
+    m.line([8,9,10,11,12,13].map((i,j)=>profile(sign*[1.14,1.37,1.5,1.52,1.59,1.64][j],i,.09)),.116,blue,'rubber',5)
     for(const i of [2,4,9,11]){
       const [l,,,b]=last[i]
-      const dx=i===11?7.6:l,offset=sign*(i>=9?1.16:.97)
-      m.tube(shoe(dx,b-.24,offset),shoe(dx,2.8,offset),.245,.165,'#464652','metal',6)
+      const dx=i===11?sole.front:l,offset=sign*(i>=9?sole.spread:.87)
+      m.tube(shoe(dx,b-.24,offset),shoe(dx,sole.depth,offset),.22,.15,'#464652','metal',6)
     }
   }
   // Follow the curve of the tongue over the instep, ending each lace
@@ -219,13 +221,13 @@ function buildCleat(m){
       const width=.67+.17*((i-1)/4)**2
       return lerp(profile(width*a,j,pad),profile(width*a,j+1,pad),f-j)
     })
-    m.line(points,.088,white,'cloth',4)
+    m.line(points,.074,white,'cloth',4)
     if(i<4){
       const t=points[sign>0?0:4]
       m.ball(t,.135,.13,.14,'#a7b0be','metal',null,5)
     }
   }
-  m.line(Array.from({length:9},(_,i)=>profile((i-4)*.4,10,.094)),.044,'#847567','leather',5)
+  m.line(Array.from({length:9},(_,i)=>profile((i-4)*.4,11,.094)),.044,'#847567','leather',5)
 }
 
 // Cloth panels meet along the front and back rise. The inner seam opens
@@ -266,7 +268,7 @@ const hose=[
   [12.46,1.58,1.87,-.15,1],[13.53,1.47,1.76,-.1,.99],
   [14.11,1.49,1.79,-.08,.95],[14.51,1.57,1.84,-.04,1],
   [14.78,1.48,1.78,0,.87],[15.14,1.55,1.83,0,.92],
-  [15.63,1.51,1.71,.03,.74],[16.39,1.47,1.71,0,.64],
+  [15.63,1.48,1.62,.03,.74],[16.39,1.38,1.52,0,.64],
   [17.34,1.28,1.52,0,.42]
 ]
 function sock(m,knee,axis,angle,sign){
@@ -424,7 +426,9 @@ function trouser(m,p,lead,waist){
 }
 
 export function sculptLegs(m,p){
-  const waist=at(p.world.hip,forward(p.hips),down,lateral(p.hips))
+  const front=forward(p.hips)
+  const across=unit(sub(p.world.leadHip,p.world.trailHip))
+  const waist=at(p.world.hip,front,cross(across,front),across)
   trouser(m,p,true,waist)
   trouser(m,p,false,waist)
   waistband(m,waist)

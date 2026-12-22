@@ -1,5 +1,6 @@
 import { BALL_RADIUS } from './physics.js'
-import { impactTime } from './box.js'
+import { recoilLag } from './barrelPath.js'
+import { crossingTime } from './box.js'
 
 // Camera space is in inches, with positive Z pointing at the mound. The bat
 // is a rigid rod. Projecting the knob, sweet spot and end separately gives
@@ -59,11 +60,13 @@ export function swingPose(view, game, now) {
   const start=swing.time-.12
   // A miss passes through the aim point on the swing clock. Contact
   // follows the ball to the hitter's chosen depth in the box.
-  const connects=result?.contact??game.connects
-  const crossing=impactTime(pitch)
-  const impact=connects?crossing:swing.time
+  const connects=!swing.swept&&(result?.contact??game.connects)
+  const crossing=crossingTime(pitch)
+  const hit=swing.impact
+  const impact=hit?.time??(connects?crossing:swing.time)
   if(t<start)return ready
-  const delta=t<impact?-.12*(impact-t)/(impact-start):t-impact
+  let delta=t<impact?-.12*(impact-t)/(impact-start):t-impact
+  if(hit&&delta>0)delta-=recoilLag(hit,swing.batMph,delta)
   const reset=Math.max(impact+.39,crossing+.27,result?.contact?(game.resetAt??Infinity):0)
   if(t>=reset){
     const v=smooth((t-reset)/.42)
@@ -102,10 +105,14 @@ export function swingPose(view, game, now) {
   // offset into the barrel's contact patch. Keep the sweet spot within wood.
   const target=connects?(pitch.contactPoint??pitch.target):swing
   const offset=connects?clamp((target.y-swing.y)*.26+.85,-1.8,2.1):0
-  const along=clamp((target.x-swing.x)*hand*.5-boxIn*.34,-5,4.5)
-  const hitX=(aimCenter.x-center.x+target.x*aimScale)/scale-(SWEET+along)*ix
-  const hitY=(center.y-aimCenter.y+target.y*aimScale)/scale-(SWEET+along)*iy-offset
-  const hitZ=-(SWEET+along)*iz
+  // The foreground lens looks down the bat, unlike the plate camera.
+  // Register this rigid eye-space bat at the measured point on the wood.
+  const patch=hit?.along??SWEET+clamp((target.x-swing.x)*hand*.5-boxIn*.34,-5,4.5)
+  const ball=hit&&view.project(hit.origin,pitch)
+  const unitsAtHit=ball?ball.r/BALL_RADIUS:scale
+  const hitX=(ball?(ball.x-center.x)/unitsAtHit:(aimCenter.x-center.x+target.x*aimScale)/scale)-patch*ix
+  const hitY=(ball?(center.y-ball.y)/unitsAtHit-hit.normal.y*2.75:(center.y-aimCenter.y+target.y*aimScale)/scale-offset)-patch*iy
+  const hitZ=CAMERA*(scale/unitsAtHit-1)-patch*iz
   const z0=CAMERA*(scale*BAT/idleLength-1)
   const z=mix(z0,hitZ,smooth((delta+.12)/.096))+onward*14-finish*20
   const units=scale*CAMERA/(CAMERA+z)
@@ -120,7 +127,7 @@ export function swingPose(view, game, now) {
     return {x:center.x+((x-center.x)/units+d*dx)*f,y:center.y+((y-center.y)/units-d*dy)*f,units:f}
   }
   const tip=project(BAT)
-  const sweet=project(SWEET+along)
+  const sweet=project(patch)
   const len=Math.hypot(tip.x-x,tip.y-y)
   const width=2.77*sweet.units
   const facing=-(dz*CAMERA*scale+(x-center.x)*dx-(y-center.y)*dy)/

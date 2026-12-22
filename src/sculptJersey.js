@@ -74,6 +74,7 @@ function pleat(d) {
 export function sculptJersey(m,p) {
   const {neck,chest,hip,leadShoulder,trailShoulder}=p.world
   const slope=(leadShoulder.y-trailShoulder.y)/15.1
+  const beltSlope=(p.world.leadHip.y-p.world.trailHip.y)/7.8
   const twist=p.hips-p.turn
   // A lifted humerus stretches that side of the back panel up into the
   // armhole. Track both arms separately, including the loaded stance.
@@ -93,7 +94,7 @@ export function sculptJersey(m,p) {
     const axis=lerp(lerp(chest,hip,a),neck,neckBlend)
     axis.y=y<0?chest.y+y:mix(chest.y,hip.y,y/17)
     const angle=mix(p.turn,p.hips,smooth((a-.21)/.79))
-    const lean=slope*(1-smooth(a))*mix(1,.53,neckBlend)
+    const lean=mix(slope*mix(1,.53,neckBlend),beltSlope,smooth(a))
     const belly=waistShape(y)
     const blades=yoke(y)
     const cap=.62*smooth((width-2.85)/4.65)*(1-smooth((y+1.37)/4))
@@ -103,8 +104,8 @@ export function sculptJersey(m,p) {
       co:Math.cos(angle),si:Math.sin(angle),vertical:Math.sqrt(1-lean*lean)}
   })
 
-  // A single turn around both panels with matched side seams. Both shoulders
-  // follow the tilt of the actual joints, while the hem remains horizontal.
+  // A single turn around both panels with matched side seams. Blend the
+  // shoulder slope into the tilt of the belt at the hem.
   function point(row,piece,extra=0) {
     const {y,width,depth,axis,lean,cap,belly,blades,wrinkle,co,si,vertical}=sections[row]
     const {side,front,side2,seam,vneck,shade,trap}=piece

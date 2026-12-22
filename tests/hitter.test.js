@@ -1,3 +1,4 @@
+import { battingSole as sole } from '../src/cleats.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { hitterPose,cleatPose,rearSpike,projectHitter } from '../src/hitterPose.js'
@@ -113,6 +114,72 @@ test('the front knee braces through contact and the head stays down on a low out
   }
 })
 
+test('the back heel turns with the hips and the shoulders carry the swing past them',()=>{
+  for(const batter of ['R','L'])for(const swept of [false,true]){
+    const game=setup(batter,0,0)
+    game.swing.swept=swept
+    const pose=ms=>hitterPose({...game,t:game.t+ms/1000})
+    const flex=(hip,knee,ankle)=>Math.acos(dot(unit(sub(knee,hip)),unit(sub(ankle,knee))))*180/Math.PI
+    const load=pose(-95),drive=pose(-50),contact=pose(0),finish=pose(160),balanced=pose(380)
+    assert.equal(load.pivot,0)
+    assert.ok(drive.pivot>.15&&drive.pivot<.5)
+    assert.ok(drive.hips-drive.turn>Math.PI/6)
+    assert.ok(contact.pivot>.85&&contact.hips>contact.turn)
+    const w=contact.world
+    const front=flex(w.leadHip,w.leadKnee,w.leadAnkle)
+    const rear=flex(w.trailHip,w.pivotKnee,w.trailHeel)
+    assert.ok(front>15&&front<35&&rear>front+15)
+    assert.ok(w.trailHip.y>w.leadHip.y+.6)
+    assert.ok(finish.turn>finish.hips&&finish.hips>contact.hips)
+    assert.ok(finish.turn>balanced.turn&&finish.hips>balanced.hips)
+    close(distance(w.leadAnkle,balanced.world.leadAnkle),0)
+    close(distance(solePoint(balanced,false)(sole.front,sole.depth,0),rearSpike),0)
+  }
+})
+
+test('the assisted barrel responds to bat speed while meeting the same contact point',()=>{
+  for(const batter of ['R','L']){
+    const game=setup(batter,0,0)
+    let target
+    for(const batMph of [45,60,74,90]){
+      game.swing.batMph=batMph
+      const at=dt=>hitterPose({...game,t:game.t+dt}).world
+      const barrel=w=>add(w.knob,unit(sub(w.tip,w.knob)),27)
+      const mph=distance(barrel(at(-.0001)),barrel(at(.0001)))/.0002/17.6
+      close(mph,batMph,3)
+      target??=at(0).sweet
+      close(distance(at(0).sweet,target),0)
+    }
+  }
+})
+
+test('wrist release keeps both cuffs clear and each hand closed around the same bat',()=>{
+  for(const batter of ['R','L'])for(const swept of [false,true]){
+    const sign=batter==='R'?1:-1
+    for(const [x,y,attack,batMph] of [[0,0,8,74],[-9,11,15,90],[8,-12,8,60],[-15,-18,35,45]]){
+      const game=setup(batter,x*sign,y,0,attack)
+      Object.assign(game.swing,{swept,batMph})
+      let last
+      for(let ms=-120;ms<=260;ms+=2){
+        const p=hitterPose({...game,t:game.t+ms/1000}),w=p.world
+        const bat=unit(sub(w.tip,w.knob))
+        for(const side of ['lead','trail']){
+          const elbow=w[side+'Elbow'],wrist=w[side+'Wrist'],hand=w[side+'Hand']
+          const fore=unit(sub(wrist,elbow))
+          close(distance(hand,wrist),3.16)
+          close(distance(hand,w.knob),side==='lead'?2.33:5.77)
+          assert.ok(dot(fore,unit(sub(hand,wrist)))>0,side+' wrist folded back at '+ms+' ms')
+          const cuff=add(wrist,fore,-2.1)
+          const edge=add(w.knob,bat,Math.max(0,dot(bat,sub(cuff,w.knob))))
+          assert.ok(distance(cuff,edge)>1.9,side+' cuff clipped the shaft at '+ms+' ms')
+          if(last)assert.ok(dot(last[side+'Palm'],p[side+'Palm'])>.96)
+        }
+        last=p
+      }
+    }
+  }
+})
+
 test('the front spikes land before the heel and both feet brace without sliding',()=>{
   for(const batter of ['R','L']){
     const game=setup(batter,0,0)
@@ -120,17 +187,17 @@ test('the front spikes land before the heel and both feet brace without sliding'
     for(let ms=0;ms<=550;ms+=2){
       const p=hitterPose({...game,t:ms/1000})
       const front=solePoint(p,true),rear=solePoint(p,false)
-      const toe=front(7.6,2.8,0),heel=front(-2.2,2.8,0)
+      const toe=front(sole.front,sole.depth,0),heel=front(sole.heel,sole.depth,0)
       assert.ok(toe.y<=rearSpike.y+1e-6)
       if(toe.y>=rearSpike.y-1e-6&&ms>100){
         planted??=toe
         close(distance(toe,planted),0,.001)
         if(heel.y<rearSpike.y-.5)rolled=true
       }
-      close(distance(rear(7.6,2.8,0),rearSpike),0)
+      close(distance(rear(sole.front,sole.depth,0),rearSpike),0)
       if(p.pivot>.99){
-        assert.ok(rear(-2.2,2.8,0).y<rearSpike.y-4)
-        assert.ok(rear(5.9,2.8,0).y>rearSpike.y-.3)
+        assert.ok(rear(sole.heel,sole.depth,0).y<rearSpike.y-4)
+        assert.ok(rear(sole.ball,sole.depth,0).y>rearSpike.y-.3)
       }
     }
     assert.ok(rolled)
@@ -148,8 +215,8 @@ test('an early or late whiff keeps the pivot toe planted and finishes in the sam
       const p=hitterPose({...game,t,swing:ms>=-120?game.swing:null})
       const {angle,width}=cleatPose(p.pivot)
       const a=p.world.trailAnkle
-      const toe={x:a.x+width*(7.6*Math.cos(angle)-2.8*Math.sin(angle)),
-        y:a.y+7.6*Math.sin(angle)+2.8*Math.cos(angle),z:a.z}
+      const toe={x:a.x+width*(sole.front*Math.cos(angle)-sole.depth*Math.sin(angle)),
+        y:a.y+sole.front*Math.sin(angle)+sole.depth*Math.cos(angle),z:a.z}
       close(distance(projectHitter(toe),projectHitter(rearSpike)),0)
       assert.ok(!(p.pivot>1e-6&&p.lift>1e-6))
       assert.ok(Math.abs(p.hip.x-start.hip.x)<6)

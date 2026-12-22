@@ -4,10 +4,10 @@ import { readFileSync } from 'node:fs'
 
 export default defineConfig({
   plugins: [viteSingleFile(), {
-    name: 'include-font-and-icon-licenses',
+    name: 'include-third-party-licenses',
     apply: 'build',
     transformIndexHtml(html) {
-      const notices = ['@fontsource/barlow', '@fontsource/barlow-condensed', '@fontsource-variable/inter', 'lucide']
+      const notices = ['@fontsource/barlow', '@fontsource/barlow-condensed', '@fontsource-variable/inter', 'lucide', 'jolt-physics']
         .map(pkg => readFileSync('node_modules/' + pkg + '/LICENSE', 'utf8'))
       return html.replace('</body>', '<!--\n' + notices.join('\n') + '\n-->\n</body>')
     }

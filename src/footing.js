@@ -1,3 +1,4 @@
+import { battingSole as sole } from './cleats.js'
 import {projectHitter,rearSpike} from './hitterPose.js'
 import {solePoint} from './sculptLegs.js'
 
@@ -105,8 +106,8 @@ function scuffs(c,scale,{boxIn,boxUp}){
 
 // Spread and lighten the occlusion as the sole lifts. Keep a tight shadow
 // around the rear toe, which stays in the clay throughout the pivot.
-function sole(c,shoe,lift){
-  const heel=shoe(-2.2,2.8,0),toe=shoe(7.6,2.8,0)
+function soleShadow(c,shoe,lift){
+  const heel=shoe(sole.heel,sole.depth,0),toe=shoe(sole.front,sole.depth,0)
   const a=ground(heel.x,heel.z),b=ground(toe.x,toe.z)
   const angle=Math.atan2(b.y-a.y,b.x-a.x)
   const len=Math.hypot(b.x-a.x,b.y-a.y)
@@ -114,7 +115,7 @@ function sole(c,shoe,lift){
   c.save()
   c.translate(a.x,a.y)
   c.rotate(angle)
-  soft(c,len*.5,0,len*.76+k*(1+lift),k*(2+lift),'#1b1119',.58-.4*lift)
+  soft(c,len*.5,0,len*.76+k*(1+lift),k*(1.8+lift),'#1b1119',.58-.4*lift)
   soft(c,len*.5,.16,len*.64+k,.98*k,'#0e080e',.94*(1-lift)**3)
   c.restore()
 }
@@ -122,19 +123,19 @@ function sole(c,shoe,lift){
 export function drawFooting(c,p,scale){
   scuffs(c,scale,p)
   castShadow(c,p)
-  sole(c,solePoint(p,true),p.lift)
+  soleShadow(c,solePoint(p,true),p.lift)
   const rear=solePoint(p,false)
-  sole(c,rear,p.pivot)
+  soleShadow(c,rear,p.pivot)
   const toe=ground(rearSpike.x+p.boxIn,rearSpike.z+p.boxUp)
-  soft(c,toe.x-.8,toe.y+.14,4,1.62,'#120a10',.83)
+  soft(c,toe.x-.8,toe.y+.14,3.5,1.45,'#120a10',.83)
   // The two front studs rotate about a fixed centre. Their short cuts
   // stay on the dirt as the lifted heel swings toward the camera.
   for(const side of [-1,1]){
-    const stud=rear(7.6,2.8,side*1.16)
+    const stud=rear(sole.front,sole.depth,side*sole.spread)
     const b=ground(stud.x,stud.z)
     soft(c,b.x,b.y,.99,.38,'#0d070a',.9)
     if(!p.pivot)continue
-    const a=ground(rearSpike.x+p.boxIn,rearSpike.z+p.boxUp+side*1.16)
+    const a=ground(rearSpike.x+p.boxIn,rearSpike.z+p.boxUp+side*sole.spread)
     c.save()
     c.globalAlpha*=.78*clamp(4*p.pivot)
     c.beginPath()
@@ -187,5 +188,5 @@ export function drawDust(c,p,scale){
   // An early cut forces the lead foot down before the scheduled plant.
   const planted=Math.max(p.sincePlant,p.sinceImpact+.042)
   kick(c,scale,-31+p.boxIn,15+p.boxUp,planted,.84)
-  kick(c,scale,rearSpike.x-1+p.boxIn,rearSpike.z+p.boxUp,p.sinceImpact+.018,.82)
+  kick(c,scale,rearSpike.x-1+p.boxIn,rearSpike.z+p.boxUp,p.sincePivot-.015,.82)
 }

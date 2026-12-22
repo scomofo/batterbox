@@ -1,3 +1,4 @@
+import { battingSole as sole } from './cleats.js'
 import { cleatPose } from './hitterPose.js'
 
 // The belt is the root of the trousers. The seat and the piping follow
@@ -46,6 +47,8 @@ function cleat(c,a,p,near){
   const heel=cleatPose(p.pivot)
   c.scale(a.k*(near?heel.width:Math.cos(p.frontYaw)),a.k)
   c.rotate(near?heel.angle:p.frontPitch-.08*p.stride)
+  // Map the drawn front spike to the same pivot as the solid model.
+  c.scale(sole.front/7.6,1)
   const white=light(c,0,-1.6,0,2.7,flannel)
   draw(c,'M-2.5 2.3L-2.4 3H-1.6L-1.4 2.3M-.6 2.3L-.5 3H.1L.3 2.3M3.5 2.2L3.7 3H4.5L4.6 2.2M6.8 2L7 2.8H7.6L7.8 1.8',navy)
   draw(c,'M-2.7 -1.3Q-.6 -.2 1.8 -1.6L3.5 -1.4Q5 .1 6.9 .23Q9.4 .48 8.9 1.98Q8.1 2.76 3.6 2.56Q1.8 2 .6 2.58L-2.72 2.56Q-3.1 1.5 -2.7 -1.3Z',white,navy,.12)

@@ -1,3 +1,4 @@
+import { pitchingSole as sole } from '../src/cleats.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Scene } from '../src/scene.js'
@@ -150,6 +151,83 @@ test('the windup gives away no hidden pitch from the same arsenal',()=>{
   }
 })
 
+test('a longer windup eases into the drive without changing the last 320 ms',()=>{
+  for(const windup of [1,1.6,2,2.5]){
+    const pose=t=>deliveryTime(t,windup)
+    near(pose(-windup),-1)
+    const tick=.001
+    let last=pose(-windup),rate
+    for(let ms=-1000*windup+1;ms<=0;ms++){
+      const t=ms/1000,next=pose(t),speed=(next-last)/tick
+      assert.ok(speed>0&&speed<=1.001)
+      if(rate!=null)assert.ok(Math.abs(rate-speed)<.005,'rate change at '+ms+' ms')
+      if(ms>=-320)near(next,t)
+      last=next
+      rate=speed
+    }
+  }
+})
+
+test('the hips bank into the stride, absorb the landing and roll over the front leg',()=>{
+  for(const armSlot of [-30,0,55,90]){
+    const at=t=>delivery(t,{armSlot})
+    const tilt=p=>p.leadHip.y-p.driveHip.y
+    assert.ok(tilt(at(-.5))>1)
+    assert.ok(tilt(at(-.14))<-.5)
+    near(tilt(at(0)),0)
+    assert.ok(tilt(at(.195))< -1)
+    let previous=at(-.28)
+    for(let ms=-279;ms<=0;ms++){
+      const p=at(ms/1000)
+      near(dist(p.driveHip,p.leadHip),7.6)
+      // Limit vertical displacement in a millisecond as the heel settles.
+      assert.ok(Math.abs(p.hip.y-previous.hip.y)<.12,'pelvis hop at '+ms+' ms')
+      assert.ok(p.hip.z>=previous.hip.z)
+      previous=p
+    }
+  }
+})
+
+test('the trailing knee folds through the kick without snapping either knee straight',()=>{
+  const flex=(p,leg)=>{
+    const thigh=sub(p[leg+'Knee'],p[leg+'Hip'])
+    const shin=sub(p[leg+'Ankle'],p[leg+'Knee'])
+    return Math.acos(dot(unit(thigh),unit(shin)))*180/Math.PI
+  }
+  for(const armSlot of [-30,0,55,90])for(const coach of [false,true]){
+    const at=t=>delivery(t,{armSlot,coach})
+    const release=at(0),kick=at(.195)
+    assert.ok(flex(kick,'drive')>55)
+    assert.ok(kick.driveAnkle.y-release.driveAnkle.y>(coach?5:30))
+    let last=release
+    for(let ms=1;ms<=350;ms++){
+      const p=at(ms/1000)
+      for(const leg of ['lead','drive']){
+        const change=Math.abs(flex(p,leg)-flex(last,leg))
+        assert.ok(change<(leg==='drive'?.6:.3),leg+' knee jump at '+ms+' ms')
+      }
+      last=p
+    }
+  }
+})
+
+test('the trunk does not overtake the throwing hand on soft tosses',()=>{
+  for(const hand of ['L','R'])for(const mph of [45,60]){
+    const pitch=makePitch({hand,mph,armSlot:55,seed:.23,target:{x:0,y:0}})
+    view.configure({...defaults,camera:'Plate'},pitch)
+    const at=ms=>pitcherFrame(view,{pitch,t:ms/1000,coach:mph===60},0).p
+    // Track the virtual grip, independent of the airborne ball.
+    let last=at(9),slowest=Infinity
+    for(let ms=10;ms<=65;ms++){
+      const p=at(ms),speed=dist(p.ball,last.ball)*1000/17.6
+      slowest=Math.min(slowest,speed)
+      assert.ok(speed>mph*.5&&speed<mph,'grip speed at '+ms+' ms')
+      assert.ok(speed-slowest<11,'second burst at '+ms+' ms')
+      last=p
+    }
+  }
+})
+
 test('leg lift, hip lead, brace and kick occur in sequence, with a shorter stride in BP',()=>{
   for(const armSlot of [-30,0,55,90]){
     const at=t=>delivery(t,{armSlot})
@@ -241,8 +319,8 @@ test('no changing bone lengths, floating neck or buried cleats from set to recov
         near(dist(knee,ankle),17.7)
         const ground=-.07*ankle.z
         const top=Math.hypot(toe.x,toe.z)
-        assert.ok(ankle.y+8.12*toe.y-2.8*top>=ground-.02)
-        assert.ok(ankle.y+9.35*toe.y-1.67*top>=ground-.02)
+        assert.ok(ankle.y+sole.front*toe.y-sole.frontDepth*top>=ground-.02)
+        assert.ok(ankle.y+sole.tip*toe.y-sole.tipDepth*top>=ground-.02)
       }
     }
   }

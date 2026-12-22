@@ -334,7 +334,12 @@ function glove(m,p,lead,b,fore){
   m.tube(cuff(-1.86),cuff(-.36),1.49,1.43,midnight,'leather',14)
   m.tube(cuff(-1.61),cuff(-1.47),1.51,1.5,trim,'leather',14)
   m.tube(cuff(-.85),cuff(-.64),1.5,1.49,'#d74839','leather',14)
-  const buckle=unit(cross(fore,add(across,palm,.54)))
+  // Transport the glove frame from the palm onto the cuff by the
+  // shortest rotation. Projecting the knuckles directly onto the
+  // forearm flips the strap when the wrist hinges over a low pitch.
+  const hand=unit(sub(center,wrist))
+  const top=unit(cross(hand,add(across,palm,.54)))
+  const buckle=add(top,add(hand,fore),-dot(top,fore)/(1+dot(hand,fore)))
   const seam=cross(fore,buckle)
   const tag=(u,v,d)=>polar(cuff(-1.72+1.18*v),buckle,seam,(u-.5)*1.21,d)
   m.grid(8,1,(u,v)=>tag(u,v,1.535),royal,'leather',false)

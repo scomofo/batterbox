@@ -20,7 +20,7 @@ function maple(c,bat,p,scale){
   c.rotate(Math.atan2(dx,-dy))
   // Counter the canvas reflection in the woodgrain and lettering.
   if(p.mirror)c.scale(-1,1)
-  renderBat(c,bat,{len,facing,tip:{units:tip.k*scale},handScale:knob.k*scale/23,turn:p.pivot})
+  renderBat(c,bat,{len,facing,tip:{units:tip.k*scale},handScale:knob.k*scale/23,roll:-p.batRoll})
   c.restore()
 }
 
@@ -34,7 +34,7 @@ export function drawHitter(c,view,game,now,bat){
   drawFooting(c,p,scale)
   // A short exposure in simulation time has the same length in replay.
   // Leave the pinned collision frame sharp for checking barrel position.
-  const previous=p.tau>-.12&&p.tau<.19&&Math.abs(p.tau)>.002
+  const previous=p.tau>-.12&&p.tau<.19&&Math.abs(p.sinceImpact)>.002
     ?hitterPose({...game,t:game.t-.0034},now):null
   if(!view.drawLoad?.(c,game,scale,now)&&!drawPlayer3d(c,p,scale,previous))drawCanvasHitter(c,p,bat,scale)
   drawDust(c,p,scale)

@@ -1,3 +1,4 @@
+import { pitchingSole as sole } from './cleats.js'
 import { Mesh, stride, add, cross } from './mesh.js'
 import { buildPitcher } from './pitcher.js'
 import { renderMound } from './moundLight.js'
@@ -48,12 +49,12 @@ function footShadow(c,ankle,toe,right,scale){
   const up=cross(toe,right)
   // Measure clearance at the heel, ball of the foot and toe so the
   // contact patch follows the rear spikes as the heel peels away.
-  for(const [length,height,radius] of [[-1,3,6],[5,3,7],[9.35,1.67,4]]){
-    const sole=add(add(ankle,toe,length),up,-height)
-    const gap=Math.max(0,sole.y+slope*sole.z)
+  for(const [length,height,radius] of [[-1,3,5.3],[sole.ball,3,6.2],[sole.tip,sole.tipDepth,3.5]]){
+    const point=add(add(ankle,toe,length),up,-height)
+    const gap=Math.max(0,point.y+slope*point.z)
     if(gap>=12)continue
     c.save()
-    c.translate(sole.z*scale,0)
+    c.translate(point.z*scale,0)
     c.scale((radius+.5*gap)*scale,(1.1+.08*gap)*scale)
     const g=c.createRadialGradient(0,0,0,0,0,1)
     g.addColorStop(0,'#040812')

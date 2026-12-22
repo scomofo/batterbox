@@ -7,6 +7,9 @@ import { Practice, pitchNames, barrel } from './practice.js'
 import { TRACKED } from './statcast.js'
 import { BP_COACH } from './roster.js'
 import { evaluateSwing, makePitch, makesContact } from './physics.js'
+import { initJolt } from './jolt.js'
+import { sweepContact } from './sweep.js'
+import { SWEEP_WINDOW } from './barrelPath.js'
 import { pitchCue, movementRead } from './tips.js'
 import { Session, umpireCall } from './stats.js'
 import { BallparkAudio } from './audio.js'
@@ -126,7 +129,22 @@ function showCamera(){
   const speed=replay?game.playbackSpeed:settings.speed
   $('#lab span').textContent=(calibrated?'Calibrated':'Pitch lab')+(calibrated||speed!==1?' · '+speed+'×':'')
 }
+let castBarrel, loadingContact
+function prepareContact(){
+  if(!settings.contactPhysics||loadingContact||castBarrel)return
+  panels.setContactStatus('loading')
+  loadingContact=initJolt().then(cast=>{
+    castBarrel=cast
+    panels.setContactStatus('ready')
+  }).catch(()=>{
+    settings.contactPhysics=false
+    panels.setContactStatus('unavailable')
+    practice.save()
+    notify('3D contact unavailable · Standard contact active')
+  })
+}
 function refresh(){
+  prepareContact()
   const pitch=practice.pitchOptions
   const blind=practice.blind
   showCamera()
@@ -230,6 +248,11 @@ function switchMode(to=settings.mode==='Simple'?'Hard':'Simple'){
 function start(){
   if(game.live||activePanel())return
   audio.unlock()
+  // Compile WebAssembly before the windup. Never delay a live pitch.
+  if(settings.contactPhysics&&!castBarrel){
+    loadingContact.then(start)
+    return
+  }
   if(settings.volume>0&&audio.context?.state==='suspended'&&lastInput==='pad'){
     notify('Click the field once to enable audio')
   }
@@ -298,18 +321,28 @@ async function endReplay(){
     setTimeout(()=>URL.revokeObjectURL(link.href),30000)
   }catch{notify('Could not save the replay. Try Chrome or Edge.')}
 }
+function updateContact(aim){
+  const {pitch,swing}=game
+  Object.assign(swing,aim)
+  if(swing.swept){
+    swing.impact=sweepContact(pitch,swing,castBarrel)
+  }
+  game.connects=makesContact(pitch,swing)
+}
 function swing(){
   if(!game.live || game.swing || replay || game.result)return
   const t=timeAt(performance.now())
   if(t>impactTime(game.pitch)+.04)return
-  game.swing={time:t+.12,...barrel(game.pitch,settings.mode,game.aim,game.path),batter:settings.batter,batMph:settings.batMph}
-  game.connects=makesContact(game.pitch,game.swing)
+  game.swing={time:t+.12,batter:settings.batter,batMph:settings.batMph}
+  if(settings.contactPhysics)game.swing.swept=true
+  updateContact(barrel(game.pitch,settings.mode,game.aim,game.path))
   audio.swing()
   action.disabled=true
   $('#actionText').textContent='Swinging'
 }
 function atPlate(now){
   const {pitch,swing}=game
+  if(swing?.impact)pitch.hitTime=swing.impact.time
   const r=game.result=evaluateSwing(pitch,swing)
   if(!r.contact){
     audio.catchBall(pitch.plateMph, pitch.seed)
@@ -428,9 +461,12 @@ function frame(now){
           if(game.t<duration)display.frames++
           lastPitchFrame=sample
         }
-        if(!replay&&game.swing&&settings.mode==='Hard'&&game.t<=game.swing.time){
-          Object.assign(game.swing,barrel(game.pitch,'Hard',game.aim,game.path))
-          game.connects=makesContact(game.pitch,game.swing)
+        // Commit the path as the bat enters the hitting zone. Later
+        // inputs cannot turn an already passed ball into contact.
+        const cut=game.swing
+        if(!replay&&cut&&settings.mode==='Hard'&&game.t<=cut.time-(cut.swept?SWEEP_WINDOW:0)){
+          const aim=barrel(game.pitch,'Hard',game.aim,game.path)
+          if(aim.x!==cut.x||aim.y!==cut.y||aim.attack!==cut.attack)updateContact(aim)
         }
         if(replay&&game.swing&&!playedSwing&&game.t>=game.swing.time-.12){
           playedSwing=true
@@ -440,7 +476,7 @@ function frame(now){
           released=true
           audio.pitch(Math.max(.01,game.pitch.duration-game.t)/game.playbackSpeed,game.pitch.mph,game.pitch.rpm)
         }
-        const end=game.connects?impactTime(game.pitch):game.pitch.catchTime
+        const end=game.connects?(cut.impact?.time??impactTime(game.pitch)):game.pitch.catchTime
         if(game.t>=end)atPlate(now)
       }
     }

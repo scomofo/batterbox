@@ -1,3 +1,4 @@
+import { grip,wood } from './batProfile.js'
 import { Mesh,stride,basis,pt,sub,unit,add } from './mesh.js'
 import { sculptHead } from './sculptHead.js'
 import { sculptJersey, jerseyMap } from './sculptJersey.js'
@@ -23,9 +24,6 @@ function brand(){
   return canvas
 }
 
-const grip=[[0,.05],[0,.65],[.1,.77],[.45,.74],[.67,.52],[.87,.48],[8.6,.51],[8.67,.47]]
-const wood=[[8.59,.46],[10,.49],[13,.54],[16,.63],[19,.79],[22,1.02],[25,1.23],[28,1.34],
-  [32.54,1.34],[32.78,1.28],[32.96,1.12],[33,.96],[32.95,.86],[32.57,.74],[32.35,.025]]
 function sculptBat(m,p){
   const {knob,tip}=p.world
   const axis=unit(sub(tip,knob))
@@ -33,7 +31,8 @@ function sculptBat(m,p){
   function lathe(rows,color,material){
     m.grid(24,rows.length-1,(u,v)=>{
       const [offset,r]=rows[Math.round(v*(rows.length-1))]
-      const angle=2*Math.PI*(u-.5)-1.57+p.pivot*.5
+      // The grain and barrel stamp rotate with the gloves.
+      const angle=2*Math.PI*(u-.5)-1.57-p.batRoll
       const q=add(add(add(knob,axis,offset),a,r*Math.cos(angle)),b,r*Math.sin(angle))
       q.uv=[u,offset/33]
       if(offset>32.25&&r<.9)q.tint=.57

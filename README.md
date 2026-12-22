@@ -106,6 +106,14 @@ Stepping closer improves outside reach but can jam you on an inside pitch. Movin
 
 Change cameras in **O → Camera**. Replays remember the original camera and use your current display measurements.
 
+### Try 3D contact
+
+Open **Practice settings** with **O**, **Menu** or **Options** and turn on **3D contact**. This experimental setting works with both swing modes. Standard contact stays available for a more forgiving timing window.
+
+Start with a centered fastball in **Simple**. Take a cut, then press **V**. The dot on the bat shows where the ball first touched the wood. Review also shows the distance from the knob, the speed of the bat at that point and the ball’s estimated spin after contact. The bat speed setting refers to a point six inches from the end, so the handle travels slower and the tip can travel faster.
+
+Switch to **Hard** and try aiming an inch higher, then an inch lower. Aim and swing path lock 72 ms after the trigger in simulation time, as the bat enters the hitting zone. A well-timed swing can miss if the barrel clears the ball. Replays keep the original result when you change settings.
+
 ## Pitch lab
 
 1. Choose your window size first. **F** toggles fullscreen. Press **K** or click the right stick.
@@ -193,11 +201,15 @@ Each adjustable profile uses the same origin for every pitch in its mix. Adjusti
 
 ## Ball flight and rendering
 
-All three cameras use a 3D pitcher. The throwing elbow leads the hand, the front foot plants and the back leg swings through. The simulator estimates joint motion from the delivery style and matches the ball to the throwing hand at release. **Behind home plate** uses WebGL 2 for the hitter and falls back to a 2D view of the same pose when necessary.
+All three cameras use a 3D pitcher. The hips start down the slope while the shoulders stay closed. Watch the front knee bend on landing, then brace as the chest comes forward and the back knee folds. The simulator estimates joint motion from the delivery style and matches the ball to the throwing hand at release. **Behind home plate** uses WebGL 2 for the hitter and falls back to a 2D view of the same pose when necessary.
+
+To compare deliveries, try a 95 mph **Custom pitcher** and the 60 mph **BP Coach**. The coach takes a shorter stride and keeps the rear cleat closer to the dirt. On softer throws the arm takes longer to finish across the body. The windup setting stretches the early gather and keeps the final 320 ms of these deliveries at the same pace.
 
 In **Delivery study**, follow the pitcher’s plant, arm extension and follow-through from either camera. The cap turns with the head while the base of the neck stays inside the collar. The same generic model appears in live play, with a lighter version of the face mesh for pitching distance. The lettering bends with the jersey and stays readable for both throwing hands.
 
-In **Behind home plate**, watch the batter’s eyes and helmet follow the pitch after release. The neck blends into the shoulders as the torso turns. The jersey folds with the swing, the rear cleat flexes around the planted toe and the lead elbow guard bends with the arm. The sunset and stadium lights cast separate shadows on the hitter. These details leave the timing window and barrel position unchanged.
+In **Behind home plate**, watch the front heel settle and the back cleat turn around its planted toe. The hips open ahead of the shoulders. At contact the front knee braces while the back knee stays bent. Both hands stay on the handle as the barrel turns through the zone and wraps around the lead shoulder. The hitter holds the finish to track a live ball and returns to the original stance after a miss.
+
+With standard contact, the batter’s wrist motion reflects the bat speed setting while the timing window stays the same. With **3D contact**, the plate and calibrated views draw the same bat path the simulation checks for collisions from 48 ms before swing center to 48 ms after. The load and follow-through match the position and velocity of the bat at each end of that interval.
 
 Custom and roster pitches use a 360 Hz simulation. The ball’s position, size and seam rotation follow the pitch clock. A taken or missed pitch continues 42 inches past the front edge of the plate before the mitt sound. On supported browsers, background workers prepare parts of the hitter’s stride and the pitcher’s follow-through. On very slow devices, the hitter may hold a still stance while the browser prepares the stride. The game draws the moving ball directly on each frame.
 
@@ -210,13 +222,15 @@ The ball leaves the bat on the next live frame. The first 120 ms run at the simu
 - Gravity, drag, spin-induced lift and low-spin flutter determine the simulated pitch path. Custom and roster pitches travel 54.5 ft in the standard cameras. Calibrated simulation uses 60.5 ft minus 17 inches of plate depth and the selected extension. Game pitches use the recorded release depth, which puts the 2008 release plane 53.08 ft from the front of the plate. The 17 × 24 inch zone is centered 30 inches above the ground.
 - The pitcher model supports selectable size, throwing hand and arm slot. The eight fictional Double-A profiles add command and spin variability.
 - In flight, the renderer averages the movement of 108 stitches over a 6 ms exposure at full speed. Slow motion shortens that exposure. At contact, the seams keep their orientation as the ball starts spinning around its new axis. The exact grip and seam positions are estimates.
+- With 3D contact enabled, [Jolt Physics](https://github.com/jrouwe/JoltPhysics) sweeps a regulation-size ball against the tapered 33-inch bat. The game samples the moving bat every 0.3125 ms near possible contact, independently of display refresh. Pitch trajectories and plate calls use the same code in both modes.
+- The contact response estimates the rebound and spin from the two surface velocities, the contact normal and the impact location. It assumes a 32 oz maple bat with energy loss away from the sweet spot. The hollow end is treated as closed. Carry uses the lift component of spin in the launch plane and omits lateral drift after contact. The plate camera follows the simulated bat. The close-up view uses its own grip animation aligned to the impact.
 - Contact and fielding outcomes are estimates based on timing, barrel placement, bat speed, attack angle, pitch velocity, projected flight and generic defenders. An uncaught drive in the gap can earn a triple if an estimated runner beats the outfield relay to third. The foul lines at 45° either side of center are fair.
 - The park has 330–398 ft fences. A home run requires the entire ball to cross above the 8 ft fence in fair territory. Carry measures projected distance to first ground contact. Drives that strike the wall show distance to the fence instead. Baserunners and team scoring are outside this batting drill.
 - The swing takes 120 ms in simulation time. At half speed that gives you 240 ms of real time. Long flights are compressed in live play. Replays slow down the incoming pitch, hold the impact briefly and show the full flight. Fence clearance is shown at the crossing.
 
 ## Build and test
 
-The [standalone game](docs/index.html) includes the stadium, code, fonts, icons, audio and pitch library. For offline play, download the raw HTML file and open it in a current browser. The game needs no backend or API key. The build embeds font and icon license notices. The stadium artwork is included in the source package.
+The [standalone game](docs/index.html) includes the stadium, code, fonts, icons, audio and pitch library. For offline play, download the raw HTML file and open it in a current browser. The game needs no backend or API key. The build embeds the WebAssembly module from [JoltPhysics.js](https://github.com/jrouwe/JoltPhysics.js) and the Jolt, font and icon license notices. Jolt initializes on first use. If the browser cannot run WebAssembly, standard contact remains playable. The stadium artwork is included in the source package.
 
 Use Node.js 22.12 or later. Install dependencies and start the development server from the repository root.
 
@@ -246,6 +260,8 @@ node checks/spin.mjs
 ```
 
 The season check disconnects after loading to verify offline practice, blind sequences, tunnel pairs and exact repeats. The calibration check compares the rendered ball’s location and radius with the fitted path on the browser clock. It also checks contact, controller input and saved replays. The spin check compares seam blur with 90 samples of the rotating ball and checks that the seams stay aligned across contact.
+
+After building, run `node checks/contact.mjs` to test the 3D contact switch, a timed swing, review, replay, a Hard-mode miss and gamepad steering with networking disabled.
 
 The other [browser checks](checks/) cover keyboard and controller play, camera views, batter positioning, pitcher selection, delivery study, pitch recognition, fouls, replay and umpire calls. Run `node checks/play.mjs` after building to test a nested project URL. Run `node checks/pages.mjs` with `PAGES_URL` set to the published site after deployment.
 

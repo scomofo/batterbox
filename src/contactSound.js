@@ -7,7 +7,7 @@ export function contactSound(result, pitch, swing) {
   const { exitMph, quality, sprayAngle, launchAngle, timingMs } = result
   const point = pitch.contactPoint ?? pitch.target
   const side = (swing.batter ?? pitch.batter) === 'L' ? -1 : 1
-  const offset = side * (point.x - (swing.x ?? 0))
+  const offset = result.impact ? (result.impact.along - 27) * 1.5 : side * (point.x - (swing.x ?? 0))
   const handle = clamp(-offset / 9)
   const end = clamp(offset / 9)
 

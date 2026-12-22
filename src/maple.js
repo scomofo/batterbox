@@ -228,7 +228,7 @@ export function renderBat(c,bat,pose){
     const ctx=canvas.getContext('2d',{willReadFrequently:true})
     scratch={canvas,ctx,pixels:ctx.createImageData(canvas.width,canvas.height)}
   }
-  const roll=-2.65*turn
+  const roll=pose.roll??-2.65*turn
   raster(scratch.ctx,scratch.pixels,cols,rows,far*ratio,near*ratio,len*ratio,facing,roll)
   c.drawImage(scratch.canvas,0,0,cols,rows,-cols/(2*ratio),-(rows/ratio+len)*.5,cols/ratio,rows/ratio)
 }

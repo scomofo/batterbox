@@ -12,7 +12,10 @@ export function boxPosition(settings){
 }
 
 export const reachCenter=({boxIn=0,batter})=>batter==='L'?-boxIn:boxIn
-export const impactTime=pitch=>pitch.contactPoint?.time??pitch.duration
+// Aim and timing feedback always refer to the batter's chosen depth.
+// Once a swept hit is committed, the flight/replay clock uses first touch.
+export const crossingTime=pitch=>pitch.contactPoint?.time??pitch.duration
+export const impactTime=pitch=>pitch.hitTime??crossingTime(pitch)
 
 // Find each crossing on the same trajectory, including drag and late
 // break. The mitt is 42 inches behind the front edge of home plate.

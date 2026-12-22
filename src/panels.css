@@ -22,6 +22,10 @@
 #panel :is(.panel-link,button.row,.profile):hover, #panel .chosen { color:var(--accent); }
 .row svg:last-child,.panel-link svg:last-child,.profile>svg { margin-left:auto; width:1.1rem; height:1.1rem; }
 .row>.switch { margin-left:auto; }
+.contact-option .switch { flex:none; }
+.contact-option small { color:#a9c6e1; margin-left:.6rem; font-size:.76rem; font-weight:550; }
+#contact-hint { display:block; color:var(--muted); margin-top:.32rem; font-size:.83rem; line-height:1.45; font-weight:440; }
+#panel .contact-option[aria-disabled=true] { color:var(--muted); cursor:default; }
 .row:last-child, .panel-link:last-child, .profile:last-child { border-bottom:0; }
 .panel-body .note { color:var(--muted); margin:.9rem 0; font-size:.86rem; line-height:1.48; font-weight:430; }
 .audio-credits summary { cursor:pointer; }
@@ -42,6 +46,8 @@
 .stat-grid>div:not(:nth-child(4n+1)) { border-left:1px solid var(--line); }
 .stat-grid small { color:var(--muted); font-weight:600; font-size:.75rem; }
 .stat-grid b { display:block; margin-top:.24rem; font:600 1.47rem/1.1 'Barlow Condensed',sans-serif; }
+.impact-detail { grid-template-columns:1.45fr 1fr 1fr 1fr; background:#0b1320; margin-top:.75rem; }
+.impact-detail svg { display:block; width:93%; height:1.62rem; margin:.24rem auto 0; color:var(--accent); }
 #breaks { background:#0b1320; }
 #release-point {
   display:flex; align-items:center; gap:1rem; background:#0b1320; border-radius:.9rem;

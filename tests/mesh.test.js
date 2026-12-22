@@ -1,8 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { hitterPose } from '../src/hitterPose.js'
-import { Mesh,lerp,mix,stride } from '../src/mesh.js'
+import { Mesh,lerp,mix,stride,pt,sub,length,cross,dot } from '../src/mesh.js'
 import { buildPlayer } from '../src/player3d.js'
+import { buildPitcher } from '../src/pitcher.js'
+import { delivery } from '../src/delivery.js'
+import { battingSole, pitchingSole } from '../src/cleats.js'
 
 function checkMesh(m,chest){
   const {vertices:v,indices,count,elements}=m
@@ -82,4 +85,40 @@ test('the hitter follows a fly ball without lifting the neck out of the collar',
       assert.ok(surrounds(mesh,p.world.neck,0))
     }
   }
+})
+
+// Measure the rendered soles in ankle coordinates during leg lift, when
+// there is only one cleat near the dirt. Also check that the front spikes
+// actually reach the contact points used by the two pose solvers.
+test('both cleats fit the ankle and put the front studs under the forefoot',()=>{
+  const mesh=new Mesh(),metal=4,rubber=5
+  function check(ankle,forward,right,down,sole){
+    const v=mesh.vertices
+    let heel=Infinity,tip=-Infinity,width=0,front=-Infinity
+    for(let i=0;i<mesh.count*stride;i+=stride){
+      const material=v[i+9]
+      if(material!==metal&&material!==rubber)continue
+      const offset=sub(pt(v[i],v[i+1],v[i+2]),ankle)
+      const depth=dot(offset,down)
+      if(depth<0||length(offset)>14)continue
+      const along=dot(offset,forward)
+      if(material===metal){
+        if(depth>=(sole.frontDepth??sole.depth)-.001)front=Math.max(front,along)
+        continue
+      }
+      heel=Math.min(heel,along)
+      tip=Math.max(tip,along)
+      width=Math.max(width,2*Math.abs(dot(offset,right)))
+    }
+    assert.ok(tip-heel>10.8&&tip-heel<11.4,`Length ${tip-heel}`)
+    assert.ok(width>3.8&&width<4.2,`Width ${width}`)
+    assert.ok(Math.abs(front-sole.front)<.17,`Front stud at ${front}`)
+  }
+  const hitter=hitterPose({settings:{batter:'R'},pitch:{duration:.42,target:{x:0,y:0}},t:0})
+  buildPlayer(mesh,hitter)
+  check(hitter.world.trailHeel,pt(1,0,0),pt(0,0,1),pt(0,1,0),battingSole)
+  const pitcher=delivery(-.5)
+  buildPitcher(mesh,pitcher)
+  const {driveAnkle,driveToe,driveRight}=pitcher
+  check(driveAnkle,driveToe,driveRight,cross(driveRight,driveToe),pitchingSole)
 })

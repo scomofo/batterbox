@@ -1,3 +1,4 @@
+import { pitchingSole as sole } from './cleats.js'
 import { releasePoint as physicalRelease, BALL_RADIUS, RUBBER_TO_FRONT, MOUND_HEIGHT } from './physics.js'
 import { Mesh,pt,add,cross,unit,sub,lerp,basis,mul,dot } from './mesh.js'
 import { rotation } from './leather.js'
@@ -68,6 +69,10 @@ function castShadow(c,p,lens){
   c.restore()
 }
 
+const footprints=[
+  [sole.heel,2.92],[sole.arch,2.96],[sole.ball,3],
+  [sole.front,sole.frontDepth],[sole.tip,sole.tipDepth]
+]
 function shadows(c,p,lens){
   function shade(x,y,w,h,opacity){
     if(opacity<=0)return
@@ -89,18 +94,18 @@ function shadows(c,p,lens){
     const floor=-Math.max(0,foot.z)*.07
     const {x,y,k}=moundPoint(lens,pt(foot.x,floor,foot.z))
     const lift=Math.max(0,foot.y-3-floor)
-    shade(x+1.5*k,y,k*10,k*2.3,.57-lift*.045)
+    shade(x+1.3*k,y,k*8.8,k*2.1,.57-lift*.045)
     // Ground the front spikes independently of the heel as it rises.
     const up=cross(toe,p[leg+'Right'])
-    for(const [along,h] of [[-2.2,2.92],[.6,2.96],[5.75,3],[8.12,2.8],[9.35,1.67]]){
-      const sole=add(add(foot,toe,along),up,-h)
-      const dirt=-.07*sole.z
-      const gap=Math.max(0,sole.y-dirt)
-      const a=moundPoint(lens,pt(sole.x,dirt,sole.z))
-      shade(a.x,a.y,k*(4+.42*gap),k*(.89+.31*gap),.79-gap*.17)
+    for(const [along,h] of footprints){
+      const point=add(add(foot,toe,along),up,-h)
+      const dirt=-.07*point.z
+      const gap=Math.max(0,point.y-dirt)
+      const a=moundPoint(lens,pt(point.x,dirt,point.z))
+      shade(a.x,a.y,k*(3.55+.42*gap),k*(.89+.31*gap),.79-gap*.17)
       if(gap<1.05){
-        const edge=moundPoint(lens,sole)
-        shade(edge.x,edge.y-.06*k,2.85*k,.44*k,.96-.53*gap)
+        const edge=moundPoint(lens,point)
+        shade(edge.x,edge.y-.06*k,2.52*k,.44*k,.96-.53*gap)
       }
     }
   }
@@ -111,14 +116,14 @@ function shadows(c,p,lens){
 function scuff(c,p,lens){
   if(p.t<p.plant||p.play)return
   const right=p.leadRight,up=cross(p.leadToe,right)
-  const foot=add(add(p.leadAnkle,p.leadToe,6.6),up,-2.94)
+  const foot=add(add(p.leadAnkle,p.leadToe,(sole.ball+sole.front)/2),up,-2.94)
   const pressure=Math.max(0,1-Math.max(0,foot.y+.07*foot.z-1)*2)
   if(!pressure)return
   c.save()
   c.globalAlpha*=Math.min(1,24*(p.t-p.plant))*pressure
   for(let i=0;i<29;i++){
     const angle=i*2.4,across=Math.sin(angle)
-    const q=add(add(foot,right,across*(2.32+.37*Math.cos(i*7))),p.leadToe,Math.cos(angle)*2.84)
+    const q=add(add(foot,right,across*(2.05+.33*Math.cos(i*7))),p.leadToe,Math.cos(angle)*2.5)
     const {x,y,k}=moundPoint(lens,q)
     const h=k*(.22+.14*Math.cos(i*11))
     c.fillStyle=i%3?'#50261b':'#9d5332'

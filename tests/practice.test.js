@@ -4,6 +4,30 @@ import { Practice,barrel,heights } from '../src/practice.js'
 import { makePitch,evaluateSwing,ZONE_HEIGHT } from '../src/physics.js'
 import { ROSTER,AA,BP_COACH } from '../src/roster.js'
 
+test('3D contact is opt-in, persists separately from swing mode and accepts only a boolean',t=>{
+  const original=Object.getOwnPropertyDescriptor(globalThis,'localStorage')
+  const storage=new Map([['batterbox.options','{"mode":"Hard"}']])
+  Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{
+    getItem:key=>storage.get(key),setItem:(key,value)=>storage.set(key,value),
+  }})
+  t.after(()=>{
+    if(original)Object.defineProperty(globalThis,'localStorage',original)
+    else delete globalThis.localStorage
+  })
+  const legacy=new Practice()
+  assert.equal(legacy.settings.contactPhysics,false)
+  legacy.settings.contactPhysics=true
+  legacy.save()
+  const saved=new Practice()
+  assert.equal(saved.settings.mode,'Hard')
+  assert.equal(saved.settings.contactPhysics,true)
+  saved.settings.mode='Simple'
+  saved.save()
+  assert.equal(new Practice().settings.contactPhysics,true)
+  storage.set('batterbox.options','{"contactPhysics":"true"}')
+  assert.equal(new Practice().settings.contactPhysics,false)
+})
+
 test('Simple tracks an off-center pitch, but timing still determines contact',()=>{
   const p=makePitch({target:{x:-6,y:10}})
   const s=barrel(p,'Simple',{x:9,y:-5})

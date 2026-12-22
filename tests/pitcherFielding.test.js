@@ -1,3 +1,4 @@
+import { pitchingSole as sole } from '../src/cleats.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { PitchView } from '../src/scene.js'
@@ -117,8 +118,8 @@ test('the pitcher turns on planted spikes without a lateral shuffle in either di
       assert.ok(Math.abs(p.hip.x)<10)
       for(const leg of ['drive','lead']){
         const ankle=p[leg+'Ankle'],toe=p[leg+'Toe']
-        const depth=2.8*Math.hypot(toe.x,toe.z)
-        assert.ok(ankle.y+.07*ankle.z+8.12*toe.y>=depth-.02)
+        const depth=sole.frontDepth*Math.hypot(toe.x,toe.z)
+        assert.ok(ankle.y+.07*ankle.z+sole.front*toe.y>=depth-.02)
       }
       last=p
     }

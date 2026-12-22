@@ -1,4 +1,5 @@
 // Pitcher model in inches. Up is positive Y and the plate is along +Z.
+import { pitchingSole as sole } from './cleats.js'
 import {pt,add,sub,mul,unit,dot,cross,lerp,mix,bindPart,placePart,stride as vertexStride} from './mesh.js'
 
 const tau=2*Math.PI,up=pt(0,1,0)
@@ -47,11 +48,11 @@ function belt(m){
 // Stamp the outsole and eyelets on the same last so they roll with the toe.
 const last=[
   // length, half width, top, sole
-  [-3.18,.1,-.36,-1.3],[-2.8,1.42,1.04,-2.33],[-2.2,1.75,1.14,-2.56],
-  [-.8,1.84,1.18,-2.64],[.6,1.71,.97,-2.6],[1.95,1.7,1.22,-2.36],
-  [3.1,1.86,.97,-2.4],[4.3,2.12,.26,-2.61],[5.75,2.17,-.22,-2.64],
-  [7.06,2.07,-.35,-2.61],[8.12,1.73,-.57,-2.44],[8.87,1.08,-.84,-2.08],
-  [9.35,.08,-1.24,-1.67]
+  [-2.78,.1,-.36,-1.3],[-2.48,1.31,.8,-2.33],[sole.heel,1.62,.96,-2.56],
+  [-.71,1.71,.99,-2.64],[sole.arch,1.62,.9,-2.6],[1.72,1.58,1.01,-2.36],
+  [2.74,1.69,.77,-2.4],[3.81,1.88,.08,-2.61],[sole.ball,1.95,-.43,-2.64],
+  [6.24,1.81,-.55,-2.61],[sole.front,1.51,-.74,-2.44],[7.85,.93,-.96,-2.08],
+  [sole.tip,.08,-1.24,-sole.tipDepth]
 ]
 // Build the leather and the clay scuffs in shoe space, then roll the
 // whole assembly with the same toe and spike locations as the plant.
@@ -73,7 +74,7 @@ function cleat(m){
     const [z,w,,b]=last[Math.round(v*12)]
     const c=Math.cos(tau*u),s=Math.sin(tau*u)
     const q=at(1.012*w*Math.sign(s)*Math.sqrt(Math.abs(s)),
-      b+.35+.35*Math.sign(c)*Math.sqrt(Math.abs(c)),z)
+      b+.27+.27*Math.sign(c)*Math.sqrt(Math.abs(c)),z)
     q.tint=.76+.21*c+.05*Math.sin(6*u+27*v)
     return q
   },ivory,'rubber')
@@ -84,24 +85,29 @@ function cleat(m){
     const q=panel((u-.5)*4.14,9+3*v,.058)
     q.tint=1-.28*(2*u-1)**2-.1*v
     return q
-  },'#dcd8cc','leather',false)
+  },'#bfc3c3','leather',false)
   for(let i=plate;i<m.count;i++){
     const k=i*vertexStride,v=m.vertices
-    const wear=(.22+.34*clamp((v[k+2]-6)/3)+.19*Number(i<cap))*(.7+.3*Math.cos(7.43*i))
+    const wear=(.22+.34*clamp((v[k+2]-sole.ball)/(sole.tip-sole.ball))+.19*Number(i<cap))*(.7+.3*Math.cos(7.43*i))
     v[k+6]*=1-.19*wear
     v[k+7]*=1-.41*wear
     v[k+8]*=1-.61*wear
   }
   // Padded ankle collar and a folded pull tab over the heel counter.
-  m.grid(14,4,(u,v)=>{
+  m.grid(20,4,(u,v)=>{
     const a=tau*u,c=Math.cos(a),j=v*4
-    const pad=[-.19,.09,.115,.056,-.67][j]
-    const q=at((1.81+pad)*Math.sin(a),[-.21,.88,1.21,1.62,1.27][j]+.34*c*c,(2.62+pad)*c)
+    const pad=[-.19,.12,.15,.083,-.67][j]
+    const q=at((1.69+pad)*Math.sin(a),[-.21,.68,1.04,1.32,1.06][j]+.29*c*c,(2.32+pad)*c)
     q.tint=[.66,.83,1.37,1.16,.47][j]
     return q
   },'#213b66','leather')
-  m.grid(2,4,(u,v)=>at((u-.5)*.73,[-.51,.89,1.88,2.13,1.48][v*4],
-    [-3.22,-2.96,-2.88,-2.59,-2.08][v*4]),red,'cloth',false)
+  // Narrow braid follows the rolled edge below the ankle.
+  m.grid(20,1,(u,v)=>{
+    const a=tau*u,c=Math.cos(a)
+    return at(1.85*Math.sin(a),.86+.13*v+.29*c*c,2.48*c)
+  },'#a1b4c4','leather')
+  m.grid(2,4,(u,v)=>at((u-.5)*.63,[-.51,.77,1.55,1.82,1.21][v*4],
+    [-2.85,-2.62,-2.56,-2.3,-1.84][v*4]),red,'cloth',false)
   for(const sign of [-1,1]){
     // Heel counter, spurs and diagonal quarter-panel inlay.
     m.grid(6,3,(u,v)=>{
@@ -113,12 +119,13 @@ function cleat(m){
     },'#234779','leather',false)
     m.grid(4,2,(u,v)=>panel(sign*(1.24+.42*v-.24*u),1+u*4,.13),red,'leather',false)
     for(const i of [2,4,8,10]){
-      const [z,,,b]=last[i],x=sign*(i===8?1.34:.94)
-      m.tube(at(x,b+.2,z),at(x,b-.36,z),.32,.17,'#303643','metal',5)
+      const [z,,,b]=last[i],x=sign*(i===8?1.19:.84)
+      const tip=i===10?-sole.frontDepth:b-.36
+      m.tube(at(x,b+.2,z),at(x,tip,z),.27,.15,'#303643','metal',5)
     }
     for(const k of [0,1]){
       const q=[4,5,6,7].map((i,j)=>panel(sign*(1.96-.38*j+.18*k),i+k,.18))
-      m.line(q,.147,ivory,'leather',4)
+      m.line(q,.116,ivory,'leather',4)
     }
   }
   // Cross the laces over a contrasting fabric tongue.
@@ -128,7 +135,7 @@ function cleat(m){
       const pad=sign>0?.153:.183
       return lerp(panel(a*.71,i,pad),panel(a*.71,i+1,pad),.5+sign*a*.42)
     })
-    m.line(thread,.091,ivory,'cloth',4)
+    m.line(thread,.078,ivory,'cloth',4)
   }
   m.line([-.86,-.4,0,.4,.86].map(t=>panel(t,10,.082)),.071,'#728299','leather',4)
 }
@@ -160,7 +167,7 @@ const calf=[
   [7.61,2.54,2.69,.28],[8.15,2.47,2.59,.27],[9.36,2.26,2.41,.21],
   [11,1.89,2.12,.14],[13.42,1.59,1.81,.08],[14.1,1.58,1.78,.07],[14.49,1.64,1.87,.09],
   [14.76,1.51,1.71,.065],
-  [15.5,1.55,1.79,.06],[16.3,1.65,1.76,.08],[17.65,1.59,1.68,0],[18.41,1.25,1.38,0]
+  [15.5,1.54,1.72,.06],[16.3,1.46,1.58,.08],[17.65,1.31,1.44,0],[18.41,1.12,1.24,0]
 ]
 function stocking(m,knee,shin,out,sign){
   const frame=local(knee,out,shin,cross(shin,out))
