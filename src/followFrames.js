@@ -1,7 +1,7 @@
 import FollowWorker from './follow.worker.js?worker&inline'
 
-// After 26 ms the arm needs only its rate, not the launch vector.
-// Prepare that part of the finish ahead of time. Never cache the ball.
+// Draw the initial whip on the live clock. Once the arm slows,
+// use prepared poses for the finish. Never cache the ball.
 let worker,batch,sent,disabled=false
 function clear(){
   if(batch)for(const {bitmap} of batch.frames.values())bitmap.close()
@@ -40,7 +40,7 @@ export function drawFollow(c,p,lens,aim){
       if(!worker)init()
       if(batch?.key!==key){
         clear()
-        const queue=Array.from({length:69},(_,i)=>i+4)
+        const queue=Array.from({length:61},(_,i)=>i+12)
         batch={key,queue,lens:{...lens,x:0,y:0,dpi},options:{motion,grip,armSlot,armRate,coach,aim},frames:new Map()}
       }
       batch.paused=false
@@ -50,7 +50,7 @@ export function drawFollow(c,p,lens,aim){
   }
   if(!batch)return false
   batch.paused=true
-  if(t<.03||t>.6||p.step||p.play||key!==batch.key)return false
+  if(t<.10||p.armTime<.09||t>.6||p.step||p.play||key!==batch.key)return false
   const frame=batch.frames.get(Math.round(t*120))
   if(!frame)return false
   c.drawImage(frame.bitmap,lens.x+frame.left,lens.y+frame.top,frame.width,frame.height)

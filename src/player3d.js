@@ -3,6 +3,7 @@ import { sculptHead } from './sculptHead.js'
 import { sculptJersey, jerseyMap } from './sculptJersey.js'
 import { sculptArms } from './sculptArms.js'
 import { sculptLegs } from './sculptLegs.js'
+import { playerSurface } from './playerSurface.js'
 import { depthVertex,depthFragment,playerVertex,playerFragment } from './stadiumLight.js'
 
 function brand(){
@@ -86,9 +87,9 @@ export const slowRenderer=()=>slowFrames>=6
 export function makeRenderer(gl,maps=playerMaps()){
   const m=new Mesh()
   const joints=['head','chest','waist','elbowA','elbowB','grip']
-  const surface=program(gl,playerVertex,playerFragment,['box','jersey','barrel','depth','side',
+  const surface=program(gl,playerVertex,playerFragment,['box','jersey','barrel','depth','detail','side',
     'exposure','knobDelta','tipDelta',...joints])
-  const shadow=program(gl,depthVertex,depthFragment,['side'])
+  const shadow=program(gl,depthVertex,depthFragment,['side','sunPass'])
   gl.useProgram(surface.handle)
   for(const [index,name,map] of [[0,'jersey',maps[0]],[1,'barrel',maps[1]]]){
     texture(gl,index)
@@ -96,11 +97,21 @@ export function makeRenderer(gl,maps=playerMaps()){
     gl.generateMipmap(gl.TEXTURE_2D)
     gl.uniform1i(surface[name],index)
   }
+  // Keep the material detail mipmapped. At game distance the entire
+  // stitch can fit inside one pixel, especially during a stride.
+  const size=128
+  texture(gl,3)
+  for(const axis of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])
+    gl.texParameteri(gl.TEXTURE_2D,axis,gl.REPEAT)
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,size,size,0,gl.RGBA,gl.UNSIGNED_BYTE,playerSurface(size))
+  gl.generateMipmap(gl.TEXTURE_2D)
+  gl.uniform1i(surface.detail,3)
   texture(gl,2)
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR)
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR)
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_COMPARE_MODE,gl.COMPARE_REF_TO_TEXTURE)
-  gl.texStorage2D(gl.TEXTURE_2D,1,gl.DEPTH_COMPONENT24,shadowSize,shadowSize)
+  gl.texStorage2D(gl.TEXTURE_2D,1,gl.DEPTH_COMPONENT24,2*shadowSize,shadowSize)
   gl.uniform1i(surface.depth,2)
   const fbo=gl.createFramebuffer()
   gl.bindFramebuffer(gl.FRAMEBUFFER,fbo)
@@ -150,9 +161,14 @@ export function makeRenderer(gl,maps=playerMaps()){
     gl.useProgram(shadow.handle)
     gl.uniform1f(shadow.side,side)
     gl.bindFramebuffer(gl.FRAMEBUFFER,fbo)
-    gl.viewport(0,0,shadowSize,shadowSize)
     gl.clear(gl.DEPTH_BUFFER_BIT)
-    gl.drawElements(gl.TRIANGLES,m.elements,gl.UNSIGNED_SHORT,0)
+    // The lamp bank and the low sun can light opposite sides of the
+    // hitter. Pack their depth views into a single atlas.
+    for(let pass=0;pass<2;pass++){
+      gl.viewport(pass*shadowSize,0,shadowSize,shadowSize)
+      gl.uniform1i(shadow.sunPass,pass)
+      gl.drawElements(gl.TRIANGLES,m.elements,gl.UNSIGNED_SHORT,0)
+    }
     gl.bindFramebuffer(gl.FRAMEBUFFER,null)
     gl.useProgram(surface.handle)
     gl.uniform1f(surface.side,side)

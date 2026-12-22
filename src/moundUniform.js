@@ -1,12 +1,13 @@
 // The torso is a continuous set of cloth sections between the belt and
 // the throwing shoulder. All measurements are in the delivery's inches.
-import { pt,add,sub,dot,cross,unit,lerp,mul } from './mesh.js'
+import { pt,add,sub,dot,cross,unit,lerp } from './mesh.js'
+import { moundHead } from './moundHead.js'
 
 const {sin,cos,sqrt,PI}=Math
 const tau=PI*2
 const up=pt(0,1,0)
 const jersey='#f2f0eb',coach='#2a6794',navy='#13274a',ivory='#f6edda'
-const skin='#c78155',hair='#261920',red='#bf363f'
+const red='#bf363f'
 const clamp=x=>Math.max(0,Math.min(1,x))
 const smooth=x=>clamp(x)**2*(3-2*clamp(x))
 const index=(v,list)=>Math.round(v*(list.length-1))
@@ -46,8 +47,11 @@ function shirt(m,p){
   const belt=add(p.hip,cross(beltFront,waist),3.35)
   const shoulders=unit(sub(p.gloveShoulder,p.shoulder))
   const neck=unit(sub(p.head,p.chest))
+  const flex=smooth((1-spine.y)*1.85)
   const chestFront=unit(cross(shoulders,spine))
   const twist=dot(waist,chestFront)
+  // Soft contact shade follows the glove as it moves off the chest.
+  const shadow=(q,center,sq)=>Math.min(1,sq/((q.x-center.x)**2+(q.y-center.y)**2+(q.z-center.z)**2+.01))
   const rows=cut.map(([d,w,r])=>{
     const f=clamp(d/17.3),weight=smooth(f)
     const center=d<0?add(p.chest,neck,-d):lerp(p.chest,belt,f)
@@ -64,155 +68,118 @@ function shirt(m,p){
     const vee=collar*Math.max(0,f)**6
     const tension=twist*s
     const pull=s*s*smooth((12-d)/6)
-    const ripple=slack*(.63*pull*fold(1.2*(d-6.7+1.9*s*s+tension))
+    // Bias fabric toward the loaded side as the shoulders rotate. Short
+    // folds fan out below the armpit and gather on the compressed side.
+    const dart=d-4.9+3.7*s*s+.96*tension
+    const pinch=s*s*clamp(1-.22*d)*clamp((d+3)*.6)
+    const stretch=twist*(1-.58*flex)
+    const foldSide=clamp(.55*s*s+.5*flex-.44*stretch*s)
+    const ripple=pinch*(.38*fold(1.45*dart)+.26*fold(1.2*dart+2.67))
+      +slack*(foldSide*(.48*fold(1.5*(d-6.1+4.8*s*s-1.6*stretch*s))
+      +.34*fold(1.86*(d-9+3.5*s*s+.8*stretch))-.32*fold(2*(d-14.8-1.73*s)))
+      +.61*pull*fold(1.2*(d-6.7+1.9*s*s+tension))
       +.34*fold(1.21*(d-8.6+2.62*s-.4*tension))
-      -.31*fold(1.43*(d-11.8-2.58*s+tension))
-      +.45*fold(1.6*(d-13.45+.4*f+1.68*s+.8*tension))
-      -.49*fold(1.84*(d-15.35-.9*s+.52*tension))
-      +.21*smooth((d-7)/7)*sin(17*s-5*f+.57*d)
+      -.32*fold(1.43*(d-11.8-3.67*s+tension+1.1*flex))
+      +.37*fold(1.6*(d-13.45+.4*f+1.28*s+.8*tension+.45*flex))
+      -.54*fold(1.84*(d-15.35-.9*s+.52*tension))
+      +.116*smooth((d-7)/7)*sin(17*s-5*f+.68*d)
       +.061*sin(32*s+f*6+.29*d))
-    const q=local(s*(w+ripple+pad)*(1+.09*f*f),-4.18*vee,
-      f*(r+ripple+pad)*(1+.145*s*s)+1.49*vee)
-    q.tint=1+.60*ripple-.38*pull*pull-.22*smooth((d-15.6)/1.36)
-      -.19*collar*f*f
+    const pec=clamp(1-((d-2.55)/3.5)**2)*f*f
+    const q=local(s*(w+ripple+pad)*(1+.09*f*f),-3.61*vee,
+      f*(r+ripple+pad)*(1+.145*s*s)+1.64*vee+.26*pec)
+    // Cavity shade at the placket, sleeve join and waistband.
+    const stitch=clamp(1-9*Math.abs(Math.abs(s)*w-.62))
+    q.tint=1+.42*ripple-.29*pull*pull-.27*smooth((d-15.62)/1.24)
+      -.27*collar*f*f-.13*stitch*clamp(f)-.11*pinch
+    if(f>0){
+      const glove=shadow(q,p.glove,25),chin=shadow(q,p.head,26)
+      q.tint*=1-.38*glove*glove-.27*chin*chin
+    }
     return q
   }
   const surface=(i,a,h)=>fit(i,sin(a),cos(a),h)
-  m.grid(32,rows.length-1,(u,v)=>surface(index(v,rows),tau*u),p.coach?coach:jersey)
+  m.grid(40,rows.length-1,(u,v)=>{
+    const i=index(v,rows),a=tau*(u>.5?u-1:u),q=surface(i,a)
+    // Lay out the lettering on the flat pattern so it bends with
+    // the trunk. Each button stays between the two halves of the text.
+    if(!p.coach)q.uv=[.5+a/1.98,(rows[i].d-1.15)/9.9]
+    return q
+  },p.coach?coach:jersey)
 
   // Raised collar tape, with a dark compression inset up to the neck.
   const throat=add(p.chest,neck,4.98)
   const throatAt=frame(throat,shoulders,cross(chestFront,shoulders),chestFront)
-  m.grid(32,3,(u,v)=>{
+  m.grid(40,3,(u,v)=>{
     const a=u*tau
-    return lerp(surface(0,a),throatAt(2.06*sin(a),-.65,2.06*cos(a)),v)
+    return lerp(surface(0,a),throatAt(1.46*sin(a),-.32,1.46*cos(a)),v)
   },'#0a1830')
-  m.grid(32,3,(u,v)=>{
-    const a=u*tau
-    return lerp(surface(0,a,-.07),surface(1,a,.11),v)
-  },navy)
-  const seam=(a,h)=>Array.from({length:rows.length-1},(_,i)=>surface(i,a/rows[i].w,h))
-  m.line(seam(-.4,.098),.159,navy)
-  m.line(seam(.48,.066),.087,p.coach?'#194869':red)
+  // A single sewn collar edge keeps the trim connected as the chest
+  // folds forward and the opening changes shape.
+  const neckband=(u,v)=>lerp(surface(0,tau*u,.03),surface(1,tau*u,.12),v)
+  m.grid(40,1,(u,v)=>neckband(u,.71*v),navy)
+  m.grid(40,1,(u,v)=>neckband(u,.71+.29*v),p.coach?ivory:red)
+  // Stitch to the actual facets. Sampling a smooth curve between grid
+  // vertices can bury the piping inside the gathered fabric at the waist.
+  const seam=(a,h)=>Array.from({length:rows.length-1},(_,i)=>{
+    const edge=Math.sign(a)*tau/40
+    return lerp(surface(i,0,h),surface(i,edge,h),a/(rows[i].w*edge))
+  })
+  m.line(seam(-.4,.112),.17,navy)
+  m.line(seam(.48,.102),.125,p.coach?'#194869':red)
   for(const i of [7,11,15,20,24]){
     m.ball(surface(i,0,.115),.21,.21,.21,p.coach?navy:'#9aa2b1','leather',null,6)
     m.ball(surface(i,0,.215),.16,.16,.145,ivory,'leather',null,5)
   }
-  // Embroidered mark on the left breast, underarm seams taper into tuck.
-  // Interpolate between the sculpted mesh rows for the embroidered crest.
-  crest(m,(x,y,h=0)=>{
+  // The coach wears a plain blue training top with a small crest.
+  if(p.coach)crest(m,(x,y,h=0)=>{
     const t=13-5.8*y,i=Math.floor(t),a=.52+x*.615
     return lerp(surface(i,a,.133+h),surface(i+1,a,.133+h),t-i)
-  },p.coach?ivory:navy)
+  },ivory)
   for(const sign of [-1,1]){
     m.line(rows.slice(1,14).map(({d},i)=>surface(i+1,sign*(1.68-.93*smooth((6-d)/9)),.06)),
       .082,p.coach?'#1a3f66':navy,'cloth',4)
   }
 }
 
-// Anatomical sections through the brow, nose, cheek, lip and jaw.
-// Height, width, facial depth, occipital depth, bridge relief, bill shade.
-const face=[
-  [3.5,2.08,2.55,-2.88,0,.74],[1.93,2.94,3.55,-4.01,0,.54],
-  [1.15,3.03,3.63,-4.03,0,.62],[.79,3.05,3.74,-4.00,0,.65],
-  [.41,3.01,3.54,-3.92,.16,.52],[.05,3,3.44,-3.71,.37,.62],
-  [-.34,2.98,3.58,-3.43,.54,.84],[-.73,2.96,3.62,-3.18,.68,.96],
-  [-1.09,2.87,3.58,-2.92,.91,1],[-1.39,2.83,3.5,-2.57,.66,.9],
-  [-1.53,2.8,3.5,-2.34,.15,.77],[-1.94,2.71,3.59,-1.99,0,.8],
-  [-2.15,2.61,3.69,-1.58,0,.8],[-2.36,2.59,3.57,-1.13,0,.65],
-  [-2.52,2.53,3.67,-.83,0,.82],[-2.8,2.47,3.49,-.55,0,.75],
-  [-3.13,2.32,3.61,.07,0,.68],[-3.61,1.91,3.52,.93,0,.55],
-  [-3.95,1.18,3.29,1.6,0,.49],[-4.06,.11,2.63,2.34,0,.45]
-]
-function head(m,p){
-  // Keep the gaze down the target line as the torso unwinds. A little
-  // of the tilt of the shoulders carries through to the ear line.
-  const shoulder=unit(sub(p.gloveShoulder,p.shoulder))
-  const axis=unit(sub(p.head,p.chest))
-  const yaw=(p.play?.gaze??0)*PI/180
-  const lift=(p.play?.lift??0)*PI/180
-  const side=unit(pt(cos(yaw),.22*shoulder.y,sin(yaw)+.095*shoulder.z+.24*smooth((-shoulder.x-.02)/.42)))
-  const nod=smooth(((p.t??0)-.012)/.142)
-  const down=unit(cross(side,add(lerp(up,axis,.105+.24*nod),pt(0,0,.044))))
-  const front=lift?add(mul(down,cos(lift)),cross(down,side),sin(lift)):down
-  const top=cross(front,side)
-  const at=frame(add(p.head,top,-.64),side,top,front)
-  const axes=[side,top,front]
-
-  // The base of the neck is buried in the shirt. The nape reaches the
-  // skull even when the chest folds over the front knee.
-  const nape=at(0,-.45,-.84)
-  const direction=unit(sub(nape,p.chest))
-  const z=unit(cross(side,direction)),x=cross(direction,z)
-  m.grid(24,8,(u,v)=>{
-    const a=tau*u
-    const muscle=clamp(1-7*(cos(a)-1.12+1.46*v)**2)
-    const r=2.33+1.48*(1-v)**2+.46*v**5+.18*muscle
-    const q=add(add(lerp(p.chest,nape,v),x,r*sin(a)),z,r*cos(a))
-    q.tint=.92-.56*v-.09*cos(a*3)+.11*muscle
-    return q
-  },skin,'skin')
-  m.grid(42,face.length-1,(u,v)=>{
-    const [y,w,f,b,nose,shade]=face[index(v,face)]
-    const a=u*tau,t=cos(a)
-    const bridge=nose*Math.max(0,t)**44
-    const cheek=clamp(1-28*(t-.81)**2)*clamp(1-(y+.92)**2)
-    const socket=clamp(1-68*(t-.905)**2)*clamp(1-4*y*y)
-    const q=at(w*sin(a)*(1+.06*cheek),y,.5*(f+b+(f-b)*t)+bridge+.31*cheek-.115*socket)
-    const jaw=smooth((.19-y-2.31*t*t)/.67)
-    const lip=clamp(1-22*(t-1)**2)*clamp(1-8*(y+2.36)**2)
-    const beard=jaw*(1-.72*lip)
-    q.tint=shade*(1-.51*beard+.29*bridge+.16*cheek-.18*socket)
-    return q
-  },skin,'skin')
-  for(const sign of [-1,1]){
-    const arc=(nodes,r,color)=>m.line(nodes.map(([x,y,z])=>at(sign*x,y,z)),r,color,'skin')
-    m.ball(at(3.03*sign,-.37,.02),.48,1.05,.52,'#a66348','skin',axes,8)
-    m.ball(at(3.19*sign,-.37,.39),.22,.61,.18,'#623122','skin',axes,6)
-    arc([[.42,.44,3.69],[1.15,.62,3.45],[1.72,.59,3.14],[2.13,.36,2.64]],.156,hair)
-    arc([[.58,.03,3.49],[1.13,.16,3.31],[1.58,.19,3.01],[1.93,.07,2.75]],.107,'#311915')
-    arc([[.71,-.012,3.43],[1.17,.01,3.28],[1.67,.06,3]],.094,'#e6b99a')
-    m.ball(at(1.17*sign,.04,3.31),.17,.18,.16,'#261615','skin',axes,7)
-    m.ball(at(.36*sign,-1.43,3.94),.19,.084,.15,'#3c211a','skin',axes,6)
-    arc([[0,-2.29,3.68],[.51,-2.31,3.62],[1.02,-2.4,3.43]],.096,'#351914')
-  }
-  // Hair tapers to the temples. The detail stays locked to the skull.
-  m.grid(30,5,(u,v)=>{
-    const a=1.1+u*(tau-2.2),r=1-.14*v**5+.021*sin(79*u)
-    const q=at(3.19*r*sin(a),1.96-v*(4.09-.73*cos(a)+.14*sin(62*u)),3.84*r*cos(a)-.24)
-    q.tint=.85+.23*cos(98*u)
-    return q
-  },hair,'cloth',false)
-  cap(m,at)
-}
-
 function cap(m,at){
   // Structured crown with six panel seams and a slightly wider front.
   const crown=(a,v,pad=0)=>{
     const angle=v*1.561
-    const r=cos(angle)**.68+.012*cos(6*a)+pad
-    return at(3.53*r*sin(a),1.21+.34*cos(a)*r+3.61*sin(angle),4.28*r*cos(a)-.08)
+    const r=cos(angle)**.72-.009*cos(6*a)+.009*sin(12*a+.7)*sin(8*v)+pad
+    return at(3.46*r*sin(a),1.08+.28*cos(a)*r+3.52*sin(angle),4.45*r*cos(a)-.08)
   }
-  m.grid(24,9,(u,v)=>crown(tau*u,v),navy)
+  m.grid(36,10,(u,v)=>{
+    const q=crown(tau*u,v)
+    q.tint=.83+.2*smooth(5*v)-.125*cos(6*tau*u)**12
+    q.uv=[u+3,v]
+    return q
+  },navy)
   for(let i=0;i<6;i++){
     const a=tau*i/6
-    m.line(Array.from({length:7},(_,j)=>crown(a,.147*j,.005)),.048,'#1d3761','cloth',4)
+    m.line(Array.from({length:9},(_,j)=>crown(a,.108*j,.008)),.048,'#203763','cloth',4)
   }
-  m.ball(at(0,4.97,0),.37,.21,.4,red,'cloth',null,8)
-  crest(m,(x,y,h=0)=>crown(x*.69,.055+.415*y,.032+h*.25),ivory)
+  m.grid(36,1,(u,v)=>crown(tau*u,v*.036,.009),'#0a1731')
+  for(let i=0;i<6;i++){
+    const a=tau*(i+.5)/6
+    m.ball(crown(a,.56,.016),.123,.123,.123,'#30446a','cloth',null,5)
+    m.ball(crown(a,.56,.035),.093,.093,.093,'#081122','cloth',null,5)
+  }
+  m.ball(at(0,4.68,0),.37,.21,.4,red,'cloth',null,8)
+  crest(m,(x,y,h=0)=>crown(x*.66,.063+.384*y,.02+h*.25),ivory)
   function bill(u,v,offset){
     const x=2*u-1
     const curve=sqrt(1-.96*x*x)
-    return at(x*(3.43+.11*v),1.61-.65*x*x-.48*v*v+offset,
-      .86+2.69*curve+v*(1.52+2.19*curve))
+    return at(x*(3.43+.11*v),1.54-.82*x*x-.48*v*v+offset,
+      1.17+2.39*curve+v*(1.39+2.36*curve))
   }
   m.grid(18,4,(u,v)=>bill(u,v,0),navy,'cloth',false)
   m.grid(18,3,(u,v)=>bill(u,v,-.17),'#090f1e','cloth',false)
+  m.line(Array.from({length:19},(_,i)=>bill(i/18,.91,.005)),.032,'#263b5b','cloth',4)
   m.grid(18,1,(u,v)=>bill(u,1,-.17*v),red,'cloth',false)
   for(const side of [0,1])m.grid(4,1,(u,v)=>bill(side,u,-.17*v),navy,'cloth',false)
 }
 
 export function sculptUniform(m,p){
   shirt(m,p)
-  head(m,p)
+  moundHead(m,p,cap)
 }

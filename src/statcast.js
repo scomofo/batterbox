@@ -166,7 +166,9 @@ export function savantPitch(row,presets){
   // Spin and the generic thrower's slot affect appearance only. A missing
   // spin observation is never used to infer movement or shown as measured.
   const slot=Math.atan2(12*z-10-46*stature,Math.max(1,Math.abs(x*12)-rubber-6*stature))
-  const armSlot=arm??Math.max(-30,Math.round(slot*180/Math.PI))
+  const estimated=slot*180/Math.PI
+  const base=row.slotEstimate??estimated
+  const armSlot=arm??Math.max(-30,Math.round(base+6*Math.tanh((estimated-base)/22)))
   const effectiveAxis=wrap(spinAxis==null?Math.atan2(moveX,moveZ)*180/Math.PI:180-spinAxis)
   const axis=wrap((hand==='L'?-1:1)*effectiveAxis+55-armSlot)
   return {

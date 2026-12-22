@@ -160,7 +160,9 @@ Each **Game pitches** throw follows an individual trajectory fitted to MLB track
 
 The [CSV importer](scripts/savant_seasons.py) checks release speed and plate location against each velocity and acceleration fit. The largest discrepancy at the plate before correction is 0.152 inches. The simulator distributes that correction over the flight so the ball reaches the published location. This checks agreement with MLB’s model. The tracking system’s real-world measurement error is unknown.
 
-Missing spin uses a preset for seam animation and sound only. The game extends the fitted path from the front of the plate to the mitt. It excludes incomplete or unclassified records, pitchouts, intentional balls and throws that would hit the ground before the catch. The call, swing and fielding result come from the simulator.
+When spin is missing, a preset supplies the seam animation and sound. When arm angle is missing, the model estimates a typical slot from that season’s median release coordinates and lets it vary by up to 6° per pitch. The hand still meets the ball at the recorded release coordinates. Neither estimate changes the fitted flight.
+
+The game extends the fitted path from the front of the plate to the mitt. It excludes incomplete or unclassified records, pitchouts, intentional balls and throws that would hit the ground before the catch. The call, swing and fielding result come from the simulator.
 
 ## Hall of Fame releases
 
@@ -193,7 +195,11 @@ Each adjustable profile uses the same origin for every pitch in its mix. Adjusti
 
 All three cameras use a 3D pitcher. The throwing elbow leads the hand, the front foot plants and the back leg swings through. The simulator estimates joint motion from the delivery style and matches the ball to the throwing hand at release. **Behind home plate** uses WebGL 2 for the hitter and falls back to a 2D view of the same pose when necessary.
 
-Custom and roster pitches use a 360 Hz simulation. The ball’s position, size and seam rotation follow the pitch clock. A taken or missed pitch continues 42 inches past the front edge of the plate before the mitt sound. On supported browsers, background workers prepare parts of the hitter’s stride and the pitcher’s follow-through. The game draws the moving ball directly on each frame.
+In **Delivery study**, follow the pitcher’s plant, arm extension and follow-through from either camera. The cap turns with the head while the base of the neck stays inside the collar. The same generic model appears in live play, with a lighter version of the face mesh for pitching distance. The lettering bends with the jersey and stays readable for both throwing hands.
+
+In **Behind home plate**, watch the batter’s eyes and helmet follow the pitch after release. The neck blends into the shoulders as the torso turns. The jersey folds with the swing, the rear cleat flexes around the planted toe and the lead elbow guard bends with the arm. The sunset and stadium lights cast separate shadows on the hitter. These details leave the timing window and barrel position unchanged.
+
+Custom and roster pitches use a 360 Hz simulation. The ball’s position, size and seam rotation follow the pitch clock. A taken or missed pitch continues 42 inches past the front edge of the plate before the mitt sound. On supported browsers, background workers prepare parts of the hitter’s stride and the pitcher’s follow-through. On very slow devices, the hitter may hold a still stance while the browser prepares the stride. The game draws the moving ball directly on each frame.
 
 The ball leaves the bat on the next live frame. The first 120 ms run at the simulated exit speed before long flights gradually speed up. Short grounders skip and roll after touching dirt. On a caught ball, the chart shows the catch location and projected carry to the ground.
 
@@ -203,6 +209,7 @@ The ball leaves the bat on the next live frame. The first 120 ms run at the simu
 
 - Gravity, drag, spin-induced lift and low-spin flutter determine the simulated pitch path. Custom and roster pitches travel 54.5 ft in the standard cameras. Calibrated simulation uses 60.5 ft minus 17 inches of plate depth and the selected extension. Game pitches use the recorded release depth, which puts the 2008 release plane 53.08 ft from the front of the plate. The 17 × 24 inch zone is centered 30 inches above the ground.
 - The pitcher model supports selectable size, throwing hand and arm slot. The eight fictional Double-A profiles add command and spin variability.
+- In flight, the renderer averages the movement of 108 stitches over a 6 ms exposure at full speed. Slow motion shortens that exposure. At contact, the seams keep their orientation as the ball starts spinning around its new axis. The exact grip and seam positions are estimates.
 - Contact and fielding outcomes are estimates based on timing, barrel placement, bat speed, attack angle, pitch velocity, projected flight and generic defenders. An uncaught drive in the gap can earn a triple if an estimated runner beats the outfield relay to third. The foul lines at 45° either side of center are fair.
 - The park has 330–398 ft fences. A home run requires the entire ball to cross above the 8 ft fence in fair territory. Carry measures projected distance to first ground contact. Drives that strike the wall show distance to the fence instead. Baserunners and team scoring are outside this batting drill.
 - The swing takes 120 ms in simulation time. At half speed that gives you 240 ms of real time. Long flights are compressed in live play. Replays slow down the incoming pitch, hold the impact briefly and show the full flight. Fence clearance is shown at the crossing.
@@ -235,11 +242,18 @@ Use Playwright Chromium or set `CHROMIUM_PATH` to an installed Chromium executab
 export PAGES_URL=http://localhost:3000/
 node checks/seasons.mjs
 node checks/calibration.mjs
+node checks/spin.mjs
 ```
 
-The season check disconnects after loading to verify offline practice, blind sequences, tunnel pairs and exact repeats. The calibration check compares the rendered ball’s location and radius with the fitted path on the browser clock. It also checks contact, controller input and saved replays.
+The season check disconnects after loading to verify offline practice, blind sequences, tunnel pairs and exact repeats. The calibration check compares the rendered ball’s location and radius with the fitted path on the browser clock. It also checks contact, controller input and saved replays. The spin check compares seam blur with 90 samples of the rotating ball and checks that the seams stay aligned across contact.
 
 The other [browser checks](checks/) cover keyboard and controller play, camera views, batter positioning, pitcher selection, delivery study, pitch recognition, fouls, replay and umpire calls. Run `node checks/play.mjs` after building to test a nested project URL. Run `node checks/pages.mjs` with `PAGES_URL` set to the published site after deployment.
+
+### Player models and licensing
+
+The 3D hitter and pitcher use custom bodies, movements, equipment and uniforms. Their heads and necks are adapted from [MakeHuman HM08](https://github.com/makehumancommunity/makehuman/tree/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data). The base mesh and three shape targets used here were [dedicated to the public domain under CC0](https://github.com/makehumancommunity/makehuman/blob/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/LICENSE.md#c-the-license-for-the-bundled-assets). Credits include Manuel Bastioni, Data Collection AB, Joel Palmius and Jonas Hauquier.
+
+Normal builds use the [embedded geometry](src/batterHead.js). To regenerate it from a checkout of that MakeHuman revision, install NumPy and run `python3 scripts/batter_mesh.py /path/to/makehuman/makehuman/data`. The script verifies the source files and bakes the head shape, neck weights, color and ambient shading. All assets needed for play remain in the standalone HTML.
 
 ### Refresh the pitch library
 

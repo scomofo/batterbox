@@ -10,17 +10,60 @@ const smooth=x=>clamp(x)**2*(3-2*clamp(x))
 // Cut of the pullover from the neckline down to the tuck. Distances below
 // the shoulder, lateral radius and front-to-back radius in inches. The extra
 // rings below the ribs let the fabric gather into the belt.
-const rows=[
+const cut=[
   [-2.05,2.28,2.35],[-2.15,2.85,2.93],[-2.05,4,3.38],[-1.80,5.7,3.75],
-  [-1.37,7.5,4.13],[-.8,8.25,4.62],[0,8.7,5],[.8,8.96,5.49],
+  [-1.37,7.5,4.13],[-.8,8.2,4.67],[0,8.61,5.07],[.8,8.91,5.53],
   [1.6,9.1,5.82],[2.4,9.14,6.08],[3.15,9.06,6.22],[3.9,8.98,6.33],
-  [4.55,8.83,6.4],[5.2,8.66,6.38],[5.8,8.5,6.24],[6.4,8.38,6.12],
-  [7,8.2,6.03],[7.6,8.05,5.97],[8.2,7.9,5.9],[8.8,7.77,5.82],
-  [9.4,7.64,5.8],[10,7.5,5.76],[10.6,7.36,5.72],[11.2,7.2,5.68],
-  [11.8,7.14,5.65],[12.4,7.07,5.62],[12.95,7.05,5.59],[13.5,7,5.59],
-  [14,7,5.64],[14.5,7.04,5.63],[14.95,7.05,5.58],[15.4,7.03,5.56],
-  [15.82,6.96,5.52],[16.13,6.83,5.45],[16.43,6.59,5.36],[17.3,6.5,5.36],
+  [4.55,8.83,6.32],[5.2,8.64,6.22],[5.8,8.46,6.05],[6.4,8.23,5.93],
+  [7,8.02,5.84],[7.6,7.84,5.72],[8.2,7.68,5.61],[8.8,7.49,5.54],
+  [9.4,7.32,5.48],[10,7.23,5.46],[10.6,7.12,5.46],[11.2,7.05,5.48],
+  [11.8,7.02,5.53],[12.4,7.01,5.59],[12.95,7.05,5.61],[13.5,7.12,5.66],
+  [14,7.16,5.74],[14.5,7.2,5.82],[14.95,7.21,5.78],[15.4,7.15,5.68],
+  [15.82,6.97,5.55],[16.13,6.73,5.37],[16.43,6.53,5.31],[17.3,6.5,5.29],
 ]
+// Closely spaced rings catch the short folds where cloth meets the belt.
+const rows=cut.flatMap((r,i)=>i>=23&&i<31?
+  [r,r.map((n,j)=>(n+cut[i+1][j])*.5)]:[r])
+// Cache the cut pattern in material space. Only the moving shoulder
+// lines, traction and compression need to be solved on a live frame.
+const columns=48
+const waistShape=y=>smooth((y-2)/6)*(1-smooth((y-9)/7))
+const yoke=y=>smooth((y+2)/3.2)*(1-smooth((y-2)/5.5))
+function pattern(i,side,front){
+  const [y,width]=rows[i]
+  const side2=side*side
+  const seam=smooth((side2-.65)/.34)
+  const vneck=smooth(-y/2)*Math.max(0,front)**7
+  const ridge=clamp(1-4.3*(Math.abs(side)-.57)**2)
+  const spine=clamp(1-12*side2)
+  // Shoulder blades bulge under the yoke on either side of a shallow
+  // spine. The chest flattens toward the center of the button placket.
+  const blades=yoke(y)
+  const belly=waistShape(y)
+  const form=front<0?
+    blades*(.38*ridge-.24*spine)-.25*belly*spine:
+    blades*(.31*ridge-.13*spine)+.1*belly
+  const tuck=smooth((y-7)/6)*(.77+.23*seam)
+  const pleats=tuck?(.19*Math.sin(17*side+4*front+y*.42)+.113*Math.cos(19*front-8*side+y*.93)):0
+  const gather=y-14.18-.86*side2+.21*Math.sin(8*side)
+  const underarm=(1-smooth((y-3)/5))*seam
+  const shade=1-.22*underarm-.07*seam-.28*smooth((y-14.6)/2)
+  const trap=(1-smooth((width-3)/5.5))*(1-smooth((y+1.8)/3.5))
+  return {side,front,side2,seam,vneck,form,tuck,pleats,gather,shade,trap}
+}
+const panels=[-1,1].map(face=>rows.map((_,i)=>
+  Array.from({length:columns+1},(_,j)=>{
+    const angle=(j/columns-.5)*Math.PI
+    return pattern(i,face*Math.sin(angle),face*Math.cos(angle))
+  })))
+const collarCut=Array.from({length:33},(_,i)=>{
+  const a=i*Math.PI/16
+  return pattern(0,Math.sin(a),Math.cos(a))
+})
+const edgeCut=rows.slice(1,-1).map(([,width],i)=>{
+  const side=.44/width
+  return pattern(i+1,side,Math.sqrt(1-side*side))
+})
 
 // A cloth valley with a rolled lip to one side, pulled diagonally as the
 // shoulders and pelvis turn at different speeds.
@@ -32,6 +75,16 @@ export function sculptJersey(m,p) {
   const {neck,chest,hip,leadShoulder,trailShoulder}=p.world
   const slope=(leadShoulder.y-trailShoulder.y)/15.1
   const twist=p.hips-p.turn
+  // A lifted humerus stretches that side of the back panel up into the
+  // armhole. Track both arms separately, including the loaded stance.
+  const lift=(elbow,shoulder)=>smooth((12+shoulder.y-elbow.y)/14)
+  const lead=lift(p.world.leadElbow,leadShoulder)
+  const trail=lift(p.world.trailElbow,trailShoulder)
+  // Bias the warp toward the shoulder line so the sewn back panel
+  // bends as a unit when the pelvis turns away from the chest.
+  const shear=(hip.z-chest.z)*Math.cos(p.turn)-(hip.x-chest.x)*Math.sin(p.turn)
+    +10*slope-6*twist
+  const bias=Math.tanh(shear*.26)*.043
   const sections=rows.map(([y,width,depth])=>{
     const a=clamp(y/17)
     // The shoulder rolls almost level as it reaches the sleeve. A blend by
@@ -39,55 +92,64 @@ export function sculptJersey(m,p) {
     const neckBlend=y<0?1-smooth((width-2.28)/6.42):0
     const axis=lerp(lerp(chest,hip,a),neck,neckBlend)
     axis.y=y<0?chest.y+y:mix(chest.y,hip.y,y/17)
-    const angle=mix(p.turn,p.hips,smooth((a-.14)/.86))
+    const angle=mix(p.turn,p.hips,smooth((a-.21)/.79))
     const lean=slope*(1-smooth(a))*mix(1,.53,neckBlend)
-    const cap=.46*smooth((width-2.85)/4.65)*(1-smooth((y+1.37)/4))
-    return {y,width,depth,axis,lean,cap,co:Math.cos(angle),si:Math.sin(angle)}
+    const belly=waistShape(y)
+    const blades=yoke(y)
+    const cap=.62*smooth((width-2.85)/4.65)*(1-smooth((y+1.37)/4))
+    const slip=bias*(a-.39)*smooth((y+2.05)/4)
+    const wrinkle=smooth((y+.5)/3)*(1-smooth((y-15.25)/1.08))
+    return {y,width,depth,axis,lean,cap,belly,blades,slip,wrinkle,
+      co:Math.cos(angle),si:Math.sin(angle),vertical:Math.sqrt(1-lean*lean)}
   })
 
   // A single turn around both panels with matched side seams. Both shoulders
   // follow the tilt of the actual joints, while the hem remains horizontal.
-  function point(row,side,front,extra=0) {
-    const {y,width,depth,axis,lean,cap,co,si}=sections[row]
-    const side2=side*side
-    const seam=smooth((side2-.65)/.34)
-    const vneck=smooth(-y/2)*Math.max(0,front)**7
+  function point(row,piece,extra=0) {
+    const {y,width,depth,axis,lean,cap,belly,blades,wrinkle,co,si,vertical}=sections[row]
+    const {side,front,side2,seam,vneck,shade,trap}=piece
     const tension=twist*side
-    const wrinkle=smooth((y+.5)/3)*(1-smooth((y-15.25)/1.08))
-    const pit=side2*(.9+side*.22)
-    const diagonal=y+side*(1.8+1.3*twist)-1.6*side2
-    const tuck=smooth((y-7)/7)
-    // Tension radiates down from the armholes. Only the cloth near
-    // the waist bunches up into a series of short, uneven folds.
-    const pull=pleat((y-1.4-(1-side2)*7.1+.8*tension)*1.32)
-    const drape=(.42*pit*pleat((y-6.3+side2*2.3-.9*tension)*1.24)
-      +.28*seam*pull+.19*pleat((diagonal-6.7+4*side2)*1.5)
-      -.37*pleat((y-11.3-2.55*side-.8*tension+.66*front)*1.45)
-      +.48*pleat((diagonal-12.4+front*.8)*1.48)
-      -.42*pleat((y-14.1-1.2*side2+.41*tension+.21*Math.sin(8*side))*1.94)
-      +(.15*Math.sin(17*side+4*front+y*.38)+.095*Math.cos(19*front-8*side+y*.93))*tuck)*wrinkle
-    const lateral=(width+drape+extra)*side*Math.sqrt(1-lean*lean)*(1+.09*front*front)
-    const sag=front>0?.19*Math.cos(2*y+.45)*smooth(y/2)*(1-smooth((y-3)/5)):0
-    const across=(depth+drape+extra+sag)*front*(1+.14*side2)
+    const stretch=mix(trail,lead,.5+.5*side)
+    const raised=stretch*side2
+    const pit=side2*(.86+side*.17)
+    const form=piece.form+(front<0?.24*blades*raised:0)
+    // Long tension creases fan out below the moving armholes. The rear
+    // numeral stiffens the twill across the middle of the panel.
+    const diagonal=y+side*(1.82+1.05*twist)-1.6*side2
+    const knife=y-7.6+4.7*side2+1.9*raised-.67*tension
+    const pull=pleat(knife*1.16)-.58*pleat((knife-1.86)*1.27)
+    const rib=y-10.55-2.47*side-1.5*tension+.66*front
+    const taper=front<0?.59+.41*seam:1
+    const taut=(.48*pit*pull+.22*pleat((diagonal-6.7+4*side2)*1.5)
+      -.34*pleat(rib*1.33)-.24*seam*pleat((rib-1.35)*2.1)
+      +.53*pleat((diagonal-12.4+front*.8)*1.43))*taper
+    // Shorter oblique folds at the tuck bunch up on the compressed side
+    // and straighten when the shoulders pull away from that hip.
+    const gather=piece.gather+.67*tension
+    const crease=(1-.48*raised)*piece.tuck*
+      (-.48*pleat(gather*1.92)+.24*pleat((gather+.97)*2)+piece.pleats)
+    const drape=(taut+crease)*wrinkle
+    const lateral=(width+drape+extra)*side*vertical*(1+.09*front*front)
+    const across=(depth+drape+extra+form)*front*(1+.14*side2)
     const q=pt(axis.x+co*across-si*lateral,
-      axis.y+side*width*lean+vneck*1.05-cap*side2,axis.z+si*across+co*lateral)
+      axis.y+side*width*lean+vneck*1.05-cap*side2-.47*raised*(blades+belly),
+      axis.z+si*across+co*lateral)
     // The trapezius rises into the collar on the high side of the swing.
     // Fill out the yoke here instead of leaving a valley beside the neck.
-    const trap=(1-smooth((width-3)/5.5))*(1-smooth((y+1.8)/3.5))
     q.y-=trap*(.33+2.9*Math.max(0,-lean*side))
-    const underarm=(1-smooth((y-3)/5))*seam
-    q.tint=1+.63*drape-.26*underarm-.12*seam-.23*smooth((y-14)/2.7)
+    q.tint=shade+.47*drape
     return q
   }
 
-  for(const face of [-1,1]){
-    m.grid(42,rows.length-1,(u,v)=>{
-      const theta=(u-.5)*Math.PI
+  for(const [face,panel] of panels.entries()){
+    m.grid(columns,rows.length-1,(u,v)=>{
       const i=Math.round(v*(rows.length-1))
-      const q=point(i,face*Math.sin(theta),face*Math.cos(theta))
+      const piece=panel[i][Math.round(u*columns)]
+      const q=point(i,piece)
       // The neck & shoulder cap get very little texture area. The remaining
       // panel maps by height so the numbers do not stretch over the folds.
-      q.uv=[u,.012+(rows[i][0]+2.15)*.0245+(face===1?.5:0)]
+      const warp=face===0?-sections[i].slip*piece.front:0
+      q.uv=[clamp(u-warp),.012+(rows[i][0]+2.15)*.0245+(face===1?.5:0)]
       return q
     },blue,'cloth',false)
   }
@@ -103,17 +165,21 @@ export function sculptJersey(m,p) {
 
   // Knit band sits above the shoulder cloth, wrapping into the V at front.
   function collar(u,v) {
-    const theta=u*Math.PI*2
-    const side=Math.sin(theta),front=Math.cos(theta)
-    const q=point(0,side,front,v*.52)
+    const q=point(0,collarCut[Math.round(32*u)],v*.52)
     q.y-=.06+.18*Math.sin(v*Math.PI)+.07*v
     return q
   }
   m.grid(32,5,collar,navy)
   const edge=Array.from({length:33},(_,i)=>collar(i/32,.76))
   m.line(edge,.053,ivory)
-  for(const row of [8,12,17,22,27,32]){
-    m.ball(point(row,0,1,.06),.13,.13,.13,'#c2ceda','leather',null,6)
+  // Ease the bound edge over short folds. The doubled cloth of the
+  // button placket is stiffer than the surrounding jersey.
+  const seam=edgeCut.map((edge,i)=>point(i+1,edge,.071))
+  const rim=seam.map((q,i)=>i>0&&i<seam.length-1?
+    lerp(q,lerp(seam[i-1],seam[i+1],.5),.42):q)
+  m.line(rim,.059,'#324f85')
+  for(const row of [8,12,17,22,30,39]){
+    m.ball(point(row,panels[1][row][columns/2],.06),.13,.13,.13,'#c2ceda','leather',null,6)
   }
 }
 
@@ -138,58 +204,113 @@ export function jerseyMap(){
   }
   function number(x,y,w,h){
     // Varsity twill, with a cut-out in the four.
-    const digits=new Path2D('M0 25V10L10 0H40L50 10V39L16 74V85H34V73H50V100H0V68L34 33V15H16V25Z M91 0H108V63H115V78H108V100H92V78H58V62Z M92 28L74 63H92Z')
+    const digits=new Path2D('M0 27V10L10 0H40L50 10V40L17 74V84H34V73H50V100H0V68L33 34V16H17V27Z M90 0H108V62H115V78H108V100H90V78H58V62Z M90 30L74 62H90Z')
     c.save()
     c.translate(x-w/2,y)
     c.scale(w/115,h/100)
-    for(const [width,shade] of [[8,'#091533'],[4.3,scarlet]]){
+    c.lineJoin='round'
+    c.save()
+    c.translate(1.1,1.7)
+    c.lineWidth=10
+    c.strokeStyle='#08153399'
+    c.stroke(digits)
+    c.restore()
+    for(const [width,shade] of [[9,'#091533'],[5.5,'#dc5046'],[2.4,'#9e2325']]){
       c.strokeStyle=shade
       c.lineWidth=width
       c.stroke(digits)
     }
     c.fillStyle=ivory
     c.fill(digits,'evenodd')
+    // Cut twill has a directional weave. Keep it in the atlas so it
+    // filters out smoothly once the camera moves back to game distance.
+    c.save()
+    c.clip(digits,'evenodd')
+    c.strokeStyle='#aaa39342'
+    c.lineWidth=.48
+    c.beginPath()
+    for(let i=-100;i<120;i+=1.47){c.moveTo(i,100);c.lineTo(i+100,0)}
+    c.stroke()
+    c.restore()
     c.setLineDash([1.4,.85])
     c.lineWidth=.9
     c.strokeStyle='#aaa8a3'
     c.stroke(digits)
     c.restore()
   }
-  // Underarm gussets and double stitching continue over both panels.
+  // Double-stitched gussets taper into the belt and lie over a darker
+  // ventilated insert. Both sides meet at the angular seam of the mesh.
   for(const y of [0,256]){
     for(const side of [1,-1]){
       c.save()
       c.translate(side===1?0:512,y)
       c.scale(side,1)
-      c.fillStyle='#061c493e'
-      c.fill(new Path2D('M0 6H72Q64 78 22 102L34 252H0Z'))
-      seam('M72 6Q64 78 22 102L34 252')
-      seam('M66 6Q57 76 17 100L28 252')
+      const panel=new Path2D('M0 6H83C80 64 33 84 26 120Q23 183 43 252H0Z')
+      c.fillStyle='#0c235569'
+      c.fill(panel)
+      c.save()
+      c.clip(panel)
+      c.fillStyle='#101a3438'
+      for(let j=7;j<251;j+=5)for(let i=j%2*3;i<80;i+=6)c.fillRect(i,j,2,2.5)
+      c.restore()
+      seam('M83 6C80 64 33 84 26 120Q23 183 43 252')
+      seam('M77 6C74 62 28 83 21 119Q18 185 38 252')
+      c.fillStyle='#5f8dcc70'
+      c.fill(new Path2D('M0 91Q6 183 31 246L0 210Z'))
+      c.fillStyle='#e7edf5cc'
+      c.fill(new Path2D('M0 94Q3 182 12 249H7L0 195Z'))
+      c.fillStyle=scarlet
+      c.fill(new Path2D('M0 163L4 249H0Z'))
       c.restore()
     }
   }
-  seam('M59 44Q256 60 453 44')
-  c.fillStyle=ivory
-  c.fillRect(240,16,32,11)
+  seam('M62 43Q256 62 450 43')
+  seam('M62 39Q256 58 450 39','#0c1e4436','#98c4ff52',2)
+  // Home plate tab on the yoke.
+  c.save()
+  c.translate(256,25)
+  c.scale(1.25,.78)
+  const tab=new Path2D('M-13 -11H13V3L0 14L-13 3Z')
+  c.fillStyle=navy
+  c.fill(tab)
+  c.lineWidth=2.1
+  c.strokeStyle=ivory
+  c.stroke(tab)
   c.fillStyle=scarlet
-  c.fillRect(241,17,14,9)
-  c.fillStyle=blue
-  c.fillRect(257,17,14,9)
-  c.font='700 29px "Barlow Condensed",sans-serif'
-  c.textAlign='center'
+  c.fill(new Path2D('M-10 1L10 1L0 10Z'))
+  c.fillStyle=ivory
+  c.beginPath()
+  c.arc(0,-3,4.6,0,Math.PI*2)
+  c.fill()
+  c.restore()
+  // Draw cut lettering to preserve the arc and spacing at every zoom
+  // and keep it independent of browser fonts.
+  const letters={
+    B:'M0 0H15L19 4V10L16 12L19 14V20L15 24H0ZM5 4V10H14V4ZM5 14V20H14V14Z',
+    A:'M0 24L6 0H13L19 24H14L13 19H6L5 24ZM7 15H12L9.5 4Z',
+    T:'M0 0H19V5H12V24H7V5H0Z',
+    E:'M1 0H18V5H6V10H16V14H6V19H18V24H1Z',
+    R:'M0 0H15L19 4V11L15 15L20 24H14L9 15H5V24H0ZM5 5V10H14V5Z',
+    O:'M0 4L4 0H15L19 4V20L15 24H4L0 20ZM5 5V19H14V5Z',
+    X:'M0 0H6L9.5 8L13 0H19L13 12L19 24H13L9.5 16L6 24H0L6 12Z'
+  }
   for(const [i,letter] of [...'BATTERBOX'].entries()){
-    const offset=(i-4)*27
+    const offset=(i-4)*26
     c.save()
-    c.translate(256+offset,79+offset*offset*.00087)
-    c.rotate(offset*.00165)
-    c.scale(1.41,1.02)
-    c.fillStyle=navy
-    c.fillText(letter,0,2)
+    c.translate(256+offset,73.5+offset*offset*.00091)
+    c.rotate(offset*.00184)
+    c.scale(1,.87)
+    c.translate(-9.5,-20)
+    c.lineJoin='round'
+    const glyph=new Path2D(letters[letter])
+    c.strokeStyle=navy
+    c.lineWidth=3.3
+    c.stroke(glyph)
     c.fillStyle=ivory
-    c.fillText(letter,0,0)
+    c.fill(glyph,'evenodd')
     c.restore()
   }
-  number(256,98,245,109)
+  number(256,94,223,111)
 
   // Button placket, chest monogram and small front number.
   seam('M246 272V506M266 272V506')
@@ -197,16 +318,21 @@ export function jerseyMap(){
   c.fillStyle=ivory
   c.fillRect(253,272,2,234)
   c.save()
-  c.translate(162,357)
-  c.scale(1.54,1)
-  c.font='italic 900 49px Barlow,sans-serif'
-  c.strokeStyle=navy
-  c.lineWidth=6
-  c.strokeText('BB',0,0)
-  c.fillStyle=scarlet
-  c.fillText('BB',0,3)
-  c.fillStyle=ivory
-  c.fillText('BB',0,0)
+  c.translate(123,312)
+  c.transform(2.12,0,-.23,1.6,0,0)
+  const monogram=new Path2D(letters.B)
+  c.lineJoin='round'
+  for(let i=0;i<2;i++){
+    c.strokeStyle=navy
+    c.lineWidth=3.8
+    c.stroke(monogram)
+    c.strokeStyle=scarlet
+    c.lineWidth=1.75
+    c.stroke(monogram)
+    c.fillStyle=ivory
+    c.fill(monogram,'evenodd')
+    c.translate(16,6)
+  }
   c.restore()
   number(339,374,101,46)
   // The lower strip of the atlas is a stitched, raised sleeve badge.
@@ -233,6 +359,11 @@ export function sleeveBadge(c){
   c.strokeStyle='#dd5643'
   c.lineWidth=6
   c.stroke(new Path2D('M-37 9Q-30 31 0 47Q30 31 37 9'))
+  c.strokeStyle='#edc496'
+  c.setLineDash([2.6,2.6])
+  c.lineWidth=1.45
+  c.stroke(new Path2D('M-41 13Q-30 36 0 51Q30 36 41 13'))
+  c.setLineDash([])
   c.fillStyle=ivory
   c.fill(new Path2D('M0 -39L8 -16L34 -16L13 -1L21 23L0 8L-21 23L-13 -1L-34 -16L-8 -16Z'))
 }

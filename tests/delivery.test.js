@@ -353,6 +353,34 @@ test('the wrist rolls after separation without a second burst of hand speed',()=
   }
 })
 
+test('roster deliveries decelerate without snapping the wrist or folding the elbow backwards',()=>{
+  const practice=new Practice()
+  for(const profile of filmed){
+    practice.useProfile(profile.id,{blind:false})
+    const pitch=practice.next()
+    view.configure({...defaults,camera:'Plate'},pitch)
+    const at=ms=>pitcherFrame(view,{pitch,t:ms/1000},0)
+    const mph=pitch.stature*1000/17.6
+    let prev=at(-1).p
+    for(let ms=0;ms<=600;ms++){
+      const {p,lens}=at(ms)
+      const label=profile.name+' at '+ms+'ms'
+      // The virtual grip continues to follow the palm once the real ball leaves.
+      assert.ok(dist(p.elbow,prev.elbow)*mph<55,'elbow speed '+label)
+      assert.ok(dist(p.ball,prev.ball)*mph<110,'grip speed '+label)
+      assert.ok(dot(p.throwPalm,prev.throwPalm)>Math.cos(6*Math.PI/180),'palm roll '+label)
+      const bend=dot(unit(sub(p.elbow,p.shoulder)),unit(sub(p.wrist,p.elbow)))
+      assert.ok(bend<Math.cos(15*Math.PI/180),'locked elbow '+label)
+      if(ms>=90){
+        const [s,e,w]=[p.shoulder,p.elbow,p.wrist].map(v=>moundPoint(lens,v))
+        const turn=(e.y-s.y)*(w.x-e.x)-(e.x-s.x)*(w.y-e.y)
+        assert.ok(turn*lens.side>0,'reversed elbow '+label)
+      }
+      prev=p
+    }
+  }
+})
+
 test('Maddux leads the return with his elbow and keeps the mitt in line with his forearm',()=>{
   const practice=new Practice()
   practice.useProfile('greg-maddux',{blind:false})

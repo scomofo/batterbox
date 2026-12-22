@@ -36,6 +36,16 @@ export const SEASONS=sources.map(source=>{
     if(!byType.has(pitch.id))byType.set(pitch.id,[])
     byType.get(pitch.id).push(pitch)
   }
+  // A few old exports have several inches of pitch-to-pitch noise.
+  // Keep the estimated delivery stable within a season. The exact X/Y/Z
+  // release is still the hand target on every single throw.
+  const median=key=>{
+    const ordered=rows.map(p=>p[key]).sort((a,b)=>a-b)
+    return ordered[Math.floor(ordered.length/2)]
+  }
+  const slot=Math.atan2(12*median('z')-10-46*stature,
+    Math.max(1,Math.abs(12*median('x'))-rubber-6*stature))*180/Math.PI
+  for(const row of rows)if(row.arm==null)row.slotEstimate=Math.round(slot)
   const pitches=Array.from(byType,([id,group])=>{
     const sorted=group.slice().sort((a,b)=>a.mph-b.mph)
     const middle=Math.floor(sorted.length/2)

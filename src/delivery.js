@@ -483,11 +483,11 @@ function palmHint(t,angle){
 // After the ball is free the hand flexes toward the palm, then falls
 // toward the little finger as the forearm turns across the lead leg.
 // Rotate the palm with the wrist so the fingers never spin on their own.
-function finishHand(p,fore,angle,follow){
+function finishHand(p,fore,angle){
   const t=p.armTime
   const [normal,thumb]=basis(fore,palmHint(t,angle))
   p.throwPalm=normal
-  if(!follow||t>=.42)return
+  if(t<=0||t>=.42)return
   const flex=24*ramp(t,.002,.034)*ramp(t,.132,.036)+13*ramp(t,.054,.138)*ramp(t,.42,.21)
   const fall=18*ramp(t,.065,.152)*ramp(t,.41,.22)
   const bent=add(mul(fore,cos(flex)),normal,sin(flex))
@@ -495,12 +495,12 @@ function finishHand(p,fore,angle,follow){
   p.ball=add(p.wrist,add(mul(bent,cos(fall)),thumb,-sin(fall)),palm)
 }
 
-function throwingPole(slot,axis,t){
+function releasePole(slot,axis){
   // Keep a stable plane even when the arm points straight at the viewer.
-  // Rotate the elbow around the shoulder-hand line from layback to finish.
+  // This sets the elbow bend plane at the instant of release.
   const z=unit(cross(axis,pt(-sin(slot),-cos(slot),0)))
   const y=cross(z,axis)
-  const turn=77-152*ramp(t,-.017,.035)
+  const turn=39
   return add(mul(z,sin(turn)),y,cos(turn))
 }
 
@@ -511,7 +511,6 @@ function releaseFrame(slot,coach,aim,style){
   let start=trunk(0,slot,coach,0,null,style)
   const target=aim??releasePoint('R',slot)
   const x=target.x,y=aim?target.y:target.y+30
-  const reach=30.25
   // A manual slot or height can place the target outside a filmed
   // delivery's reach. Load the hips toward that side during the stride,
   // leaving room for the hand to extend ahead of the shoulder.
@@ -521,60 +520,116 @@ function releaseFrame(slot,coach,aim,style){
   const dx=x-start.shoulder.x,dy=y-start.shoulder.y
   const z=start.shoulder.z+Math.sqrt(Math.max(.01,reach*reach-dx*dx-dy*dy))
   const ball=pt(x,y,z)
-  const elbow=hinge(start.shoulder,ball,throwingPole(slot,unit(sub(ball,start.shoulder)),0),upper,lower+palm)
+  const off=sub(ball,start.shoulder)
+  const pole=releasePole(slot,unit(off))
   const tip=add(start.driveAnkle,start.driveToe,9.35)
   const dragEnd=add(tip,cross(start.driveToe,start.driveRight),-1.67)
-  return {ball,shift,dragEnd,humerus:unit(sub(elbow,start.shoulder)),forearm:unit(sub(ball,elbow))}
+  return {off,pole,shift,dragEnd,ball,shoulder:start.shoulder}
+}
+
+// Shoulder to grip, expressed in the pitcher's frame. The forearm, palm
+// and upper arm remain rigid even while the elbow rolls around that line.
+const reach=30.25
+const throwLength=lower+palm
+const straight=Math.sqrt(upper**2+throwLength**2+2*upper*throwLength*cos(16))
+const depthAxis=pt(0,0,1)
+
+function armDirections(style,time,slot){
+  const [x,y,z,u,v,w]=channels(style.circle,time)
+  const angle=(55-slot)*ramp(time,-.28,-.1)*ramp(time,.115,.028)
+  const c=cos(angle),s=sin(angle)
+  const rotate=(x,y,z)=>unit(pt(x*c-y*s,x*s+y*c,z))
+  const a=rotate(x,y,z), b=rotate(u,v,w)
+  return {a,b,off:add(mul(a,upper),b,throwLength),angle}
+}
+
+// Cross release on one continuous arc. Join the keyed circle with its
+// own tangent at each end so there is no second acceleration as the
+// forearm passes the camera. Work relative to the moving shoulder.
+function whip(p,slot,release,velocity,style,stop){
+  const time=p.armTime
+  const u=time/stop,weight=ease(u)
+  const edge=armDirections(style,stop,slot)
+  const before=armDirections(style,stop-.0001,slot)
+  const after=armDirections(style,stop+.0001,slot)
+  const slope=mul(sub(after.off,before.off),5000)
+  const axis=unit(release.off)
+  const ray=velocity.ray??depthAxis
+  // Windups in an arsenal share the same arm action. Only let the real
+  // outgoing velocity affect the final frames before the ball is free.
+  const v=p.t<-.006?lerp(pt(60,-75,p.coach?1056:1670),velocity,ramp(p.t,-.029,-.006)):velocity
+  const travel=add(sub(release.shoulder,p.shoulder),v,p.t)
+  // The last of the ball speed comes from wrist and finger action.
+  // At a high extension, driving the entire hand at launch speed would
+  // abruptly straighten the elbow. Limit radial speed along the line
+  // of sight while preserving both screen components of the tangent.
+  const radial=dot(travel,axis)
+  const limit=185
+  const rate=p.t?radial/p.t:0
+  const extend=clamp(rate,-limit,limit)*p.t
+  const step=add(travel,ray,(extend-radial)/Math.max(.12,dot(ray,axis)))
+  const lead=(1-u)*(1-u),tail=stop*u*u*(u-1)
+  // Interpolate angles along the great circle between poses. A straight
+  // chord would pass too close to the shoulder, causing the elbow and
+  // hand to rush through the middle of the swing.
+  const dest=unit(edge.off)
+  const normal=unit(cross(axis,dest))
+  const side=cross(normal,axis),exit=cross(normal,dest)
+  const angle=Math.acos(clamp(dot(axis,dest),-1,1))
+  const r=length(edge.off)
+  const sweep=angle*weight+dot(step,side)*lead/reach+dot(slope,exit)*tail/r
+  const pitch=dot(step,normal)*lead/reach+dot(slope,normal)*tail/r
+  const tangent=add(mul(axis,Math.cos(sweep)),side,Math.sin(sweep))
+  const endAxis=add(mul(tangent,Math.cos(pitch)),normal,Math.sin(pitch))
+  const span=mix(reach,r,weight)+dot(step,axis)*lead+dot(slope,dest)*tail
+  const end=add(p.shoulder,endAxis,shorter(span,straight,.35))
+  const endPole=unit(add(edge.a,dest,-dot(edge.a,dest)))
+  const a=transport(release.pole,axis,endAxis)
+  const b=transport(endPole,dest,endAxis)
+  const turn=Math.atan2(dot(endAxis,cross(a,b)),dot(a,b))*weight
+  const pole=add(mul(a,Math.cos(turn)),cross(endAxis,a),Math.sin(turn))
+  const elbow=hinge(p.shoulder,end,pole,upper,throwLength)
+  return {elbow,end}
+}
+
+// Keep the elbow leading the hand as the shoulder comes around the
+// braced leg. The forearm can trail toward the first-base side without
+// the elbow turning inside out. Soften the maximum fold on recovery.
+function recover(p,end,elbow){
+  const {shoulder,t}=p
+  const weight=ramp(t,.05,.117)*ramp(t,.90,.67)
+  if(!weight)return {elbow,end}
+  const off=sub(end,shoulder),axis=unit(off)
+  const radius=length(off)
+  // Between about 16° and 68° of flexion. Avoid flipping the sleeve's
+  // bend plane when two authored keys would line up the entire arm.
+  const unfolded=-shorter(-radius,-25.7,.9)
+  const span=mix(radius,shorter(unfolded,straight,.35),weight)
+  end=add(shoulder,axis,span)
+  const arm=sub(elbow,shoulder)
+  const normal=unit(add(arm,axis,-dot(arm,axis)))
+  const side=unit(cross(axis,depthAxis))
+  const front=cross(side,axis)
+  const pole=add(mul(side,.63),front,.78)
+  const correction=weight*Math.max(ramp(dot(normal,side),.63,.25),ramp(radius,30.2,30.75))
+  elbow=hinge(shoulder,end,lerp(normal,pole,correction),upper,throwLength)
+  return {elbow,end}
 }
 
 function throwingArm(p,slot,release,velocity,style){
   const {shoulder,t}=p
-  // Use the release speed only once the ball is away. Ease the arm back
-  // onto the trunk clock by the time the pitcher starts to stand up.
-  const follow=style===standard&&t>0
-  const time=follow?t*mix(1,p.armRate,ramp(t,.26,.048)):t
+  const time=t>0?t*mix(1,p.armRate,ramp(t,.26,.11)):t
   p.armTime=time
-  const [x,y,z,u,v,w]=channels(style.circle,time)
-  const ang=(55-slot)*ramp(time,-.28,-.1)*ramp(time,.115,.028)
-  const rotate=(x,y,z)=>unit(pt(x*cos(ang)-y*sin(ang),x*sin(ang)+y*cos(ang),z))
-  // Carry the offset from the nominal release while the keys move.
-  // Blending back to a frozen launch pose makes the hand stall and
-  // accelerate a second time as the forearm swings toward the camera.
-  function steer(dir,initial,i){
-    if(!follow)return unit(lerp(dir,initial,ramp(t,-.026,0)*ramp(t,.018,0)))
-    if(time>=.045)return dir
-    const base=rotate(separation[i],separation[i+1],separation[i+2])
-    return unit(add(dir,sub(initial,base),ramp(time,.045,0)))
-  }
-  const a=steer(rotate(x,y,z),release.humerus,1)
-  const b=steer(rotate(u,v,w),release.forearm,4)
+  const {a,b,off,angle}=armDirections(style,time,slot)
   let elbow=add(shoulder,a,upper)
-  let end=add(elbow,b,lower+palm)
-
-  // Match the projected tangent as well as the position at separation.
-  // Adjust the elbow on its hinge to preserve both bone lengths.
-  const freeAt=follow?.013:.026
-  const blend=ramp(t,-.027,0)*ramp(t,freeAt,0)
-  if(blend){
-    // During the last part of external rotation and first part of
-    // pronation the hand sweeps an arc. Its tangent at zero is exactly
-    // the pitch velocity, even when the shaft of the arm points at us.
-    const speed=length(velocity)
-    const sweep=t*speed/23
-    const launch=add(add(release.ball,unit(velocity),23*Math.sin(sweep)),
-      pt(-cos(slot),sin(slot),0),23*(Math.cos(sweep)-1))
-    end=lerp(end,launch,blend)
-    const off=sub(end,shoulder)
-    // Ease into elbow extension as the hand turns through the top.
-    const ext=length(off)
-    const limit=upper+lower+palm-.08
-    if(ext>30.26)end=add(shoulder,unit(off),limit-.56*Math.exp(-(ext-30.26)/.56))
-    const offAxis=sub(elbow,shoulder)
-    const axis=unit(off)
-    const bend=unit(add(offAxis,axis,-dot(offAxis,axis)))
-    const weight=ramp(t,-.027,-.02)*ramp(t,freeAt,follow?.003:.018)
-    const pole=lerp(bend,throwingPole(slot,axis,t),weight)
-    elbow=hinge(shoulder,end,pole,upper,lower+palm)
+  let end=add(shoulder,off)
+  // Start the final turn earlier for a long reach toward home.
+  const stop=time<0?-.034-.026*ramp(release.off.z,12,29):.046
+  const solved=time/stop<1?whip(p,slot,release,velocity,style,stop):
+    style!==standard?recover(p,end,elbow):null
+  if(solved){
+    end=solved.end
+    elbow=solved.elbow
   }
   // Keep the ball behind the mitt in the set and leg lift. Rotate both
   // bones toward the arm circle as the hands separate behind the hip.
@@ -591,13 +646,13 @@ function throwingArm(p,slot,release,velocity,style){
   const fore=unit(sub(end,elbow))
   p.wrist=add(elbow,fore,lower)
   p.ball=end
-  finishHand(p,fore,ang,follow)
+  finishHand(p,fore,angle)
 }
 
 // At a 95 mph release the stock rig's shoulder contributes about 17 mph
 // toward the plate. Scale only the arm's share to match slower throws.
 export function armRateFor(mph,stature=1){
-  return clamp((mph/stature-17)/(95-17),.34,1.2)
+  return clamp((mph/stature-17)/(95-17),.38,1.2)
 }
 
 export function delivery(t,{armSlot=55,idle=0,coach=false,tracking=null,aim=null,motion,grip,armRate,

@@ -4,15 +4,16 @@ import { makePitch } from './physics.js'
 import { impactTime } from './box.js'
 
 let worker, batch, sent, busy=false, disabled=false
-let previousTick,lateFrames=0
-const loadStart=-.4
+let previousTick,lateFrames=0,stalls=0,stance
+const loadStart=-.4,ready=-.51
 
 // GPU work can finish well after drawImage returns. Measure cadence too,
 // so a backed-up compositor doesn't go undetected by the CPU draw timer.
 function needsCache(now){
   const gap=now-previousTick
   previousTick=now
-  if(lateFrames<5&&gap>0&&gap<500){
+  if(gap>0&&gap<2500&&lateFrames<5){
+    stalls=gap<=28?Math.max(0,stalls-1):stalls+Number(gap>65)
     lateFrames=Math.max(0,lateFrames+(gap>28?1:-1))
   }
   return lateFrames>=5||slowRenderer()
@@ -25,14 +26,18 @@ function clear(){
 function stop(){
   disabled=true
   clear()
+  stance?.image.close()
+  stance=null
   worker?.terminate()
 }
 function next(){
   if(!batch?.queue.length||batch.paused||busy||disabled)return
-  const {duration,y,batter,boxIn,boxUp,scale,queue}=batch
+  const {duration,pitch,batter,boxIn,boxUp,scale,queue}=batch
   sent=batch
   busy=true
-  worker.postMessage({t:queue.shift(),duration,y,batter,boxIn,boxUp,scale})
+  const t=queue.shift()
+  const sight=t>0?pitch.position(t):null
+  worker.postMessage({t,duration,sight,batter,boxIn,boxUp,scale})
 }
 async function init(){
   try{
@@ -42,7 +47,11 @@ async function init(){
     worker.postMessage({maps},maps)
     worker.onmessage=({data})=>{
       busy=false
-      if(batch&&batch===sent)batch.frames.set(data.t,data)
+      if(batch===sent&&batch&&data.t===ready){
+        stance?.image.close()
+        const {batter,boxIn,boxUp,scale}=batch
+        stance={...data,batter,boxIn,boxUp,scale}
+      }else if(batch&&batch===sent)batch.frames.set(data.t,data)
       else data.image.close()
       next()
     }
@@ -50,10 +59,20 @@ async function init(){
     next()
   }catch{stop()}
 }
-function matches(pitch,{batter,boxIn,boxUp},scale){
-  return batch&&batch.duration===impactTime(pitch)&&
-    batch.y===(pitch.contactPoint??pitch.target).y&&batch.scale===scale&&
-    batch.batter===batter&&batch.boxIn===boxIn&&batch.boxUp===boxUp
+function sameBox(saved,{batter,boxIn,boxUp},scale){
+  return saved&&saved.scale===scale&&saved.batter===batter&&
+    saved.boxIn===boxIn&&saved.boxUp===boxUp
+}
+function matches(pitch,settings,scale){
+  if(!sameBox(batch,settings,scale))return false
+  const b=batch.pitch
+  // Keep the prepared stride for repeated manual pitches. The head now
+  // follows the actual flight, even for pitches sharing a target.
+  return pitch===b||(!pitch.savant&&!b.savant&&pitch.id!=='knuckleball'&&
+    pitch.id===b.id&&batch.duration===impactTime(pitch)&&
+    pitch.target.x===b.target.x&&pitch.target.y===b.target.y&&
+    pitch.release.x===b.release.x&&pitch.release.y===b.release.y&&
+    pitch.breakX===b.breakX&&pitch.breakY===b.breakY)
 }
 function prepare(pitch,settings,scale){
   if(matches(pitch,settings,scale)){
@@ -66,6 +85,10 @@ function prepare(pitch,settings,scale){
   // before release. Fill the largest gaps first. Cap the cache at 25 poses.
   const duration=impactTime(pitch)
   const queue=[0,duration,loadStart]
+  // With very slow software WebGL, each idle draw can leave several
+  // hundred milliseconds of work queued at release. Share a single
+  // neutral stance across pitches until the stride starts.
+  if(stalls>=3&&!sameBox(stance,settings,scale))queue.unshift(ready)
   for(let n=2;n<=16;n*=2){
     for(let i=1;i<n;i+=2){
       queue.push(duration*i/n)
@@ -73,10 +96,14 @@ function prepare(pitch,settings,scale){
     }
   }
   const {batter,boxIn,boxUp}=settings
-  const y=(pitch.contactPoint??pitch.target).y
-  batch={queue,frames:new Map(),duration,y,batter,boxIn,boxUp,scale}
+  batch={queue,frames:new Map(),duration,pitch,batter,boxIn,boxUp,scale}
   if(!worker){busy=true;init()}
   else next()
+}
+
+function composite(c,{image,frame:{x0,y0,w,h,density}}){
+  c.drawImage(image,0,image.height-h,w,h,x0/density,y0/density,w/density,h/density)
+  return true
 }
 
 export function drawLoad(c,game,scale,now){
@@ -86,15 +113,19 @@ export function drawLoad(c,game,scale,now){
   if(!pitch){
     // Warm up the worker and shaders while waiting for the first input.
     // Use only the visible manual settings, never consume a hidden pitch.
-    if(!batch)prepare(makePitch({...game.pitchOptions,seed:.5}),settings,densityLimit)
-    return false
+    if(!sameBox(batch,settings,densityLimit))prepare(makePitch({...game.pitchOptions,seed:.5}),settings,densityLimit)
+    return sameBox(stance,settings,densityLimit)?composite(c,stance):false
   }
   if(result||swing&&t>=swing.time-.12)return false
-  if(t<loadStart)prepare(pitch,settings,densityLimit)
+  if(t<loadStart){
+    prepare(pitch,settings,densityLimit)
+    if(sameBox(stance,settings,densityLimit))return composite(c,stance)
+    return false
+  }
   if(!matches(pitch,settings,densityLimit))return false
   // Don't compete for GPU time during delivery. Finish any remaining
   // frames on the next windup if the pitch settings stay the same.
-  if(t<loadStart||!batch.frames.size)return false
+  if(!batch.frames.size)return false
   if(batch.frames.size>=3||t>=-.12)batch.paused=true
   let chosen
   for(const entry of batch.frames.values()){
@@ -103,7 +134,5 @@ export function drawLoad(c,game,scale,now){
   // During warm-up avoid snapping directly from the stance to the
   // raised knee if the worker hasn't supplied intermediate poses yet.
   if(t<-.12&&Math.abs(chosen.t-t)>.08)return false
-  const {image,frame:{x0,y0,w,h,density}}=chosen
-  c.drawImage(image,0,image.height-h,w,h,x0/density,y0/density,w/density,h/density)
-  return true
+  return composite(c,chosen)
 }

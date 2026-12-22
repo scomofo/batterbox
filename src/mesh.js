@@ -130,3 +130,39 @@ export class Mesh {
     },color,material)
   }
 }
+
+// Bake rigid pieces once in their joint's coordinate frame. Retain only
+// the populated ranges of the staging mesh.
+export function bindPart(sculpt){
+  const m=new Mesh()
+  sculpt(m)
+  const {count,elements}=m
+  return {count,elements,vertices:m.vertices.slice(0,count*stride),indices:m.indices.slice(0,elements)}
+}
+
+export function placePart(m,part,o,x,y,z){
+  const base=m.count,v=m.vertices,src=part.vertices
+  if((base+part.count)*stride>v.length||m.elements+part.elements>m.indices.length)
+    throw Error('Player geometry exceeds mesh capacity')
+  const n=part.count*stride
+  for(let i=0,j=base*stride;i<n;i+=stride,j+=stride){
+    const a=src[i],b=src[i+1],c=src[i+2]
+    const d=src[i+3],e=src[i+4],f=src[i+5]
+    v[j]=o.x+a*x.x+b*y.x+c*z.x
+    v[j+1]=o.y+a*x.y+b*y.y+c*z.y
+    v[j+2]=o.z+a*x.z+b*y.z+c*z.z
+    v[j+3]=d*x.x+e*y.x+f*z.x
+    v[j+4]=d*x.y+e*y.y+f*z.y
+    v[j+5]=d*x.z+e*y.z+f*z.z
+    v[j+6]=src[i+6];v[j+7]=src[i+7];v[j+8]=src[i+8]
+    v[j+9]=src[i+9];v[j+10]=src[i+10];v[j+11]=src[i+11]
+    const scale=112/(112+v[j+2]),sx=v[j]*scale,sy=(v[j+1]+16)*scale-16
+    if(sx<m.left)m.left=sx
+    if(sx>m.right)m.right=sx
+    if(sy<m.top)m.top=sy
+    if(sy>m.bottom)m.bottom=sy
+  }
+  for(let i=0;i<part.elements;i++)m.indices[m.elements+i]=base+part.indices[i]
+  m.elements+=part.elements
+  m.count+=part.count
+}

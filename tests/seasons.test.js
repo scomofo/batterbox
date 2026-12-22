@@ -5,6 +5,7 @@ import { Practice, defaults } from '../src/practice.js'
 import { makePitch, evaluateSwing } from '../src/physics.js'
 import { PitchView } from '../src/scene.js'
 import { pitcherFrame, moundPoint } from '../src/pitcher.js'
+import { sub, length } from '../src/mesh.js'
 import { pitchPair } from '../src/tunnel.js'
 
 const close=(a,b,tolerance=1e-6)=>assert.ok(Math.abs(a-b)<tolerance,`${a} vs ${b}`)
@@ -79,6 +80,22 @@ test('the ball leaves the throwing hand at the same position and scale as the tr
       close(hand.y,release.y)
       close(hand.k*p.radius,release.r)
     }
+  }
+})
+
+test('tracked releases keep the elbow behind the hand in speed and inferred slots stable',()=>{
+  const view=Object.assign(new PitchView(),{w:1280,h:720})
+  for(const season of SEASONS){
+    const estimated=[]
+    for(const savant of season.rows){
+      const pitch=makePitch({savant})
+      if(savant.arm==null)estimated.push(pitch.armSlot)
+      view.configure({...defaults,camera:'Plate'},pitch)
+      const elbow=t=>pitcherFrame(view,{pitch,t},0).p.elbow
+      const mph=length(sub(elbow(0),elbow(-.001)))*pitch.stature*1000/17.6
+      assert.ok(mph<pitch.mph,season.key+' '+key(savant)+' elbow at '+mph+' mph')
+    }
+    if(estimated.length)assert.ok(Math.max(...estimated)-Math.min(...estimated)<=12,season.key)
   }
 })
 

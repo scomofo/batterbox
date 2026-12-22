@@ -25,6 +25,48 @@ export function moundPoint({x,y,depth,releaseZ,scale,side,eye},p){
   return {x:x+side*p.x*k,y:y-eye*scale+(eye-p.y)*k,k}
 }
 
+// Project the limbs onto the sloping dirt along the stadium light rays.
+// A single mask keeps overlapping shadows from stacking up. Work at
+// mound resolution so the cost is independent of the game window size.
+let cast
+function castShadow(c,p,lens){
+  if(!cast){
+    const canvas=document.createElement('canvas')
+    canvas.width=320
+    canvas.height=72
+    cast=canvas.getContext('2d')
+  }
+  const k=2/lens.scale
+  cast.clearRect(0,0,320,72)
+  cast.strokeStyle='#170c1b'
+  cast.lineCap='round'
+  cast.lineJoin='round'
+  function section(radius,...points){
+    cast.lineWidth=radius*3.55
+    cast.beginPath()
+    for(const q of points){
+      const t=Math.max(0,(q.y+.07*q.z)/(.70+.38*.07))
+      const z=q.z-.38*t
+      const a=moundPoint(lens,pt(q.x+lens.side*.60*t,-.07*z,z))
+      cast.lineTo(100+(a.x-lens.x)*k,23+(a.y-lens.y)*k)
+    }
+    cast.stroke()
+  }
+  for(const leg of ['drive','lead'])section(2.5,p[leg+'Ankle'],p[leg+'Knee'],p[leg+'Hip'])
+  section(4.6,p.hip,p.chest)
+  section(2.8,p.chest,p.head)
+  section(1.9,p.wrist,p.elbow,p.shoulder,p.gloveShoulder,p.gloveElbow,p.glove)
+  cast.save()
+  cast.filter='blur(2.6px)'
+  cast.globalCompositeOperation='copy'
+  cast.drawImage(cast.canvas,0,0)
+  cast.restore()
+  c.save()
+  c.globalAlpha*=.32
+  c.drawImage(cast.canvas,lens.x-100/k,lens.y-23/k,320/k,72/k)
+  c.restore()
+}
+
 function shadows(c,p,lens){
   function shade(x,y,w,h,opacity){
     if(opacity<=0)return
@@ -40,24 +82,50 @@ function shadows(c,p,lens){
     c.fillRect(-1,-1,2,2)
     c.restore()
   }
-  const base=moundPoint(lens,pt(p.hip.x,-p.hip.z*.07,p.hip.z))
-  shade(base.x+base.k*16,base.y,base.k*39,base.k*3.4,.55)
+  castShadow(c,p,lens)
   for(const leg of ['drive','lead']){
     const foot=p[leg+'Ankle'],toe=p[leg+'Toe']
     const floor=-Math.max(0,foot.z)*.07
     const {x,y,k}=moundPoint(lens,pt(foot.x,floor,foot.z))
     const lift=Math.max(0,foot.y-3-floor)
-    shade(x+3*k,y,k*12,k*2.6,.86-lift*.045)
+    shade(x+1.5*k,y,k*10,k*2.3,.57-lift*.045)
     // Ground the front spikes independently of the heel as it rises.
     const up=cross(toe,p[leg+'Right'])
-    for(const [along,h] of [[-1,3],[3,2.9],[8.12,2.8],[9.35,1.67]]){
+    for(const [along,h] of [[-2.2,2.92],[.6,2.96],[5.75,3],[8.12,2.8],[9.35,1.67]]){
       const sole=add(add(foot,toe,along),up,-h)
       const dirt=-.07*sole.z
       const gap=Math.max(0,sole.y-dirt)
       const a=moundPoint(lens,pt(sole.x,dirt,sole.z))
-      shade(a.x,a.y,k*(4+.42*gap),k*(1+.31*gap),.86-gap*.16)
+      shade(a.x,a.y,k*(4+.42*gap),k*(.89+.31*gap),.79-gap*.17)
+      if(gap<1.05){
+        const edge=moundPoint(lens,sole)
+        shade(edge.x,edge.y-.06*k,2.85*k,.44*k,.96-.53*gap)
+      }
     }
   }
+}
+
+// Pack the clay up against the studs. Displace the same small rim at
+// plant and throughout the follow-through, including on replay.
+function scuff(c,p,lens){
+  if(p.t<p.plant||p.play||p.step)return
+  const right=p.leadRight,up=cross(p.leadToe,right)
+  const foot=add(add(p.leadAnkle,p.leadToe,6.6),up,-2.94)
+  const pressure=Math.max(0,1-Math.max(0,foot.y+.07*foot.z-1)*2)
+  if(!pressure)return
+  c.save()
+  c.globalAlpha*=Math.min(1,24*(p.t-p.plant))*pressure
+  for(let i=0;i<29;i++){
+    const angle=i*2.4,across=Math.sin(angle)
+    const q=add(add(foot,right,across*(2.32+.37*Math.cos(i*7))),p.leadToe,Math.cos(angle)*2.84)
+    const {x,y,k}=moundPoint(lens,q)
+    const h=k*(.22+.14*Math.cos(i*11))
+    c.fillStyle=i%3?'#50261b':'#9d5332'
+    c.fillRect(x-.32*k,y-h,.69*k,h)
+    c.fillStyle=i%2?'#9a5031':'#c2774e'
+    c.fillRect(x-.23*k,y-h,.37*k,h*.4)
+  }
+  c.restore()
 }
 
 // Deterministic flecks of clay come off the planted cleat and dragging
@@ -105,13 +173,15 @@ export function pitcherFrame(view,game,now,pan=0){
   const aim=pt((origin.x-x)*side/scale,(rubber-origin.y)/scale,0)
   const t=pitch?game.t:-Infinity
   let velocity
-  if(pitch&&Math.abs(t)<.03){
+  if(pitch&&t>-.061&&t<.125){
     // Undo the perspective contribution before driving the hand in 3D.
     const pos=pitch.position(.001)
     const next=view.project(pos,pitch)
     const vz=(start.z-pos.z)*12000/stature
     velocity=pt((next.x-origin.x)*side*1000/scale-aim.x*vz/depth,
       (origin.y-next.y)*1000/scale+(eye-aim.y)*vz/depth,vz)
+    // Movement along this ray leaves the projected release tangent fixed.
+    velocity.ray=pt(-aim.x/depth,(eye-aim.y)/depth,1)
   }
   const impact=result?.fair&&result.distance>90?impactTime(pitch):null
   const tracking=impact!=null?{
@@ -141,5 +211,6 @@ export function drawPitcher(c,view,game,now,pan){
     mesh??=new Mesh()
     renderMound(c,buildPitcher(mesh,p),lens)
   }
+  scuff(c,p,lens)
   clay(c,p,lens)
 }

@@ -4,15 +4,17 @@
 const lightSpace=`
 uniform float side;
 vec3 stadiumKey(){return normalize(vec3(-.82*side,-1.,-.52));}
-vec3 shadowPoint(vec3 p) {
-  vec3 k=stadiumKey(),r=normalize(cross(k,vec3(0,1,0)));
+vec3 stadiumSun(){return normalize(vec3(-1.*side,-.34,.85));}
+vec3 shadowPoint(vec3 p,bool sunPass) {
+  vec3 k=sunPass?stadiumSun():stadiumKey(),r=normalize(cross(k,vec3(0,1,0)));
   vec3 q=p-vec3(-32,-7,0);
   return vec3(dot(q,r),dot(q,cross(r,k)),-dot(q,k))/51.;
 }`
 export const depthVertex=`#version 300 es
 layout(location=0) in vec3 point;
 ${lightSpace}
-void main(){gl_Position=vec4(shadowPoint(point),1.);}`
+uniform bool sunPass;
+void main(){gl_Position=vec4(shadowPoint(point,sunPass),1.);}`
 export const depthFragment=`#version 300 es
 precision highp float;
 void main(){}`
@@ -45,6 +47,7 @@ precision highp sampler2DShadow;
 ${lightSpace}
 uniform sampler2D jersey;
 uniform sampler2D barrel;
+uniform sampler2D detail;
 uniform sampler2DShadow depth;
 uniform float exposure;
 uniform vec3 head,chest,waist,elbowA,elbowB,grip;
@@ -53,27 +56,41 @@ in vec2 uv;
 flat in int mat;
 out vec4 color;
 
-float visibility(vec3 normal){
-  vec3 coord=shadowPoint(world+normal*.19)*.5+.5;
+float visibility(vec3 normal,bool sunPass){
+  vec3 coord=shadowPoint(world+normal*.19,sunPass)*.5+.5;
   if(any(greaterThan(abs(coord-.5),vec3(.49))))return 1.;
+  coord.x=coord.x*.5+(sunPass?.5:0.);
   vec2 d=vec2(.00136,.00067);
+  vec3 u=vec3(d.x*.5,d.y,0.),v=vec3(-d.y*.5,d.x,0.);
   coord.z-=.0019;
-  return .25*(texture(depth,coord+vec3(d,0.))+texture(depth,coord-vec3(d,0.))+
-              texture(depth,coord+vec3(-d.y,d.x,0.))+texture(depth,coord+vec3(d.y,-d.x,0.)));
+  return .25*(texture(depth,coord+u)+texture(depth,coord-u)+
+              texture(depth,coord+v)+texture(depth,coord+vec3(d.y,-d.x,0.)));
 }
 float occlusion(vec3 p,float r,vec3 normal){
   vec3 delta=p-world;
   float inv=inversesqrt(dot(delta,delta)+.05);
   return clamp(r*r*inv*inv,0.,1.)*clamp(dot(delta,normal)*inv+.3,0.,1.);
 }
-float hash(vec2 q){
-  vec3 p=fract(q.xyx*vec3(.1031,.1030,.0973));
-  p+=dot(p,p.yzx+33.33);
-  return fract((p.x+p.y)*p.z);
+// GGX highlight with Schlick Fresnel and Smith masking. The finite
+// size of the floodlight bank broadens even polished highlights.
+float reflection(vec3 V,vec3 L,vec3 N,float nv,float alpha,float f0){
+  vec3 H=normalize(L+V);
+  float nl=max(0.,dot(N,L)),nh=max(0.,dot(N,H));
+  float a2=alpha*alpha+.009;
+  float d=nh*nh*(a2-1.)+1.;
+  float fresnel=f0+(1.-f0)*pow(1.-clamp(dot(V,H),0.,1.),5.);
+  float masking=nl*sqrt(nv*nv*(1.-a2)+a2)+nv*sqrt(nl*nl*(1.-a2)+a2);
+  return .5*nl*fresnel*a2/max(.00001,masking*d*d);
 }
-float bank(vec3 ray,vec3 light){
-  float d=clamp(dot(ray,light),0.,1.);
-  return pow(d,14.)*.25+pow(d,90.)*.72;
+
+// Use screen derivatives of physical inches and panel coordinates.
+// This also respects differently stretched panels and mirrored poses.
+vec3 fibres(vec3 N,vec2 coord,vec2 slopes){
+  vec3 a=cross(dFdy(world),N),b=cross(N,dFdx(world));
+  vec2 u=dFdx(coord),v=dFdy(coord);
+  vec3 T=a*u.x+b*v.x,B=a*u.y+b*v.y;
+  float scale=inversesqrt(max(.0000001,max(dot(T,T),dot(B,B))));
+  return normalize(N+scale*(slopes.x*T+slopes.y*B));
 }
 // Broad fixed banks of floodlights and the sunset reflected across the
 // helmet. The lit tier wraps round the dome as the batter tracks the ball.
@@ -85,10 +102,14 @@ vec3 park(vec3 ray) {
   float sky=smoothstep(rim-.038,rim+.14,y);
   vec3 env=mix(vec3(.12,.22,.47),vec3(.45,.55,.96),smoothstep(.16,.80,y))*sky;
   env+=vec3(1.,.31,.08)*(sky*warm*2.+.09*max(0.,-y));
-  float tier=exp(-67.*abs(y-rim));
+  env+=vec3(.37,.44,.88)*pow(max(0.,y),1.7);
+  env+=vec3(1.,.42,.21)*exp(-9.*abs(y-rim))*warm;
+  float tier=exp(-47.*abs(y-rim));
   float bulbs=.38+.62*smoothstep(.0,.42,cos(az*59.));
   float rig=smoothstep(.77,.923,cos(az*4.+.36))*(1.-smoothstep(.06,.128,abs(y-.48)));
-  return env+vec3(1.2,.68,.36)*(tier*bulbs)+vec3(1.14,1.19,1.36)*rig*(1.7+bulbs);
+  float strip=exp(-24.*abs(y-.28))*smoothstep(.36,.92,cos(az*6.));
+  return env+vec3(1.2,.68,.36)*(tier*bulbs)+vec3(1.14,1.19,1.36)*
+    (rig*(2.7+bulbs)+strip*1.5);
 }
 void main(){
   vec3 eye=normalize(vec3(0,-16,-112)-world);
@@ -99,9 +120,9 @@ void main(){
     color=vec4(alpha*base*(.78-.3*N.y),alpha);
     return;
   }
-  float facing=max(dot(eye,N),0.);
+
   vec3 light=stadiumKey();
-  vec3 sunset=normalize(vec3(-1.*side,-.34,.85));
+  vec3 sunset=stadiumSun();
   vec3 stands=normalize(vec3(.96*side,-.8,.58));
   float occ=occlusion(head,4.65,N)+occlusion(chest,7.3,N)+occlusion(waist,6.3,N)
     +occlusion(elbowA,2.45,N)+occlusion(elbowB,2.45,N)+occlusion(grip,2.4,N);
@@ -109,14 +130,10 @@ void main(){
   // underside of each sleeve. Keep the far arm out of the direct light.
   occ+=occlusion(mix(elbowA,grip,.48),2.05,N)+occlusion(mix(elbowB,grip,.48),2.05,N);
   float ao=clamp(1.-.71*occ,.21,1.)*(1.-smoothstep(19.,26.2,world.y)*.39);
-  float key=visibility(N)*max(0.,dot(light,N))*(.58+.42*ao);
-  float edge=pow(max(0.,1.-facing),2.6);
-  float sun=pow(max(0.,dot(N,sunset)),1.35);
-  vec3 reflectRay=reflect(-eye,N);
   vec3 fabric=base;
   vec2 local=uv;
   if(side<0.)local.x=1.-local.x;
-  vec2 thread=world.xy+world.z*vec2(.54,.42);
+  vec2 thread=vec2(0.);
   if(uv.x>=0. && mat==0){
     // The upper 4/5 of the map holds the jersey, the rest is the badge.
     local.y=min(local.y,1.)*.8+max(0.,local.y-1.)*.2;
@@ -125,18 +142,22 @@ void main(){
     thread=uv*(uv.y>1.?vec2(4.5,5.):vec2(24.,41.));
   }else if(mat==0&&uv.x< -1.5){
     thread=vec2(uv.x*5.5,uv.y);
-  }else if(mat==1 && uv.x!= -1.){
+  }else if((mat==1||mat==2) && uv.x!= -1.){
     thread=uv;
   }
-  // At normal play distance one pixel spans a tuft of the knit. Bind
-  // the texture to the panels so it travels with the stride and swing.
-  float grain=hash(floor(thread*9.))-.5;
-  if(mat==0){
-    float fleck=hash(floor(thread*vec2(4.,6.)))-.5;
-    fabric*=1.+.089*grain+.046*fleck;
+  // Texture the actual cloth, not the space it occupies. Sample the
+  // mip chain before shading so filaments fade instead of sparkling.
+  vec4 map=texture(detail,thread/(mat==0?2.13:5.))*2.-1.;
+  float grain=map.a;
+  if(mat==0&&uv.x< -20.){
+    fabric*=1.+.48*grain;
+  }else if(mat==0){
+    fabric*=1.+.086*map.b+.049*grain;
   }else if(mat==1||mat==2){
-    fabric*=1.+.054*grain;
+    fabric*=1.+.086*grain;
   }
+  vec2 slopes=mat==0?map.rg*.155:mat==1?map.ar*.074:vec2(0.);
+  N=fibres(N,thread,slopes);
   if(mat==6){
     // Long grain, varnish and two dark burn rings above the taper.
     float ax=uv.y;
@@ -149,26 +170,43 @@ void main(){
     vec4 stamp=texture(barrel,local);
     fabric=mix(fabric,stamp.rgb,stamp.a);
   }
-  vec3 ambient=mix(vec3(.155,.068,.053),vec3(.19,.31,.53),clamp(.46-.68*N.y,0.,1.));
-  float fill=max(dot(N,stands),0.);
-  vec3 diffuse=ambient*ao+vec3(1.02,.91,.86)*key+
-    vec3(1.64,.73,.28)*sun*ao+vec3(.29,.44,.72)*fill*ao;
-  vec3 lit=fabric*fabric*diffuse;
-  float gloss=mat==3?.72:mat==4?.85:mat==6?.22:mat==1?.068:mat==2?.092:mat==0?.012:.035;
-  vec3 spec=vec3(1.,.89,.74)*bank(reflectRay,light)*key+
-            vec3(.51,.72,1.)*bank(reflectRay,stands)*ao+
-            vec3(1.,.49,.14)*bank(reflectRay,sunset)*ao;
-  lit+=spec*gloss*ao;
-  // Low warm light from the left-field roof and cooler lights opposite.
-  float rim=pow(max(0.,1.-facing),1.58);
-  lit+=ao*rim*(sun*vec3(1.46,.58,.115)+fill*vec3(.15,.29,.56));
-  if(mat==0)lit+=ao*rim*(.035+.018*grain);
-  if(mat==3||mat==4){
-    lit+=ao*(.058+edge*.39)*park(reflectRay);
+  float nv=clamp(dot(eye,N),.001,1.);
+  float alpha=mat==3?.09:mat==4?.17:mat==6?.25:mat==1?.32:mat==2?.42:mat==0?.73:.49;
+  float f0=mat==4?.36:mat==0?.014:mat==1?.019:.046;
+  if(mat==1||mat==2)alpha+=grain*.1;
+  if(mat==1)alpha+=.14;
+  float sky=clamp(.48-.67*N.y,0.,1.);
+  float clay=clamp(.22+.72*N.y,0.,1.);
+  vec3 ambient=vec3(.058,.064,.088)+sky*vec3(.135,.232,.409)+clay*vec3(.145,.056,.029);
+  float shadow=visibility(N,false)*(.52+.48*ao);
+  float direct=.11+.89*visibility(N,true);
+  float key=max(0.,dot(light,N)),fill=max(0.,dot(N,stands)),sun=max(0.,dot(N,sunset));
+  vec3 white=vec3(1.11,.97,.90)*shadow;
+  vec3 blue=vec3(.33,.48,.8)*ao;
+  vec3 gold=vec3(1.89,.76,.28)*ao*direct;
+  vec3 diffuse=ambient*ao+white*key+gold*sun*sun+blue*fill;
+  vec3 lit=fabric*fabric*diffuse*(1.-.44*f0);
+  vec3 spec=white*reflection(eye,light,N,nv,alpha,f0)+
+    blue*reflection(eye,stands,N,nv,alpha,f0)+
+    gold*reflection(eye,sunset,N,nv,alpha,f0);
+  lit+=spec*ao;
+  // Soft light scattered by short fibres, especially at grazing angles.
+  float rim=pow(1.-nv,2.);
+  if(mat==0){
+    lit+=rim*ao*(.019+.008*grain)+rim*(sun*gold*.35+fill*blue*.35);
   }
-  if(mat==1)lit+=fabric.r*ao*(vec3(.16,.039,.013)*sun+vec3(.027,.009,.006));
-  vec3 srgb=sqrt(max(lit,vec3(.0)));
-  srgb-=max(vec3(0.),srgb-.85)*.4;
-  srgb+=grain*(mat==0?.014:.008);
-  color=vec4(srgb,1.);
+  if(mat==3||mat==4){
+    float coat=.075+.63*rim*rim;
+    lit+=ao*coat*park(reflect(-eye,N));
+  }
+  if(mat==1){
+    // The red wavelengths penetrate farther, softening the terminator.
+    float wrap=clamp((dot(N,sunset)+.38)/1.38,0.,1.);
+    lit+=fabric.r*ao*(vec3(.16,.041,.015)*wrap*direct+vec3(.024,.011,.006));
+    lit+=vec3(.22,.061,.028)*shadow*max(0.,.17+dot(N,light))*(1.-key)*fabric;
+  }
+  // Roll off the strongest lamps without clipping the white uniform.
+  vec3 excess=max(vec3(0.),lit-.68);
+  lit=min(vec3(.68),lit)+excess/(1.+excess*3.125);
+  color=vec4(sqrt(max(lit,vec3(.0))),1.);
 }`

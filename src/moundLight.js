@@ -1,9 +1,11 @@
 import { stride } from './mesh.js'
+import { playerSurface } from './playerSurface.js'
+import { shirtInk } from './moundScript.js'
 
 // The pitcher is typically only 110 pixels tall. Render to a cropped,
 // supersampled layer and keep its buffers across pitches. No WebGL readback
 // or second animation clock on the frames where the pitch is in flight.
-let layer, image, depth, projected
+let layer, image, depth, projected, surface
 const size=256
 const shadows=new Float32Array(size*size)
 function prepare(w,h){
@@ -22,7 +24,13 @@ function prepare(w,h){
 // The same half-open triangle scan conversion handles the key light and
 // the catcher's eye. Larger z is nearer in both spaces. The shadow pass
 // only needs depth, the camera pass also interpolates three color channels.
-function draw(mesh,p,zBuffer,w,h,pitch,pixels){
+function draw(mesh,p,zBuffer,w,h,pitch,pixels,side=1,scale=0){
+  const vtx=mesh.vertices
+  const ink=pixels&&shirtInk()
+  // Resolve knit only in the enlarged view. At the live plate camera
+  // these details would be subpixel noise against the approaching ball.
+  const grain=Math.max(0,Math.min(1,(scale-3.8)/4))
+  if(grain)surface??=playerSurface()
   const {indices,elements}=mesh
   for(let i=0;i<elements;i+=3){
     let a=indices[i]*6,b=indices[i+1]*6,c=indices[i+2]*6
@@ -32,6 +40,11 @@ function draw(mesh,p,zBuffer,w,h,pitch,pixels){
     const ay=p[a+1],by=p[b+1],cy=p[c+1]
     const y0=Math.max(0,Math.ceil(ay)),y1=Math.min(h,Math.ceil(cy))
     if(y0>=y1)continue
+    // Each projected position takes six floats and each source vertex twelve.
+    const ia=a*2,ib=b*2,ic=c*2
+    const cloth=ink&&vtx[ia+9]===0&&vtx[ia+10]!==-1
+    // Exclude the UV seam at the center of the back.
+    const print=cloth&&vtx[ia+10]<2.5&&Math.abs(vtx[ia+10]-vtx[ib+10])<1&&Math.abs(vtx[ia+10]-vtx[ic+10])<1
     const ax=p[a],bx=p[b],cx=p[c]
     const area=(bx-ax)*(cy-ay)-(cx-ax)*(by-ay)
     if(Math.abs(area)<1e-7)continue
@@ -55,6 +68,24 @@ function draw(mesh,p,zBuffer,w,h,pitch,pixels){
         pixels[at+1]=t*p[a+4]+u*p[b+4]+v*p[c+4]
         pixels[at+2]=t*p[a+5]+u*p[b+5]+v*p[c+5]
         pixels[at+3]=255
+        if(cloth){
+          // Mirror the pattern back when the rig throws left-handed.
+          const x=.5+side*(t*vtx[ia+10]+u*vtx[ib+10]+v*vtx[ic+10]-.5)
+          const y=t*vtx[ia+11]+u*vtx[ib+11]+v*vtx[ic+11]
+          if(grain){
+            const idx=4*((Math.floor(y*158)&127)*128+(Math.floor(x*287)&127))
+            const shade=1+grain*(surface[idx+2]-128)*.00065
+            pixels[at]*=shade
+            pixels[at+1]*=shade
+            pixels[at+2]*=shade
+          }
+          if(print&&x>=0&&x<1&&y>=0&&y<1){
+            const k=4*(Math.floor(y*128)*256+Math.floor(x*256))
+            pixels[at]*=ink[k]/255
+            pixels[at+1]*=ink[k+1]/255
+            pixels[at+2]*=ink[k+2]/255
+          }
+        }
       }
     }
   }
@@ -118,7 +149,13 @@ function light(v,i,p,j,side,d,eye,detail){
   const direct=key*(.16+.84*lit)
   let shine=Math.max(0,Math.min(1,2*nz*key-.38))
   shine*=shine;shine*=shine;shine*=shine;shine*=shine
-  const spec=shine*gloss[mat]*lit
+  // Skin and cloth highlights spread across the normal field. Attenuate
+  // the rim on dark, recessed details inside the face or a deep crease.
+  const reflect=detail?1:Math.min(1,r*1.65+.09)
+  // Skin absorbs light at glancing angles. Suppress false specular
+  // streaks in deep, shaded folds, especially between chin and collar.
+  const scatter=mat===1&&!detail?.31+.69*Math.min(1,1.75*r)*(.28+.72*lit):1
+  const spec=shine*gloss[mat]*lit*reflect*scatter
   // Thin skin around the fingers, cheeks and ears picks up warm bounce.
   const skin=mat===1?r*(.044+.112*sun):0
   const dirt=Math.min(1,Math.max(0,1-v[i+1]/13))
@@ -126,12 +163,20 @@ function light(v,i,p,j,side,d,eye,detail){
   // blue from the lights along the upper deck. In the isolated grip
   // study both edges stay soft so the fingertips and seams remain clear.
   const amber=detail?0:rim*Math.max(0,-nx+.18*ny-.26*nz)
-  const warm=rim*sun+.58*amber,cool=rim*fill
-  const base=detail?.108:mat===1?.175:.076
-  const roof=detail?0:sky*.062
-  p[j+3]=channel(r*r*(base+.20*sky-roof+.92*direct+.22*fill+1.33*sun+.052*dirt)+warm*1.03+cool*.085+spec+skin)
-  p[j+4]=channel(g*g*(base+.28*sky-.5*roof+.81*direct+.30*fill+.65*sun)+warm*.39+cool*.15+spec*.92+skin*.28)
-  p[j+5]=channel(b*b*(base+.43*sky+.68*direct+.41*fill+.20*sun-.07*dirt)+warm*.12+cool*.27+spec*.8+skin*.05)
+  const warm=(rim*sun+.54*amber)*reflect*scatter,cool=rim*fill*reflect*scatter
+  const base=detail?.108:mat===1?.134:.059
+  const roof=detail?0:sky*.051
+  // Warm bounce from the dirt beneath the bill and a cooler return from
+  // the bank over first base keep the profile legible as the head turns.
+  const bounce=detail?0:Math.max(0,.56*nz-.65*ny-.19*nx)
+  p[j+3]=channel(r*r*(base+.2*sky-roof+.94*direct+.19*fill+1.14*sun+.06*dirt+.095*bounce)+warm*1.12+cool*.085+spec+skin)
+  p[j+4]=channel(g*g*(base+.29*sky-.5*roof+.8*direct+.27*fill+.54*sun+.048*bounce)+warm*.39+cool*.15+spec*.92+skin*.28)
+  p[j+5]=channel(b*b*(base+.434*sky+.68*direct+.42*fill+.18*sun-.07*dirt+.032*bounce)+warm*.12+cool*.27+spec*.8+skin*.05)
+}
+
+function cavity(distance,bias){
+  if(distance<=bias||distance>=8)return 0
+  return Math.min(1,(distance-bias)*.98)*(1-.125*distance)
 }
 
 export function renderMound(c,mesh,lens){
@@ -157,7 +202,10 @@ export function renderMound(c,mesh,lens){
   left=Math.floor(left*ratio)/ratio;top=Math.floor(top*ratio)/ratio
   const dx=Math.ceil(right)-left,dy=Math.ceil(bottom)-top
   if(dx<=0||dy<=0)return
-  const density=Math.min(ratio,Math.sqrt(330000/(dx*dy)))
+  // Allow extra samples in the enlarged delivery study. The live
+  // plate view and grip study retain their original pixel budget.
+  const budget=scale>3&&!detail?Math.min(1800000,scale*122000):330000
+  const density=Math.min(ratio,Math.sqrt(budget/(dx*dy)))
   const w=Math.ceil(dx*density),h=Math.ceil(dy*density)
   prepare(w+2,h+2)
   for(let j=0;j<count*6;j+=6){
@@ -165,17 +213,29 @@ export function renderMound(c,mesh,lens){
     p[j+1]=(p[j+1]-top)*density-.5
   }
   const data=image.data,pitch=image.width
-  draw(mesh,p,depth,w,h,pitch,data)
+  draw(mesh,p,depth,w,h,pitch,data,side,detail?0:scale)
 
-  // Contact darkening on the far side of creases and intersecting parts.
-  const a=Math.max(1,Math.round((detail?.045:.46)*scale*density)),b=a*pitch
+  // Nearby surfaces occlude the light much more than distant ones.
+  // Taper the effect with depth to avoid outlining the glove on the
+  // shirt when the two are several inches apart.
+  const a=Math.max(1,Math.round((detail?.045:.38)*scale*density)),b=a*pitch
+  const soft=Math.max(1,a>>1),dySoft=soft*pitch
   for(let y=a;y<h-a;y++)for(let i=y*pitch+a;i<y*pitch+w-a;i++){
     if(!data[4*i+3])continue
-    const z=depth[i]+(detail?.06:.58)
-    const delta=Math.max(0,Math.max(depth[i-a],depth[i+a])-z)
-      +Math.max(0,Math.max(depth[i-b],depth[i+b])-z)
-    if(delta>0){
-      const occlusion=1-(detail?.23:.32)*Math.min(1,delta*.47)
+    const z=depth[i]
+    const dx=Math.max(depth[i-a],depth[i+a])-z
+    const dy=Math.max(depth[i-b],depth[i+b])-z
+    let shadow
+    if(detail){
+      shadow=.23*Math.min(1,.43*(Math.max(0,dx-.06)+Math.max(0,dy-.06)))
+    }else{
+      if(Math.max(dx,dy)<.24)continue
+      const nearX=Math.max(depth[i-soft],depth[i+soft])-z
+      const nearY=Math.max(depth[i-dySoft],depth[i+dySoft])-z
+      shadow=.14*(cavity(dx,.53)+cavity(dy,.53))+.24*(cavity(nearX,.26)+cavity(nearY,.26))
+    }
+    if(shadow>0){
+      const occlusion=1-Math.min(.43,shadow)
       data[4*i]*=occlusion
       data[4*i+1]*=occlusion
       data[4*i+2]*=occlusion

@@ -190,3 +190,36 @@ test('the first-person wrists stay on their sides and both gloves turn continuou
     }
   }
 })
+
+test('the hitter reads pitch direction after release without moving the head anchor or bat',()=>{
+  for(const batter of ['R','L']){
+    const settings={...defaults,batter}
+    const sign=batter==='R'?1:-1
+    const at=(x,y,t)=>{
+      const pitch={duration:.4,position:time=>({x:x*sign,y,z:55*(1-time/.4)})}
+      return hitterPose({settings,pitch,t})
+    }
+    assert.deepEqual(at(-11,12,0),at(11,-12,0))
+    const inside=at(-11,0,.4),outside=at(11,0,.4)
+    const high=at(0,12,.4),low=at(0,-12,.4)
+    assert.ok(inside.look>outside.look)
+    assert.ok(low.tilt>high.tilt)
+    assert.ok(at(0,-12,.25).eyeY>at(0,12,.25).eyeY)
+    assert.deepEqual(low.world,high.world)
+    assert.deepEqual(inside.world,outside.world)
+  }
+})
+
+test('a cached stride matches live pitch tracking at every sample on both sides',()=>{
+  for(const batter of ['R','L'])for(const id of ['four-seam','slider','knuckleball']){
+    const settings={...defaults,batter,boxIn:4,boxUp:-6}
+    const pitch=makePitch({...settings,id,target:{x:6,y:-9},seed:.39})
+    const duration=pitch.contactPoint.time
+    for(let i=0;i<=16;i++){
+      const t=duration*i/16
+      const live=hitterPose({pitch,settings,t})
+      const frame=hitterPose({pitch:{duration},sight:pitch.position(t),settings,t})
+      assert.deepEqual(frame,live)
+    }
+  }
+})

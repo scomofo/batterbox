@@ -1,6 +1,6 @@
 // Sculpt in the pitcher's local frame, in inches. Mirror the entire figure
 // only after building the throwing hand, the thumb and the web of the mitt.
-import {pt,add,sub,mul,cross,dot,unit,basis,lerp,mix,stride} from './mesh.js'
+import {pt,add,sub,mul,cross,dot,unit,basis,lerp,mix,stride,bindPart,placePart} from './mesh.js'
 
 const tau=2*Math.PI
 const navy='#13274a', bone='#f6edda', skin='#c78155'
@@ -12,104 +12,128 @@ const polar=(origin,x,y,a,rx,ry=rx)=>add(add(origin,x,rx*Math.cos(a)),y,ry*Math.
 const frame=(o,x,y,z)=>(u,v,w)=>pt(o.x+x.x*u+y.x*v+z.x*w,o.y+x.y*u+y.y*v+z.y*w,o.z+x.z*u+y.z*v+z.z*w)
 const index=(v,rows)=>Math.round(v*(rows.length-1))
 
-// Distance down the humerus and sleeve radius. The last row turns inside
-// the hem and meets the upper arm. Piping follows the same cloth ripples.
+// Cut a sleeve in humerus space. The attached cap blends into the yoke.
+// Leave the rolled hem loose enough to cast a shadow on the biceps.
 const sleeve=[
-  [-3.22,.08],[-2.94,1.63],[-2.29,2.82],[-1.42,3.49],[-.15,3.79],
-  [1,3.71],[2.63,3.51],[3.3,3.48],[3.67,3.31],[4.54,3.45],[5.13,3.22],
-  [5.65,3.33],[6.74,3.25],[7.25,3.29],[7.44,3.1],[7.37,2.25]
+  [-3.12,.09],[-2.94,1.64],[-2.31,2.78],[-1.58,3.41],[-.86,3.61],[-.73,3.55],
+  [-.57,3.65],[.37,3.73],[1.28,3.66],[2.12,3.52],[2.69,3.38],[3.32,3.52],
+  [3.81,3.33],[4.54,3.46],[5.02,3.28],[5.57,3.28],[6.28,3.19],[7.1,3.19],
+  [7.28,3.24],[7.41,3.1],[7.38,2.22]
 ]
-
+const bell=t=>1/(1+t*t)**2
+const segments=20
+const ring=Array.from({length:segments},(_,i)=>{
+  const a=tau*i/segments
+  return {a,x:Math.cos(a),y:Math.sin(a)}
+})
+function panel(t,r){
+  const free=ease((t+1)/3)
+  const yoke=.065*ease((3.4-t)/4.5)+.38*ease((1.5-t)/4.4)
+  return ring.map(({a,x,y})=>{
+    const skew=.23*x+.14*Math.cos(3*a+t*.38)+.12*Math.sin(a*4-.4*t)
+    const dart=t-3.06+.67*Math.sin(2*a)-.84*x
+    const fold=.17*Math.sin(4*a+.34*t)+.103*Math.cos(6*a-.24*t)
+      +.44*dart*bell(dart)+.07*Math.cos(8*a+.28*t)
+    const radius=r+fold*free
+    return {t:t+free*skew,x:x*radius,y:y*radius,yoke,
+      tint:t>7.33?.48:t===-.73?.89:1+.42*free*fold}
+  })
+}
+const panels=sleeve.map(([t,r])=>panel(t,r))
+const piping=[
+  [panel(5.5,3.36),panel(5.83,3.35),'#bf363f'],
+  [panel(6.04,3.32),panel(7.06,3.29),navy],
+  [panel(7.07,3.28),panel(7.26,3.29),bone]
+]
 function jersey(m,shoulder,upper,x,y,chest,coach){
-  function panel(a,t,r){
-    const free=ease((t+1)/3)
-    const skew=.3*Math.cos(a)+.18*Math.cos(3*a+t*.38)
-    const fold=.21*Math.sin(4*a+.34*t)+.141*Math.cos(6*a-.24*t)
-    const point=polar(add(shoulder,upper,t+free*skew),x,y,a,r+fold*free)
-    const p=lerp(point,chest,.18*ease((2.6-t)/5))
-    p.tint=t>7.33?.61:1+.34*free*fold
-    return p
-  }
-  m.grid(16,sleeve.length-1,(u,v)=>panel(u*tau,...sleeve[index(v,sleeve)]),coach?'#2a6794':'#f2f0eb')
-  const band=(t,w,r,color)=>m.grid(16,1,(u,v)=>panel(u*tau,t+w*v,r),color)
-  band(5.65,.32,3.38,'#bf363f')
-  band(6.21,.86,3.35,navy)
-  band(7.08,.16,3.34,bone)
-}
-
-// Elliptical sections in fractions of bone length. The bend plane follows
-// the elbow so the biceps gather on the inside as the forearm folds up.
-const biceps=[
-  [.39,2.47,2.19,.17,.52],[.51,2.61,2.38,.15,.65],[.63,2.67,2.37,.14,1],
-  [.74,2.47,2.14,.16,1],[.83,2.16,1.94,.12,.98],[.91,1.98,1.84,.09,.92],
-  [.97,1.82,1.79,0,1],[1.02,1.75,1.7,-.07,.94],[1.091,1.23,1.22,-.1,.96],[1.13,.08,.1,0,.89]
-]
-const forearm=[
-  [-.14,.08,.08,0,1],[-.097,1.34,1.21,-.06,.97],[0,1.74,1.73,0,.93],
-  [.1,1.83,1.97,.02,.98],[.19,2.03,2.05,.11,1],[.275,2.08,1.99,.1,1],
-  [.4,1.89,1.83,.07,1],[.56,1.58,1.63,.05,1],[.73,1.25,1.4,.03,1],
-  [.85,1.12,1.26,0,1],[.93,1.06,1.2,0,.93],[.975,1.03,1.2,0,1],[1.04,1,1.1,0,.94]
-]
-
-// One surface from the sleeve to the throwing wrist. The outside rolls
-// around the elbow. On the inside, bring the two edges to the intersection
-// of the bones' offset lines and leave a small rounded crease between them.
-function bareArm(m,shoulder,elbow,wrist,upper,lower,inside,side){
-  const angle=Math.acos(Math.max(-1,Math.min(1,dot(upper,lower))))
-  const foreInside=cross(side,lower)
-  const depth=Math.min(4,1.78*Math.tan(angle/2))
-  const before=6,turns=6,after=forearm.length-3
-  const rows=before+turns+after
-  m.grid(18,rows,(u,v)=>{
-    const i=Math.round(v*rows),a=tau*u,x=Math.cos(a),y=Math.sin(a)
-    const inner=Math.max(0,x),fold=depth*inner
-    if(i<before||i>before+turns){
-      const high=i<before
-      const [t,r,s,bias,shade]=high?biceps[i]:forearm[2+i-before-turns]
-      const near=high?1-t:t
-      const taper=ease(1-near/.57)
-      const center=high?add(lerp(shoulder,elbow,t),upper,-fold*taper)
-        :add(lerp(elbow,wrist,t),lower,fold*taper)
-      const mass=1+.045*Math.sin(3*a+t*2)*ease(near/.24)
-      const q=add(add(center,high?inside:foreInside,bias+x*r*mass),side,y*s*mass)
-      q.tint=shade*(1-.12*inner*taper)
-      return q
-    }
-    const turn=(i-before)/turns,mid=Math.sin(turn*Math.PI)
-    const pivot=angle*turn
-    const normal=add(mul(inside,Math.cos(pivot)),upper,-Math.sin(pivot))
-    const ridge=mid*Math.max(0,-x)**4
-    const axis=add(mul(upper,Math.cos(pivot)),inside,Math.sin(pivot))
-    const arc=add(add(elbow,axis,.88*(turn-.5)),normal,1.78*x-.16*ridge)
-    const crease=add(add(elbow,upper,-fold),inside,1.78*inner)
-    const edge=lerp(add(crease,upper,-.44),add(crease,lower,.44),turn)
-    const q=add(lerp(arc,edge,ease(x/.2)),side,y*(1.79+.055*mid))
-    q.tint=.965-.1*ridge-inner*(.12+.12*mid)
+  const at=frame(shoulder,upper,x,y)
+  function sew(u,row){
+    const s=row[Math.round(u*segments)]
+    const q=lerp(at(s.t,s.x,s.y),chest,s.yoke)
+    q.tint=s.tint
+    q.uv=[3+u,s.t*.095]
     return q
-  },skin,'skin')
+  }
+  m.grid(segments,panels.length-1,(u,v)=>sew(u,panels[index(v,panels)]),coach?'#2a6794':'#f2f0eb')
+  for(const [a,b,color] of piping)m.grid(segments,1,(u,v)=>sew(u,v?b:a),color)
 }
+
+// Distances from the elbow in inches along each bone, followed by radii
+// in and across the bend plane. Build both arms from the same continuous
+// surface so even a fully tucked glove has no overlapping elbow caps.
+const limbRings=[
+  [-8.35,2.46,2.22],[-7.15,2.55,2.31],[-6.1,2.56,2.32],[-5.15,2.48,2.22],
+  [-4.18,2.32,2.09],[-3.25,2.12,1.94],[-2.15,1.91,1.86],[-1.1,1.79,1.8],[-.51,1.74,1.79],
+  ...Array(7).fill([0,1.72,1.8]),
+  [.54,1.75,1.85],[1.35,1.86,1.95],[2.19,2,2.06],[3.1,2.06,2.04],[4.15,2,1.94],
+  [5.45,1.8,1.76],[6.8,1.58,1.55],[8.3,1.37,1.4],[9.7,1.2,1.31],[10.9,1.1,1.24],
+  [11.66,1.08,1.22],[12.18,1.05,1.16],[12.8,.99,1.06]
+]
+const profile=limbRings.map(([t,r,s],i)=>{
+  const turn=Math.max(0,Math.min(1,(i-9)/6))
+  const roll=Math.sin(Math.PI*turn)
+  const taper=ease(Math.abs(t)/(t<0?8.35:9.7))
+  const cuff=.4+.6*ease((t+6.9)/3)
+  const points=ring.map(({a,x,y})=>{
+    const inside=ease((x+.19)/1.14)
+    const biceps=bell((t+5.27)*.47)
+    const bone=roll*Math.max(0,-x)**6
+    const ridge=.044*bell((t-2.72)*.37)*Math.cos(3*a-.41*t+.91)
+      +.028*bell((t-4.65)*.31)*Math.cos(a*4-.31*t+1.42)
+      +.032*bell((t+2.1)*.55)*Math.sin(3*a+.76)
+    const muscle=ridge*ease(Math.abs(t)*.72)+.042*biceps*Math.cos(3*a+.84)
+    const wrinkle=.051*Math.sin(4*t+3*a)*bell(.48*t)*(1-roll)
+    const occlusion=.3*inside*bell(.35*t)
+    return {x,y,muscle,wrinkle,occlusion,flex:.105*biceps*inside+.074*bone,shade:cuff*(1-.057*bone)}
+  })
+  return {t,r,s,turn,roll,taper,points,twist:ease((t-6)/6)}
+})
 
 function arm(m,shoulder,elbow,wrist,p,gloved){
   const upper=unit(sub(elbow,shoulder)),lower=unit(sub(wrist,elbow))
   const [inside,side]=basis(upper,lower)
   jersey(m,shoulder,upper,inside,side,p.chest,p.coach)
-  if(!gloved)return bareArm(m,shoulder,elbow,wrist,upper,lower,inside,side)
-  function segment(a,b,x,rings){
-    const at=(angle,i,extra=0)=>{
-      const [t,r,s,bias,shade]=rings[i]
-      const center=add(lerp(a,b,t),x,bias)
-      const fold=.05*Math.sin(4*angle+t*12)
-      const p=polar(center,x,side,angle,r+fold+extra,s+fold+extra)
-      p.tint=shade
-      return p
-    }
-    m.grid(14,rings.length-1,(u,v)=>at(tau*u,index(v,rings)),navy)
-    return at
+  const angle=Math.acos(Math.max(-1,Math.min(1,dot(upper,lower))))
+  const flex=ease((angle-.52)/1.88),tan=Math.tan(angle*.5)
+  const planes=profile.map(({turn})=>{
+    const axis=add(mul(upper,Math.cos(turn*angle)),inside,Math.sin(turn*angle))
+    return frame(elbow,axis,cross(side,axis),side)
+  })
+  // Round the outer elbow about the joint. Each inner strip runs along
+  // a smaller tangent fillet that compresses as the glove folds inward.
+  const squeeze=Math.min(1,2.17/tan)
+  const hinge=ring.map(({x})=>{
+    const reach=.17+.5*(Math.sqrt((1.72*x)**2+.14)+1.72*x)
+    const offset=reach*squeeze
+    return {shift:add(mul(upper,-offset*tan),inside,offset),offset,compress:(reach-offset)*ease((x+.18)/.5)}
+  })
+  // Flatten the distal radius along the rotating palm. Quadratic weights
+  // avoid any sudden flip when the thumb turns through the viewing axis.
+  const palm=gloved?p.gloveBack:p.throwPalm
+  const radial=palm?dot(palm,cross(side,lower)):0,lateral=palm?dot(palm,side):0
+  function section(j,i,pad=0){
+    const {t,r,s,turn,roll,taper,points,twist}=profile[i]
+    const {x,y,muscle,wrinkle,occlusion,flex:bulge,shade}=points[j]
+    const {shift,offset,compress}=hinge[j]
+    const dr=gloved?wrinkle:.084*twist*(1-2*(radial*x+lateral*y)**2)
+    const scale=1+muscle+bulge*flex+dr
+    // Spread the rings at extension so the nearly straight elbow shades
+    // smoothly. On a tight fold, flatten the inside instead of inverting it.
+    const distance=t+(t>0?-1:1)*offset*tan*taper+(turn-.5)*.5*(1-flex)*(1-taper)
+    const depth=x*(r*scale+pad)-offset-compress*(1-taper)
+    const q=add(planes[i](distance,depth,y*(s*(scale+.022*roll*flex)+pad)),shift)
+    q.tint=shade*(1+.69*muscle-occlusion*flex+(gloved?wrinkle:0))
+    return q
   }
-  segment(shoulder,elbow,inside,biceps)
-  const fore=segment(elbow,wrist,cross(side,lower),forearm)
-  m.line([2,4,5,6,8,10].map(i=>fore(2.3-.04*i,i,.02)),.076,'#435578','cloth',4)
-  m.tube(lerp(elbow,wrist,.87),lerp(elbow,wrist,.902),1.31,1.29,'#bf363f','cloth',12)
+  m.grid(segments,profile.length-1,(u,v)=>section(Math.round(u*segments),index(v,profile)),
+    gloved?navy:skin,gloved?'cloth':'skin')
+  if(gloved){
+    m.line([16,18,19,20,22,24,25].map(i=>section(6,i,.018)),.056,'#465d81','cloth',4)
+    m.grid(segments,1,(u,v)=>{
+      const j=Math.round(u*segments)
+      return lerp(section(j,25,.05),section(j,26,.05),v*.5)
+    },'#bf363f')
+  }
 }
 
 // In the unmirrored rig this is a left-hand glove. Viewed from the
@@ -131,10 +155,19 @@ const stalls=[
   [1.43,3.23,3.23,1.06,.79]
 ]
 const sections=[[0,.18],[.11,.72],[.23,.96],[.4,1],[.63,.95],[.8,.89],[.91,.85],[.951,.8],[.985,.56],[1,.06]]
+let mitt
 export function pitchingGlove(m,p){
   const up=unit(sub(p.glove,p.gloveWrist))
   const back=p.gloveBack,thumb=cross(back,up)
-  const local=frame(p.glove,thumb,up,back)
+  mitt??=bindPart(makeMitt)
+  placePart(m,mitt,p.glove,mul(thumb,-1),up,back)
+}
+
+// Build all welts and lacing in glove space once. The thumb is left of
+// the palm in this frame, before the pitcher is mirrored for a lefty.
+function makeMitt(m){
+  const thumb=pt(-1,0,0),up=pt(0,1,0),back=pt(0,0,1)
+  const local=(x,y,z)=>pt(-x,y,z)
   // Carry the same cupped shape through the shell, rolled welts and
   // fingers, with a flatter heel where the sleeve enters the glove.
   const at=(x,y,z)=>local(x,y,z-(.05+.062*ease((y+3.9)/5))*x*x-.066*Math.max(0,y-.7)**2)
@@ -143,7 +176,7 @@ export function pitchingGlove(m,p){
     const [h,w,d,z]=pocket[i]
     const x=(w+extra)*Math.cos(a),side=Math.sin(a)
     const pos=at(x-.52*ease(h/4),h,z+side*(d+extra))
-    pos.tint=.65+.35*Math.abs(x/3.4)
+    pos.tint=.53+.37*Math.abs(x/3.4)+.13*side
     return pos
   }
   m.grid(20,pocket.length-1,(u,v)=>shell(u*tau,index(v,pocket)),hide,'leather')
@@ -164,7 +197,9 @@ export function pitchingGlove(m,p){
       const [t,r]=sections[index(v,sections)]
       const a=u*tau
       const pos=finger(i,t,r*Math.cos(a),r*Math.sin(a))
-      pos.tint=.55+.45*Math.abs(Math.sin(a))
+      // Recess the channels between stalls and darken the heel. Light
+      // worn leather comes through on the curved tops of the fingers.
+      pos.tint=.48+(.4+.18*ease(t/.7))*Math.abs(Math.sin(a))-.11*ease((.5-t)*3)
       return pos
     },i===4?'#874421':'#9a5428','leather')
     const edge=i===4?1:-1
@@ -190,12 +225,17 @@ export function pitchingGlove(m,p){
   for(const s of [.2,.43,.66,.86]){
     line([web(s,.64,.21),web(s+.04,.91,.38),web(s+.04,.997,.08),web(s,.95,-.23),web(s,.65,-.1)])
   }
-  m.ball(p.gloveWrist,1.36,1.3,1.33,dark,'leather',[thumb,up,back],10)
+  for(const edge of [-1,1]){
+    const i=edge<0?0:4
+    const welt=sections.slice(2).map(([t,r])=>finger(i,t,edge*r*.94,-r*.21))
+    line(welt,.105,'#65331d')
+  }
+  m.ball(pt(0,-4.5,0),1.36,1.3,1.33,dark,'leather',[thumb,up,back],10)
   m.ball(at(0,-3.81,.37),2.21,.93,1.29,hide,'leather',[thumb,up,back],12)
   const strap=(x,y,z=0)=>at(x,y+.085*x*x,1.87-.145*x*x+z)
   m.grid(12,3,(u,v)=>strap(-2.12+4.24*u,-4.77+v*1.56),dark,'leather',false)
   const across=y=>[-2.1,-1.25,0,1.25,2.1].map(x=>strap(x,y))
-  for(const h of [-4.74,-3.23])line(across(h),.092,binding)
+  for(const h of [-4.74,-3.23])line(across(h),.087,binding)
   line([-1.27,-.66,0,.66,1.27].map(x=>strap(x,-3.92,-.24)),.55,navy)
   for(const x of [-.29,.3])line([strap(x+.18,-4.26,.36),strap(x-.18,-3.59,.36)],.145,bone)
   for(const s of [-1,1])for(const x of [1.45,1.82]){
@@ -206,7 +246,7 @@ export function pitchingGlove(m,p){
 // Local Y points from wrist toward the ball, Z out of the palm. Each
 // section follows the arch of the palm, leaving room for a regulation ball.
 const palmSections=[
-  [-.66,.15,.15,.0],[-.24,1.07,.99,0],[.24,1.19,.94,-.11],
+  [-.72,.74,.69,0],[-.4,1.07,.9,0],[-.09,1.14,.94,-.04],[.24,1.18,.94,-.11],
   [.88,1.28,.91,-.36],[1.59,1.56,.91,-.66],[2.23,1.74,.87,-1],
   [2.97,1.72,.79,-1.32],[3.37,1.62,.58,-1.42],[3.74,1.34,.17,-1.48]
 ]
@@ -438,10 +478,13 @@ export function throwingHand(m,p){
   const open=unload*(1-.83*relax)*(1-reset)
   if(grip)return pitchGrip(m,p,at,thumb,along,open,ease(t/.041)*(1-reset))
   const clear=(1-reset)*ease((t+.005)/.036)
-  m.ball(wrist,1.13,1.09,1.11,skin,'skin',[thumb,along,palm],10)
-  m.grid(14,palmSections.length-1,(u,v)=>{
+  m.grid(20,palmSections.length-1,(u,v)=>{
     const [h,width,depth,z]=palmSections[index(v,palmSections)]
-    return at(Math.cos(tau*u)*width,h,z*(1-.92*clear)+depth*Math.sin(tau*u))
+    const x=Math.cos(tau*u)*width,side=Math.sin(tau*u)
+    const tendon=.037*Math.cos(7*x)*ease(h/2)*ease(-side)
+    const q=at(x,h,z*(1-.92*clear)+depth*side+tendon)
+    q.tint=1+.86*tendon-.075*bell((h-.12)*3)
+    return q
   },skin,'skin')
   m.ball(at(.72,1.58,-.34+.52*clear),.85,1.34,.71,skin,'skin',[thumb,along,palm],10)
   for(const [i,knuckles] of digits.entries()){
@@ -458,11 +501,11 @@ export function throwingHand(m,p){
     path.push(lerp(path[5],path[6],1.35))
     const axis=path.map((v,j)=>basis(sub(path[Math.min(7,j+1)],path[Math.max(0,j-1)]),i===4?along:thumb))
     const size=i===4?.5:i===3?.34:.406
-    m.grid(8,7,(u,v)=>{
+    m.grid(10,7,(u,v)=>{
       const j=Math.round(v*7),[x,y]=axis[j]
       const rad=size*extension[i===4?0:1][j]
       const point=polar(path[j],x,y,u*tau,rad,rad*.91)
-      point.tint=j===3||j===5?.86:1
+      point.tint=(j===3||j===5?.9:1)-.1*ease((3-j)*.4)
       return point
     },skin,'skin')
   }

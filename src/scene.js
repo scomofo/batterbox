@@ -22,23 +22,26 @@ function releaseRadius(height){
   return Math.max(r,Math.min(2.25,r*1.3))
 }
 
-// One tapered exposure of the projected path. Use the actual radii at
-// both ends so the blur narrows toward the mound as the ball approaches.
+// Sweep the projected disc back over the shutter interval. The newest
+// sample is the sharp baseball itself, exactly at the simulation time.
+// A distant pitch often grows faster than it moves across the screen.
 function motionTrace(c,to,from,opacity){
-  const dx=to.x-from.x,dy=to.y-from.y
-  const length=Math.hypot(dx,dy)
-  if(length<.6)return
-  const nx=-dy/length,ny=dx/length
-  const shade=c.createLinearGradient(from.x,from.y,to.x,to.y)
-  shade.addColorStop(0,'rgba(255,249,232,0)')
-  shade.addColorStop(1,'rgba(255,249,232,'+opacity+')')
-  c.fillStyle=shade
-  c.beginPath()
-  c.moveTo(from.x+nx*from.r,from.y+ny*from.r)
-  c.lineTo(to.x+nx*to.r,to.y+ny*to.r)
-  c.lineTo(to.x-nx*to.r,to.y-ny*to.r)
-  c.lineTo(from.x-nx*from.r,from.y-ny*from.r)
-  c.fill()
+  const travel=Math.hypot(to.x-from.x,to.y-from.y)
+  const visible=travel+from.r-to.r
+  if(visible<.4)return
+  const steps=clamp(Math.ceil(visible),2,12)
+  c.save()
+  c.fillStyle='#fff9e8'
+  // Each exposure covers a fraction of a pixel's time in the disc.
+  // Factor in source-over blending so longer paths don't glow brighter.
+  c.globalAlpha*=1-(1-opacity)**(1/steps)
+  for(let i=0;i<steps;i++){
+    const u=(i+.5)/steps
+    c.beginPath()
+    c.arc(mix(from.x,to.x,u),mix(from.y,to.y,u),mix(from.r,to.r,u),0,2*Math.PI)
+    c.fill()
+  }
+  c.restore()
 }
 
 // Live and close-up views share one perspective and release scale.
@@ -256,9 +259,12 @@ export class Scene extends PitchView {
         const position=pitch.position(t)
         const pt=this.project(position,pitch)
         c.save()
-        c.globalAlpha=clamp(1+position.z/2)
-        c.translate(pt.x+pt.r*.74,pt.ground)
-        c.scale(pt.r*1.95,pt.r*.46)
+        // A low pitch casts a tighter, darker shadow. Fade the penumbra
+        // as the ball rises above the dirt and as it passes the plate.
+        const lift=clamp((position.y+30-BALL_RADIUS)/72)
+        c.globalAlpha=clamp(1+position.z/2)*mix(1,.27,lift)
+        c.translate(pt.x+pt.r*lift*2,pt.ground)
+        c.scale(pt.r*mix(1.18,3.1,lift),pt.r*mix(.30,.82,lift))
         const shadow=c.createRadialGradient(0,0,0,0,0,1)
         shadow.addColorStop(0,'#160b0780');shadow.addColorStop(1,'#28160600')
         c.fillStyle=shadow

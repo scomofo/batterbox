@@ -280,9 +280,26 @@ export function hitterPose(game,now=0){
   const trailShoulder=shoulder(trailWrist,-1)
   const neck=add(chest,pt(.64,-1.65,.52))
   const head=add(neck,pt(.86+reach*.36,-4.48+.56*reach,1.26))
-  let look=1.33-.8*phase(t,duration-.23,duration+.01)*(1-phase(t,duration+.08,duration+.33))
-  const dip=clamp(.26-(target?.y??0)*.009,.08,.35)
-  let nod=.075+dip*phase(t,duration-.21,duration)*(1-phase(t,duration+.03,duration+.32))
+  // Let the eyes pick up the trajectory first, then follow with the
+  // helmet. The last part of the turn is anticipatory. Preserve the
+  // contact pose for a beat before following the batted ball.
+  const hold=1-phase(t,duration+.058,duration+.315)
+  const read=phase(t,duration-.225,duration+.005)*hold
+  const follow=phase(t,0,.118)*hold
+  const sight=follow&&(game.sight??pitch?.position?.(Math.min(duration,t)))
+  let pitchYaw=1.5,pitchElevation=0
+  if(sight){
+    const dx=sight.x*sign-head.x-boxIn,dy=-sight.y-head.y
+    // Smooth the final few inches so a ball passing the face doesn't
+    // drag the head through an abrupt 90-degree turn.
+    const dz=Math.hypot(sight.z*12-boxUp-head.z,13)
+    pitchYaw=Math.atan2(dz,dx)
+    pitchElevation=Math.atan2(dy,Math.hypot(dx,dz))
+  }
+  let look=1.34-.49*read+.26*(pitchYaw-1.5)*follow
+  let nod=.069+.15*read+.23*pitchElevation*follow
+  const eyeX=clamp(.42*Math.sin(look-pitchYaw)*follow,-.16,.16)
+  const eyeY=clamp(.42*Math.sin(pitchElevation-nod)*follow,-.09,.105)
   // Keep the chin down through contact. Then follow the same trajectory
   // shown on the field, with the eyes taking the last part of the turn.
   // Only rotate the head here. Its anchor always moves with the shoulders.
@@ -309,7 +326,7 @@ export function hitterPose(game,now=0){
   const world={hip,leadHip,trailHip,leadAnkle,trailAnkle,leadKnee,trailKnee,trailHeel,pivotKnee,chest,neck,head,
     leadShoulder,trailShoulder,leadElbow,trailElbow,leadWrist,trailWrist,leadHand,trailHand,
     knob,tip,sweet:add(knob,dir,sweetAt)}
-  const pose={mirror,boxIn,boxUp,turn,hips,look,tilt:nod,stride,pivot,lift,frontYaw,frontPitch,
+  const pose={mirror,boxIn,boxUp,turn,hips,look,tilt:nod,eyeX,eyeY,stride,pivot,lift,frontYaw,frontPitch,
     drive,tau,sinceImpact,sincePlant,leadPalm,trailPalm,world}
   // Move every joint in inches before projection. Mirroring at draw time
   // keeps a positive move toward the plate for either batting side.
