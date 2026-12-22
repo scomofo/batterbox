@@ -6,7 +6,7 @@ import { flightPoint } from '../src/flight.js'
 import { defaults } from '../src/practice.js'
 import { swingPose } from '../src/swing.js'
 import { gripPose } from '../src/grip.js'
-import { dot,unit,sub } from '../src/mesh.js'
+import { add,dot,unit,sub } from '../src/mesh.js'
 
 const view={w:1280,h:720,center:{x:640,y:720*.653},scale:720*.0103,behind:true}
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)
@@ -31,6 +31,24 @@ test('behind home plate is the default and both boxes line up with the ball at i
       close(view.center.x+sign*p.sweet.x*view.scale,ball.x)
       assert.ok(Math.abs(view.center.y+p.sweet.y*view.scale-ball.y)<ball.r)
       close(ball.r,view.scale*1.45)
+    }
+  }
+})
+
+test('the loaded bat clears the helmet and stays in frame through the waggle and leg lift',()=>{
+  for(const batter of ['R','L']){
+    const game=setup(batter,0,0)
+    game.swing=game.result=null
+    for(const t of [-1,-.42,-.24,0,.2])for(let now=0;now<2200;now+=50){
+      const pose=hitterPose({...game,t},now)
+      const {tip,knob,head,trailHand,trailShoulder}=pose.world
+      const axis=unit(sub(tip,knob))
+      const along=Math.max(0,Math.min(33,dot(sub(head,knob),axis)))
+      assert.ok(distance(head,add(knob,axis,along))>7,'Bat clips the helmet')
+      assert.ok(distance(trailHand,trailShoulder)<17,'Rear hand drifts out of the load')
+      assert.ok(tip.z<knob.z,'Barrel should point back toward the catcher')
+      // Allow room for the top controls at the default plate-camera scale.
+      assert.ok(.622+.0103*(pose.tip.y-1.46*pose.tip.k)>.095)
     }
   }
 })

@@ -1,6 +1,6 @@
 import { pt, mix, lerp } from './mesh.js'
 
-const blue='#1c4083'
+const blue='#20488e'
 const navy='#11254c'
 const ivory='#f4f2e8'
 const scarlet='#c54845'
@@ -55,13 +55,17 @@ export function sculptJersey(m,p) {
     const tension=twist*side
     const wrinkle=smooth((y+.5)/3)*(1-smooth((y-15.25)/1.08))
     const pit=side2*(.9+side*.22)
-    const diagonal=y+side*(.75+1.3*twist)
-    const drape=(.38*pit*pleat((y-6.3+side2*2.3-.9*tension)*1.24)
-      +.21*pleat((diagonal-9.4+1.8*side2)*1.45)
-      -.28*pleat((y-11.3-1.25*side-.8*tension)*1.45)
-      +.39*pleat((diagonal-13.2+front*.8)*1.7)
-      -.34*pleat((y-14.8-1.2*side2+.41*tension)*1.94)
-      +.14*Math.sin(17*side+4*front+y*.38)*smooth((y-9)/6))*wrinkle
+    const diagonal=y+side*(1.8+1.3*twist)-1.6*side2
+    const tuck=smooth((y-7)/7)
+    // Tension radiates down from the armholes. Only the cloth near
+    // the waist bunches up into a series of short, uneven folds.
+    const pull=pleat((y-1.4-(1-side2)*7.1+.8*tension)*1.32)
+    const drape=(.42*pit*pleat((y-6.3+side2*2.3-.9*tension)*1.24)
+      +.28*seam*pull+.19*pleat((diagonal-6.7+4*side2)*1.5)
+      -.37*pleat((y-11.3-2.55*side-.8*tension+.66*front)*1.45)
+      +.48*pleat((diagonal-12.4+front*.8)*1.48)
+      -.42*pleat((y-14.1-1.2*side2+.41*tension+.21*Math.sin(8*side))*1.94)
+      +(.15*Math.sin(17*side+4*front+y*.38)+.095*Math.cos(19*front-8*side+y*.93))*tuck)*wrinkle
     const lateral=(width+drape+extra)*side*Math.sqrt(1-lean*lean)*(1+.09*front*front)
     const sag=front>0?.19*Math.cos(2*y+.45)*smooth(y/2)*(1-smooth((y-3)/5)):0
     const across=(depth+drape+extra+sag)*front*(1+.14*side2)
@@ -72,12 +76,12 @@ export function sculptJersey(m,p) {
     const trap=(1-smooth((width-3)/5.5))*(1-smooth((y+1.8)/3.5))
     q.y-=trap*(.33+2.9*Math.max(0,-lean*side))
     const underarm=(1-smooth((y-3)/5))*seam
-    q.tint=1+.6*drape-.23*underarm-.07*seam-.19*smooth((y-14)/2.7)
+    q.tint=1+.63*drape-.26*underarm-.12*seam-.23*smooth((y-14)/2.7)
     return q
   }
 
   for(const face of [-1,1]){
-    m.grid(28,rows.length-1,(u,v)=>{
+    m.grid(42,rows.length-1,(u,v)=>{
       const theta=(u-.5)*Math.PI
       const i=Math.round(v*(rows.length-1))
       const q=point(i,face*Math.sin(theta),face*Math.cos(theta))
@@ -117,8 +121,10 @@ export function sculptJersey(m,p) {
 // creases and cast shadows therefore fall across the sewn-on numerals.
 export function jerseyMap(){
   const canvas=document.createElement('canvas')
-  canvas.width=canvas.height=512
+  canvas.width=1024
+  canvas.height=1280
   const c=canvas.getContext('2d')
+  c.scale(2,2)
   function seam(d,base='#0a1b43a0',edge='#dceaff4d',width=3){
     const path=new Path2D(d)
     c.lineWidth=width
@@ -171,19 +177,19 @@ export function jerseyMap(){
   c.fillRect(257,17,14,9)
   c.font='700 29px "Barlow Condensed",sans-serif'
   c.textAlign='center'
-  for(const [i,letter] of [...'BATTER'].entries()){
-    const offset=(i-2.5)*34
+  for(const [i,letter] of [...'BATTERBOX'].entries()){
+    const offset=(i-4)*27
     c.save()
-    c.translate(256+offset,82+offset*offset*.00094)
+    c.translate(256+offset,79+offset*offset*.00087)
     c.rotate(offset*.00165)
-    c.scale(1.65,1)
+    c.scale(1.41,1.02)
     c.fillStyle=navy
     c.fillText(letter,0,2)
     c.fillStyle=ivory
     c.fillText(letter,0,0)
     c.restore()
   }
-  number(256,101,238,103)
+  number(256,98,245,109)
 
   // Button placket, chest monogram and small front number.
   seam('M246 272V506M266 272V506')
@@ -203,5 +209,30 @@ export function jerseyMap(){
   c.fillText('BB',0,0)
   c.restore()
   number(339,374,101,46)
+  // The lower strip of the atlas is a stitched, raised sleeve badge.
+  c.save()
+  c.translate(256,576)
+  c.scale(3.84,.91)
+  sleeveBadge(c)
+  c.restore()
   return canvas
+}
+
+// The badge is symmetric so it reads from either box in both renderers.
+export function sleeveBadge(c){
+  const shield=new Path2D('M0 -57 L49 -39 L46 14 Q38 39 0 60 Q-38 39 -46 14 L-49 -39Z')
+  c.lineJoin='round'
+  c.lineWidth=8
+  c.strokeStyle='#091738'
+  c.stroke(shield)
+  c.fillStyle=navy
+  c.fill(shield)
+  c.strokeStyle=ivory
+  c.lineWidth=4
+  c.stroke(shield)
+  c.strokeStyle='#dd5643'
+  c.lineWidth=6
+  c.stroke(new Path2D('M-37 9Q-30 31 0 47Q30 31 37 9'))
+  c.fillStyle=ivory
+  c.fill(new Path2D('M0 -39L8 -16L34 -16L13 -1L21 23L0 8L-21 23L-13 -1L-34 -16L-8 -16Z'))
 }

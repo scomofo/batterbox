@@ -32,13 +32,25 @@ try {
       return solid>26000
     }
   })
+  async function checkBoxClear(left){
+    const controls=await page.locator('#roster,.setup-card,.stats-card').evaluateAll(nodes=>
+      nodes.map(node=>node.getBoundingClientRect().toJSON()))
+    assert.equal(controls.length,3)
+    for(const rect of controls){
+      assert.ok(left?rect.left>640:rect.right<640,'A control covers the hitter’s box')
+    }
+    controls.sort((a,b)=>a.top-b.top)
+    for(let i=1;i<controls.length;i++)assert.ok(controls[i-1].bottom<=controls[i].top)
+  }
   await page.goto(url)
   await page.waitForFunction(()=>window.inBox(true))
+  await checkBoxClear(true)
   assert.equal(await page.evaluate(()=>window.hitterContext?.getError()),0)
   await page.keyboard.press('o')
   await page.selectOption('select[data-key="batter"]','L')
   await page.keyboard.press('Escape')
   await page.waitForFunction(()=>window.inBox(false)&&!window.inBox(true))
+  await checkBoxClear(false)
   assert.equal(await page.evaluate(()=>window.hitterContext.getError()),0)
   await page.evaluate(()=>{sessionStorage.disableGL='1'})
   await page.reload()

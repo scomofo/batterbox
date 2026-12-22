@@ -11,6 +11,7 @@ function brand(){
   canvas.height=1024
   const c=canvas.getContext('2d')
   c.translate(128,796)
+  c.scale(-1,1)
   c.rotate(-Math.PI/2)
   c.fillStyle='#371806'
   c.textAlign='center'

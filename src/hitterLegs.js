@@ -20,8 +20,23 @@ function light(c,x0,y0,x1,y1,stops){
 const flannel=[[0,'#ffb96c'],[.055,'#fff0cc'],[.18,'#f4eee5'],[.38,'#dcdee2'],[.63,'#bfc6d3'],[.85,'#949caf'],[1,'#4f607a']]
 const shade=[[0,'#dea777'],[.1,'#ccc8c2'],[.34,'#a8afbd'],[.63,'#9299aa'],[.87,'#606b86'],[1,'#3c4966']]
 const navy='#101f41',blue='#204887'
-const crease='#182a4c51',glint='#fffcdfa1'
+const crease='#182a4c38',glint='#fffcdf74'
 const clamp=x=>Math.min(1,Math.max(0,x))
+
+// A soft patch of clay on the knee and cuff, fixed to each rotating panel.
+function clay(c,x,y,w,h,strength){
+  c.save()
+  c.translate(x,y)
+  c.scale(w,h)
+  const g=c.createRadialGradient(-.17,.05,0,0,0,1)
+  g.addColorStop(0,'#92533b')
+  g.addColorStop(.42,'#ae71489e')
+  g.addColorStop(1,'#aa744a00')
+  c.globalAlpha*=strength
+  c.fillStyle=g
+  c.fillRect(-1,-1,2,2)
+  c.restore()
+}
 
 function cleat(c,a,lift,stride,near){
   c.save()
@@ -38,9 +53,11 @@ function cleat(c,a,lift,stride,near){
   draw(c,'M-2.88 .35Q-1.7 .51 -.64 -.72L2 -.2L3.7 1.6L-2.84 1.57Z',navy)
   draw(c,'M-2.9 1.4Q-.32 1.28 1.4 1.7L4.58 1.96Q8.3 2.12 8.94 1.35L8.8 2.08Q7.85 2.74 3.6 2.55Q1.9 2.1 .4 2.6L-2.69 2.46Z',white)
   draw(c,'M-2.78 2.3Q-1 2.54 1 2.2M4.05 2.41L6.3 2.39M7 .98L8.56 .87',null,blue,.21)
-  draw(c,'M-2.71 -.2L-.8 .12L1.8 .09L.14 .84L-2.78 .56Z M.5 1.16L2.3 .53L2.7 .99Z','#ecefed')
+  draw(c,'M-2.71 -.18L.15 .7L.13 1.09L-2.78 .57Z','#b53636')
+  draw(c,'M-2.6 .99L-.91 .8L1.35 .11L2.6 -.16',null,'#ecefed',.17)
   draw(c,'M2 -1.09L3 -1.49M2.66 -.75L3.6 -1.14M3.12 -.37L4.29 -.76M3.8 .08L4.89 -.33M4.41 .46L5.52 -.01',null,'#fff5df',.23)
-  draw(c,'M5.6 .15Q6.27 .6 5.9 1.49M-2.32 -.68L-2.31 1.21',null,'#425279a3',.1)
+  draw(c,'M6.2 .15Q6.9 .6 6.4 1.75M-2.32 -.68L-2.31 1.21',null,'#425279a3',.1)
+  clay(c,7.1,1.62,1.63,.86,.37)
   c.restore()
 }
 
@@ -66,6 +83,7 @@ function trouser(c,hip,knee,ankle,near,p){
     draw(c,'M-3.04 .54L2.85 -.62L2.23 1.77Q-1.12 1.36 -3.02 2.98ZM-2.85 4.15L-1.2 10.88L-2.55 9.42ZM-2.71 11.59Q-.83 11.8 1 10.65L-2.44 12.24L.56 12L-2.74 13.13ZM2.45 11.11Q1.82 11.38 -.46 11.69L2.23 12.11L1.74 13L2.63 13.33ZM-2.56 13.74Q.83 13.95 2.62 13.3L2.17 14.22Q.24 14.1 -2.48 14.82Z',crease)
     draw(c,'M-2.73 2.23Q-1.46 1.45 .76 1.77M-2.12 3.2L-1.48 5.98M-2.36 11.24L.42 10.76M-2.48 12.83L1.3 12.35M-2.03 13.54Q-.37 13.7 .99 13.32M-2.42 14.75L.46 14.76',null,glint,.19)
     draw(c,'M-2.39 14.75Q-.52 15.56 2.27 14.98M2.11 12.28L.24 12.01M-2.33 9.28L-.39 10.65',null,'#36436383',.12)
+    clay(c,.1,13.64,2.34,1.48,.31)
   })
   bone(c,hip,knee,14,()=>{
     const g=light(c,-4.1,0,4.05,0,colors)
@@ -73,6 +91,7 @@ function trouser(c,hip,knee,ankle,near,p){
     draw(c,'M-4.03 1.1Q-1.7 3.97 2.79 3.43Q-1.83 4.19 -3.85 2.84L-1.71 5.05L-4.05 4.29ZM3.7 6.64L.25 9.25L3.47 7.63ZM-3.29 10.76Q-1.81 11.79 1.89 10.88L-3.2 11.89L-.49 12.22L-3.04 13.06L-3.55 12.13ZM-2.88 13.52Q-.5 12.71 2.2 13.61Q-.29 13.13 -3.1 14.5ZM3.52 11.55Q2.04 12.46 .03 12.55L3.31 12.65ZM-2.83 14.76Q-.73 15.8 2.3 14.21Q1.07 17.34 -2.77 15.33Z',crease)
     draw(c,'M-3.47 2.96L.7 4.43M-3.41 5.45L-1.07 6.62M-3.14 11.77L-.51 11.83M-2.82 12.91Q-1.5 12.44 .94 12.7M-2.46 14.49L-.3 14.1',null,glint,.2)
     draw(c,'M-3.12 7.15L-1.71 8.72M3.33 10.85L1.27 11.79M-2.51 15.32L-1.7 15.61',null,'#18243b66',.14)
+    clay(c,1.22,13.78,1.72,1.92,near?.19:.28)
     // The opposite thigh blocks the rim light when the batter pivots.
     c.globalAlpha*=clamp(Math.sin(p.hips))
     const inside=light(c,-4.11,0,-.4,0,[[0,'#40506de6'],[.24,'#69738c9a'],[1,'#8991a200']])

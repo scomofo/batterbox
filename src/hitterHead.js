@@ -44,20 +44,15 @@ function face(c,f,s){
   c.restore()
 }
 
-function guard(c,x,f){
+function ear(c,x,f){
   c.save()
-  c.translate(x,0)
-  c.scale(.21+.79*f,1)
-  draw(c,'M-15 -7L15 -12L15 20Q14 29 2 31Q-13 30 -16 16Z','#080c16')
-  const gloss=tint(c.createLinearGradient(-17,-11,12,20),[[0,'#627fa8'],[.18,'#253e75'],[.42,'#111f43'],[.8,'#070d24'],[1,'#1c2b41']])
-  draw(c,'M-19 -10Q-14 -17 7 -17L18 -12Q13 -4 14 13L13 21Q7 29 -4 26Q-13 23 -15 8Z',gloss,'#0b1328',1.2)
-  draw(c,'M-16 -7Q-11 -12 9 -13L4 -10Q-11 -8 -13 -1L-8 19Q-14 14 -16 -7Z','#94b0d562')
-  oval(c,-1,5,8,9,'#34456a')
-  oval(c,-1,4,7.7,8.4,'#050913')
-  oval(c,-1,4,5.3,6.1,'#1d1a27')
-  oval(c,-2,3,4.1,5.2,'#08080e')
-  oval(c,7,18,2.2,2.1,'#394866')
-  oval(c,7,17,1.4,1.4,'#adc6d6')
+  c.translate(x,2.8)
+  c.scale(.35+.65*f,1)
+  const skin=tint(c.createRadialGradient(-1,6,0,0,9,13),
+    [[0,'#27121a'],[.45,'#5f3226'],[.66,'#ad6241'],[1,'#482626']])
+  draw(c,'M-8 2Q-7 -4 0 -4Q8 -5 9 4Q9 10 7 15Q4 23 -2 17Q-10 9 -8 2Z',skin,'#2d1518',1.3)
+  draw(c,'M-5 1Q1 -6 6 2Q8 7 6 11M2 17Q-3 14 -4 10',null,'#bd7450',1.4)
+  draw(c,'M1 14Q-8 4 0 2Q5 1 4 7Q1 7 1 10Z','#482021','#94513a',1)
   c.restore()
 }
 
@@ -68,6 +63,7 @@ function shell(c,f,s,mirror){
   c.scale(f+.24*s,1)
   draw(c,'M21 -21Q51 -22 71 -12L73 -9Q54 -10 28 -9Z','#060e1c')
   draw(c,'M23 -22Q47 -25 70 -15L74 -11Q52 -15 24 -13Z','#1c3159','#132549',1)
+  draw(c,'M58 -14L74 -11L72 -9L58 -13Z','#be4245')
   draw(c,'M28 -23Q55 -23 70 -14Q52 -19 26 -21Z','#94acd1')
   c.restore()
   c.save()
@@ -81,7 +77,8 @@ function shell(c,f,s,mirror){
   draw(c,'M-42 9Q-14 -1 14 1L43 -14L45 18L-39 21Z','#07122d9c')
   draw(c,'M-46 11Q-48 -38 -11 -51L2 -53C-30 -53 -52 -30 -46 11Z','#ffd6a9')
   draw(c,'M-41 -17Q-32 -45 -8 -48Q-28 -43 -41 -17Z','#edf1ff9c')
-  draw(c,'M-43 4Q-28 -1 -14 0M27 -9L43 -15',null,'#7fb5ed61',1.3)
+  draw(c,'M-26 -15Q-4 -23 19 -16L42 -11Q-3 -20 -26 -13Z','#0d1936')
+  draw(c,'M-26 -15Q-4 -23 19 -16L42 -11',null,'#7196cd75',1.3)
   draw(c,'M-44 10Q-27 18 7 10Q13 9 16 3M-40 12Q-20 18 -10 15',null,'#5176a481',1.2)
   // The two banks of stadium lights track the glossy shell.
   for(let j=0;j<2;j++){
@@ -116,7 +113,7 @@ function shell(c,f,s,mirror){
     c.restore()
   }
   c.restore()
-  guard(c,36*s-1,f)
+  ear(c,28*s-1,f)
 }
 
 export function head(c,p){
@@ -137,10 +134,12 @@ export function head(c,p){
   draw(c,'M-30 3Q-7 14 22 6Q-4 14 -30 6Z','#5975a2')
   c.restore()
   c.rotate(tilt*(.32+.68*f))
+  // The helmet's single flap protects the side toward the pitcher.
+  if(s>.45)oval(c,-32*s,7,6*s,18,'#0f2043')
   // Short hair and a shadow under the rear helmet rim.
   oval(c,-2*f,3,34,26,'#20161e')
   draw(c,'M-35 -7Q-39 7 -32 24L-27 23L-22 28L-17 27L-13 30L9 30L21 24L28 20L33 -4Z','#120f1a')
-  for(let i=0;i<12;i++)oval(c,-29+i*4.7,20+7*Math.sin(Math.PI*i/11),4,3+(i%3),'#19131c')
+  for(let i=0;i<12;i++)oval(c,-29+i*4.7,18+6*Math.sin(Math.PI*i/11),4,3+(i%3),'#21181b')
   face(c,f,s)
   shell(c,f,s,mirror)
   c.restore()

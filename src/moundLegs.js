@@ -2,7 +2,7 @@
 import {pt,add,sub,mul,unit,dot,cross,lerp,mix} from './mesh.js'
 
 const tau=2*Math.PI,up=pt(0,1,0)
-const pants='#dde2ea',navy='#11254a',ivory='#f3f3ed'
+const pants='#e9e8e6',navy='#13274a',ivory='#f3f3ed',red='#bf363f'
 const beltProfile=[[2.24,-.17],[2.31,.01],[3,.05],[3.69,.01],[3.76,-.17]]
 const local=(o,x,y,z)=>(a,b,c)=>pt(
   o.x+a*x.x+b*y.x+c*z.x,o.y+a*x.y+b*y.y+c*z.y,o.z+a*x.z+b*y.z+c*z.z)
@@ -13,7 +13,9 @@ function belt(m,at){
   const band=(a,h,pad)=>at((7+pad)*Math.cos(a),h,(5.3+pad)*Math.sin(a))
   m.grid(28,4,(u,v)=>{
     const [h,pad]=beltProfile[Math.round(v*4)]
-    return band(tau*u,h,pad)
+    const q=band(tau*u,h,pad)
+    q.tint=v===.5?1:.68
+    return q
   },navy,'leather')
   for(let i=0;i<8;i++){
     const a=tau*(i+.5)/8
@@ -26,7 +28,7 @@ function belt(m,at){
   m.grid(24,7,(u,v)=>{
     const a=tau*u
     const radius=Math.sqrt(1-v*v)
-    const q=at(6.56*radius*Math.cos(a),2.34-6.87*v,5.17*radius*Math.sin(a)-.9*v)
+    const q=at(6.2*radius*Math.cos(a),2.34-6.87*v,4.75*radius*Math.sin(a)-1.03*v)
     q.tint=.92-.19*v
     return q
   },pants)
@@ -49,13 +51,17 @@ function cleat(m,ankle,toe,right){
     const [z,w,h,b]=last[i]
     return at(w*Math.sin(a),mix(b+.24,h,.5+.5*Math.cos(a)),z)
   }
-  m.grid(12,12,(u,v)=>panel(u*tau,Math.round(v*12)),navy,'leather')
+  m.grid(12,12,(u,v)=>{
+    const q=panel(u*tau,Math.round(v*12))
+    q.tint=.92+.13*Math.cos(tau*u)-.16*Math.sin(4*v)
+    return q
+  },navy,'leather')
   m.grid(12,12,(u,v)=>{
     const [z,w,,b]=last[Math.round(v*12)]
     const c=Math.cos(tau*u),s=Math.sin(tau*u)
     const q=at(1.012*w*Math.sign(s)*Math.sqrt(Math.abs(s)),
       b+.35+.35*Math.sign(c)*Math.sqrt(Math.abs(c)),z)
-    q.tint=.81+.19*c
+    q.tint=.76+.21*c+.05*Math.sin(6*u+27*v)
     return q
   },ivory,'rubber')
   for(const sign of [-1,1]){
@@ -64,7 +70,7 @@ function cleat(m,ankle,toe,right){
       const i=1+Math.round(u*6)
       const edge=[.32,.6,1.2,1.52,1.13,1.46,2.1][i-1]
       return add(panel(sign*mix(edge,2.24,v),i),right,.052*sign)
-    },'#355181','leather',false)
+    },red,'leather',false)
     for(const i of [2,4,8,10]){
       const [z,,,b]=last[i],x=sign*(i===8?1.34:.94)
       m.tube(at(x,b+.2,z),at(x,b-.36,z),.32,.17,'#303643','metal',5)
@@ -74,9 +80,13 @@ function cleat(m,ankle,toe,right){
       m.line(q,.147,ivory,'leather',4)
     }
   }
-  for(const i of [5,6,7,8]){
-    m.line([panel(-.6,i),add(panel(0,i),top,.025),panel(.6,i)],.099,ivory,'cloth',4)
+  // Cross the laces over a contrasting fabric tongue.
+  m.grid(3,4,(u,v)=>add(panel((u-.5)*1.38,4+Math.round(v*4)),top,.062),'#2a4163','cloth',false)
+  for(const i of [4,5,6,7])for(const sign of [-1,1]){
+    m.line([panel(-sign*.68,i),add(lerp(panel(0,i),panel(0,i+1),.5),top,.155),
+      panel(sign*.68,i+1)],.105,ivory,'cloth',4)
   }
+  m.line([-.86,-.4,0,.4,.86].map(t=>panel(t,10)),.071,'#728299','leather',4)
 }
 
 // Rotate the stripe with the thigh then carry it around the knee, without
@@ -85,27 +95,48 @@ function carry(v,from,to){
   return unit(add(v,add(from,to),-dot(v,to)/Math.max(.001,1+dot(from,to))))
 }
 
-// Fold spacings relative to the knee. The paired ridges at the cuff
-// gather the fabric just above the shoe, where a sliding leg bunches it.
+// Knickers gather below the knee where the fabric meets the stocking.
 const cut=[
   // distance, half width, depth, slope, tint
-  [-14,4.04,5.05,.05,.98],[-10,3.88,4.35,.15,1],[-8,3.71,4.08,-.5,.99],
-  [-6,3.36,3.64,-.72,.95],[-5.2,3.16,3.52,-.71,.88],[-4.6,3.28,3.54,-.56,1.05],
-  [-3.7,3.22,3.4,-.05,1],[-2.8,3.06,3.22,.22,.91],[-2.1,3.18,3.37,.41,1],
-  [-.8,3,3.14,.12,.98],[0,3.03,3.21,0,1],[1.4,3,3.15,-.17,1],
-  [2.3,2.92,2.96,-.38,.93],[3.2,3,3.16,-.31,1],[4.4,2.98,3.13,-.24,.99],
-  [6.7,2.82,3.07,-.22,.98],[9,2.55,2.78,.05,.99],[10.8,2.4,2.57,.64,.96],
-  [11.4,2.37,2.42,.61,.9],[12,2.51,2.53,.51,1.03],[12.7,2.37,2.4,.27,.97],
-  [13.3,2.28,2.29,.33,.8],[13.9,2.52,2.57,.34,1],[14.6,2.56,2.6,.02,.99],
-  [15.2,2.29,2.39,-.19,.92],[16,2.49,2.53,-.13,1.02],[16.7,2.47,2.51,.05,.98],
-  [17,2.12,2.21,.05,.74],[16.91,1.09,1.21,-.02,.58]
+  [-14,4.21,5.08,.05,.98],[-10,4.08,4.49,.15,1],[-8,3.87,4.18,-.5,.99],
+  [-6,3.65,3.86,-.83,.96],[-5.2,3.54,3.76,-.71,.95],[-4.6,3.6,3.72,-.56,1.01],
+  [-3.7,3.53,3.61,-.05,1],[-2.8,3.35,3.48,.28,.97],[-2.1,3.39,3.58,.55,1],
+  [-.8,3.27,3.44,.12,.98],[0,3.31,3.48,0,.99],[1.4,3.3,3.43,-.17,.99],
+  [2.3,3.11,3.19,-.5,.86],[2.9,3.25,3.37,-.45,1],[3.51,3.29,3.41,-.32,.98],
+  [3.92,2.99,3.14,-.28,.92],[4.19,2.41,2.67,-.27,.71],[3.8,2.21,2.37,-.24,.56]
 ]
+
+// The inner ankle is narrower than the calf. The stocking and its knit
+// bands share the shin's changing orientation, including the finish.
+const calf=[
+  // distance from knee, width, thickness, offset behind shin
+  [2.8,2.3,2.63,.11],[4.14,2.59,2.82,.23],[5.13,2.65,2.91,.27],
+  [5.67,2.66,2.91,.28],[6.14,2.65,2.88,.28],[7.14,2.59,2.75,.28],
+  [7.61,2.54,2.69,.28],[8.15,2.47,2.59,.27],[9.36,2.26,2.41,.21],
+  [11,1.89,2.12,.14],[13.42,1.59,1.81,.08],[14.4,1.54,1.76,.07],
+  [15.5,1.55,1.79,.06],[16.3,1.65,1.76,.08],[17.65,1.59,1.68,0],[18.41,1.25,1.38,0]
+]
+function stocking(m,knee,shin,out){
+  const frame=local(knee,out,shin,cross(shin,out))
+  const at=(a,i,pad=0)=>{
+    const [d,w,h,z]=calf[i]
+    const c=Math.cos(a),s=Math.sin(a)
+    const q=frame((w+pad)*c,d+.18*s,(h+pad)*s-z)
+    q.tint=(i<=1?.62:i>=13?.71:1)+.055*c-.05*s
+    return q
+  }
+  m.grid(16,calf.length-1,(u,v)=>at(u*tau,Math.round(v*(calf.length-1))),navy)
+  for(const [i,color] of [[2,ivory],[4,red],[6,ivory]]){
+    m.grid(16,1,(u,v)=>at(u*tau,i+v,.025),color)
+  }
+}
 
 function leg(m,at,upAxis,side,sign,hip,knee,ankle){
   const thigh=unit(sub(knee,hip)),shin=unit(sub(ankle,knee))
   const lateral=carry(side,mul(upAxis,-1),thigh)
   const flex=Math.max(0,dot(thigh,upAxis)+.74)
-  m.tube(add(ankle,shin,-2),ankle,1.72,1.59,navy)
+  const stride=dot(thigh,side)*sign,reach=dot(thigh,cross(side,upAxis))
+  stocking(m,knee,shin,carry(lateral,thigh,shin))
   const rings=cut.map(([d,w,h,slope,tint])=>{
     const t=Math.min(1,Math.max(0,.5+d/9))
     const along=unit(lerp(thigh,shin,t))
@@ -127,27 +158,30 @@ function leg(m,at,upAxis,side,sign,hip,knee,ankle){
     if(j===2)return seat(1.78,7.08,5.51)
     const ring=k=>{
       const r=rings[k]
-      const relief=pad+.084*Math.cos(4*a+k*.61)+.037*Math.sin(7*a-.57*k)
+      const pull=.32+.68*(1-Math.max(0,s))
+      const fold=pull*(.115*Math.cos(4*a+k*.61)+.085*Math.sin(7*a-.57*k)
+        +.092*Math.sin(6*a+k*1.54))
+      const relief=pad+fold
       const q=r.frame(c*(r.w+relief),r.slope*(s+c*.49),(r.h+relief)*s)
-      q.tint=r.tint*(1-.11*Math.max(0,-c)**3)
+      q.tint=r.tint*(1-.19*Math.max(0,-c)**3+.41*fold)
       return q
     }
     if(j>=join)return ring(j-join+1)
     const f=(j-2)/(join-2)
     const t=f+.08*Math.sin(f*Math.PI)*Math.cos(a-.78),u=1-t
-    const ripple=.14*Math.sin(15*f-1.4*c+.63*s)*Math.sin(f*Math.PI)
+    const ripple=(.16*Math.sin(15*f-2.6*c+1.8*s)+.07*Math.cos(5*f+6*a))*Math.sin(f*Math.PI)
     pad+=ripple
     // As the thigh lifts, open the front crease instead of dragging
     // the cloth down through the quadriceps.
-    const fold=flex*Math.max(0,s)
+    const fold=Math.min(1,flex*1.86)*Math.max(0,s*reach+c*stride)
     const q=add(add(add(mul(seat(1.78,7.08,5.51),u**3),
-      seat(-3.65+3.38*fold,7.77,6.05+2.8*fold),3*u*u*t),ring(0),3*u*t*t),ring(1),t**3)
-    q.tint=1-.12*Math.max(0,-c)**2+.55*ripple
+      seat(-3.65+6.9*fold,7.77+1.5*fold,6.05+.9*fold),3*u*u*t),ring(0),3*u*t*t),ring(1),t**3)
+    q.tint=1-.22*Math.max(0,-c)**2+.45*ripple-.11*(1-f)**2
     return q
   }
   const n=join+cut.length-2
   m.grid(16,n,(u,v)=>surface(u*tau,Math.round(v*n)),pants)
-  m.grid(1,n-2,(u,v)=>surface((u-.5)*.14,1+Math.round(v*(n-2)),.043),navy,'cloth',false)
+  m.grid(1,n-2,(u,v)=>surface((u-.5)*.14,1+Math.round(v*(n-2)),.067),navy,'cloth',false)
   m.line([0,.25,.5,.75,1].map(t=>surface(-.29-.68*t,4,.1)),.092,'#788499','cloth',4)
 }
 

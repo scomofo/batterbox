@@ -127,7 +127,12 @@ export class Scene extends PitchView {
       c.translate(center.x-w/2,center.y-h/2)
       c.shadowColor='#0b1d32ab'
       c.shadowBlur=2
-      c.strokeStyle='#ffffffd0'
+      // Leave the pitcher's stride visible behind the centre of the top rail.
+      const outline=c.createLinearGradient(0,0,w,0)
+      outline.addColorStop(0,'#ffffffd0')
+      outline.addColorStop(.5,'#ffffff40')
+      outline.addColorStop(1,'#ffffffd0')
+      c.strokeStyle=outline
       c.lineWidth=1.6
       c.fillStyle='#ffffff09'
       c.fillRect(0,0,w,h)

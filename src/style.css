@@ -17,7 +17,7 @@
   --side: clamp(22px,2.5vw,56px);
   --bottom: clamp(18px,3.6vh,56px);
   --gap: clamp(16px,1.45vw,29px);
-  font-size: clamp(14px,1.06vw,21px);
+  font-size: clamp(14px,min(1.06vw,2.48vh),21px);
   font-synthesis:none;
 }
 * { box-sizing: border-box; user-select:none; -webkit-user-select:none; -webkit-tap-highlight-color:transparent }
@@ -352,6 +352,23 @@ kbd { display:inline-grid; place-content:center; height:1.58rem; min-width:1.58r
   .hints kbd { min-width:1.32rem; height:1.32rem; font-size:.63rem; }
 }
 
+/* Keep the batter's box clear on the plate camera, including before the pitch. */
+@media (min-width:951px) and (min-height:600px) and (min-aspect-ratio:6/5) {
+  #game:is([data-hitter=R],[data-hitter=L]) {
+    & .hud { flex-direction:column; gap:.65rem; }
+    & .stats-card { display:flex; padding:.76rem 1rem; gap:.68rem; align-items:center; }
+    & .stats-card .card-title { display:contents; }
+    & #session { font-size:0; gap:0; }
+    & #log { order:1; }
+    & #counts { padding:0; }
+    & #counts b { font-size:1.57rem; }
+    & #counts small { margin-bottom:.22rem; font-size:.65rem; }
+    & #counts span::before { --divider:.6rem; }
+    & #read { bottom:calc(var(--bottom) + 20.5rem); }
+  }
+  #game[data-hitter=L] .hud { align-items:flex-start; }
+  #game[data-hitter=L] #read { left:var(--side); right:auto; }
+}
 /* Give the player a clear view of both feet through the stride. */
 #game.live .glass { visibility:hidden }
 /* Leave the projected arc and fence visible until the play resolves. */

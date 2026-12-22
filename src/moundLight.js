@@ -122,10 +122,15 @@ function light(v,i,p,j,side,d,eye,detail){
   // Thin skin around the fingers, cheeks and ears picks up warm bounce.
   const skin=mat===1?r*(.044+.112*sun):0
   const dirt=Math.min(1,Math.max(0,1-v[i+1]/13))
-  const base=.108
-  const warm=rim*sun,cool=rim*fill
-  p[j+3]=channel(r*r*(base+.20*sky+.92*direct+.22*fill+1.33*sun+.052*dirt)+warm*1.03+cool*.085+spec+skin)
-  p[j+4]=channel(g*g*(base+.28*sky+.81*direct+.30*fill+.65*sun)+warm*.39+cool*.15+spec*.92+skin*.28)
+  // The setting sun grazes the third-base edge. Keep the right edge
+  // blue from the lights along the upper deck. In the isolated grip
+  // study both edges stay soft so the fingertips and seams remain clear.
+  const amber=detail?0:rim*Math.max(0,-nx+.18*ny-.26*nz)
+  const warm=rim*sun+.58*amber,cool=rim*fill
+  const base=detail?.108:mat===1?.175:.076
+  const roof=detail?0:sky*.062
+  p[j+3]=channel(r*r*(base+.20*sky-roof+.92*direct+.22*fill+1.33*sun+.052*dirt)+warm*1.03+cool*.085+spec+skin)
+  p[j+4]=channel(g*g*(base+.28*sky-.5*roof+.81*direct+.30*fill+.65*sun)+warm*.39+cool*.15+spec*.92+skin*.28)
   p[j+5]=channel(b*b*(base+.43*sky+.68*direct+.41*fill+.20*sun-.07*dirt)+warm*.12+cool*.27+spec*.8+skin*.05)
 }
 
@@ -170,7 +175,7 @@ export function renderMound(c,mesh,lens){
     const delta=Math.max(0,Math.max(depth[i-a],depth[i+a])-z)
       +Math.max(0,Math.max(depth[i-b],depth[i+b])-z)
     if(delta>0){
-      const occlusion=1-.23*Math.min(1,delta*.47)
+      const occlusion=1-(detail?.23:.32)*Math.min(1,delta*.47)
       data[4*i]*=occlusion
       data[4*i+1]*=occlusion
       data[4*i+2]*=occlusion

@@ -92,9 +92,11 @@ export function hitterPose(game,now=0){
   const bounce=Math.sin(now*.0029)*.43*(1-coil)*(1-drive)
   const waggle=Math.sin(now*.0058)*(1-coil)*(1-drive)
   const weight=coil*(1-stride)
-  const ready=pt(-16.5-1.9*coil,-22-1.4*coil+bounce,-11.8-6.2*coil+.5*waggle)
-  const startYaw=-93-8*coil+6*waggle
-  const startRise=72-10*coil+4*waggle
+  // Set the hands off the rear shoulder, cock the barrel behind the
+  // helmet and load into the back hip as the front knee comes up.
+  const ready=pt(-19.8+.1*coil+.35*waggle,-25.15-.75*coil+bounce,-15.9-4.05*coil+.64*waggle)
+  const startYaw=-98+5*coil+3.3*waggle
+  const startRise=21.4-3.9*coil+.65*waggle
   // Work in the hitter's frame until all the joints are solved. Both
   // the pitch and the chosen swing point are measured from the plate.
   const aim=(connects?target:swing)??{x:boxIn*sign,y:0}
@@ -119,7 +121,7 @@ export function hitterPose(game,now=0){
   const meet=add(pt(x,-y+offset+drop,0),axis(angle,-tilt),gripAt-sweetAt)
   const [gx,gy,gz,yaw,elevation]=sample(tau,[
     [-.12,ready.x,ready.y,ready.z,startYaw,startRise],
-    [-.077,-19.4,-21.8,-15.8,-111,24],
+    [-.077,-19.4,-22.8,-16.8,-111,21],
     [-.045,-16,mix(-16,meet.y,.36),-8.4,-86,1-tilt*.36],
     [-.021,mix(-15.4,meet.x,.55*(1-tight)),meet.y-2.2,meet.z-6.2,angle-38,-tilt-2+attack*.22],
     [0,meet.x,meet.y,meet.z,angle,-tilt],
@@ -143,14 +145,14 @@ export function hitterPose(game,now=0){
 
   // The pelvis starts opening at foot strike. The shoulders stay closed
   // for another beat, then catch up and turn past the hips in the finish.
-  const hips=-.05-.31*weight+.25*stride+phase(tau,-.119,.021)*(1-settle)*1.49
+  const hips=.26-.34*weight-.06*stride+phase(tau,-.119,.021)*(1-settle)*1.49
   const finish=phase(tau,.02,.2)*(1-reset)
-  const turn=mix(-.19-.34*coil,1.89+.19*finish,phase(tau,-.102,.061)*(1-reset))
+  const turn=mix(.54-.69*coil,1.89+.19*finish,phase(tau,-.102,.061)*(1-reset))
   const reach=phase(tau,-.09,-.005)*(1-phase(tau,.012,.096))
   const low=clamp(-y/14)*reach
   const hip=pt(-38.3-1.1*weight+2.4*drive,-8.2+weight*1.65+low*3.8-drive*.85,
     -7.1-4.4*weight+stride*1.9+drive*3.4)
-  const lean=6.9+weight*.85+low*2.8+reach*clamp(x*.15,-1.4,2.2)-finish*2.7
+  const lean=5.2+1.7*coil+weight*.85+low*2.8+reach*clamp(x*.15,-1.4,2.2)-finish*2.7
   const back=.5+reach*3.8+drive*1.2-finish*2.9
   let chest=add(hip,pt(lean,-Math.sqrt(17**2-lean**2-back**2)+bounce,-back))
   const slope=-.045+reach*.44+.15*drive
@@ -207,8 +209,8 @@ export function hitterPose(game,now=0){
   const [leadElbow,leadWrist]=arm(leadShoulder,leadHand,pt(.4-1.6*drive,.7-.7*reach,1.5-.78*drive+.63*reach))
   // Keep the rear elbow tucked by the ribs until the hands have cleared
   // the belt. Inside pitches need a little extra room for the forearm.
-  const trailPole=pt(.49+.6*drive-reach*(1.4-.38*tight),
-    .53+.73*reach+.6*finish,-1.4+drive*2.28-.12*reach+1.1*finish)
+  const trailPole=pt(.15+.94*drive-reach*(1.4-.38*tight),
+    .78+.48*reach+.35*finish,-1.4+drive*2.28-.12*reach+1.1*finish)
   const [trailElbow,trailWrist]=arm(trailShoulder,trailHand,trailPole)
   const world={hip,leadHip,trailHip,leadAnkle,trailAnkle,leadKnee,trailKnee,trailHeel,pivotKnee,chest,neck,head,
     leadShoulder,trailShoulder,leadElbow,trailElbow,leadWrist,trailWrist,leadHand,trailHand,

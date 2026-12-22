@@ -3,7 +3,7 @@
 import {pt,add,sub,mul,cross,unit,basis,lerp,mix,stride} from './mesh.js'
 
 const tau=2*Math.PI
-const navy='#11254a', bone='#f6edda', skin='#c78660'
+const navy='#13274a', bone='#f6edda', skin='#c78155'
 const ease=n=>{
   const x=Math.max(0,Math.min(1,n))
   return x*x*(3-2*x)
@@ -33,33 +33,33 @@ function palmHint(t,slot){
 // Distance down the humerus and sleeve radius. The last row turns inside
 // the hem and meets the upper arm. Piping follows the same cloth ripples.
 const sleeve=[
-  [-3.14,.08],[-2.85,1.49],[-2.22,2.51],[-1.42,3.16],[-.15,3.55],
-  [1,3.51],[2.63,3.34],[3.3,3.39],[3.67,3.28],[4.54,3.3],[5.13,3.15],
-  [5.65,3.26],[6.74,3.18],[7.25,3.24],[7.44,3.1],[7.37,2.25]
+  [-3.22,.08],[-2.94,1.63],[-2.29,2.82],[-1.42,3.49],[-.15,3.79],
+  [1,3.71],[2.63,3.51],[3.3,3.48],[3.67,3.31],[4.54,3.45],[5.13,3.22],
+  [5.65,3.33],[6.74,3.25],[7.25,3.29],[7.44,3.1],[7.37,2.25]
 ]
 
 function jersey(m,shoulder,upper,x,y,chest,coach){
   function panel(a,t,r){
     const free=ease((t+1)/3)
     const skew=.3*Math.cos(a)+.18*Math.cos(3*a+t*.38)
-    const fold=.14*Math.sin(4*a+.34*t)+.095*Math.cos(6*a-.24*t)
+    const fold=.21*Math.sin(4*a+.34*t)+.141*Math.cos(6*a-.24*t)
     const point=polar(add(shoulder,upper,t+free*skew),x,y,a,r+fold*free)
-    const p=lerp(point,chest,.08*ease((3.3-t)/4))
-    p.tint=t>7.33?.76:1+.053*free*Math.sin(4*a+t*.68)
+    const p=lerp(point,chest,.18*ease((2.6-t)/5))
+    p.tint=t>7.33?.61:1+.34*free*fold
     return p
   }
-  m.grid(16,sleeve.length-1,(u,v)=>panel(u*tau,...sleeve[index(v,sleeve)]),coach?'#2a6794':'#e6e8ed')
+  m.grid(16,sleeve.length-1,(u,v)=>panel(u*tau,...sleeve[index(v,sleeve)]),coach?'#2a6794':'#f2f0eb')
   const band=(t,w,r,color)=>m.grid(16,1,(u,v)=>panel(u*tau,t+w*v,r),color)
-  band(5.71,.21,3.29,navy)
-  band(6.14,.9,3.31,navy)
-  band(6.41,.29,3.34,bone)
+  band(5.65,.32,3.38,'#bf363f')
+  band(6.21,.86,3.35,navy)
+  band(7.08,.16,3.34,bone)
 }
 
 // Elliptical sections in fractions of bone length. The bend plane follows
 // the elbow so the biceps gather on the inside as the forearm folds up.
 const biceps=[
-  [.39,2.47,2.19,.17,.62],[.51,2.54,2.29,.15,.7],[.63,2.6,2.24,.14,1],
-  [.74,2.46,2.06,.16,1],[.83,2.11,1.86,.12,.98],[.91,1.91,1.75,.09,.92],
+  [.39,2.47,2.19,.17,.52],[.51,2.61,2.38,.15,.65],[.63,2.67,2.37,.14,1],
+  [.74,2.47,2.14,.16,1],[.83,2.16,1.94,.12,.98],[.91,1.98,1.84,.09,.92],
   [.97,1.82,1.79,0,1],[1.02,1.75,1.7,-.07,.94],[1.091,1.23,1.22,-.1,.96],[1.13,.08,.1,0,.89]
 ]
 const forearm=[
@@ -89,14 +89,14 @@ function arm(m,shoulder,elbow,wrist,p,gloved){
   const fore=segment(elbow,wrist,cross(side,lower),forearm)
   if(gloved){
     m.line([2,4,5,6,8,10].map(i=>fore(2.3-.04*i,i,.02)),.076,'#435578','cloth',4)
-    m.tube(lerp(elbow,wrist,.87),lerp(elbow,wrist,.902),1.31,1.29,'#71839e','cloth',12)
+    m.tube(lerp(elbow,wrist,.87),lerp(elbow,wrist,.902),1.31,1.29,'#bf363f','cloth',12)
   }
 }
 
 // In the unmirrored rig this is a left-hand glove. Viewed from the
 // back with fingers up, the thumb is on the left. All dimensions are
 // in inches, with the origin inside the pocket, 4.5" above the wrist.
-const hide='#784024',dark='#351e18',binding='#a3653d',braid='#c28c59'
+const hide='#7e4023',dark='#261417',binding='#b37644',braid='#deb16d'
 const pocket=[
   // height, half width, padding, depth
   [-4.76,.18,.12,.18],[-4.47,1.6,1.15,.26],[-3.9,2.18,1.36,.36],
@@ -145,9 +145,9 @@ export function pitchingGlove(m,p){
       const [t,r]=sections[index(v,sections)]
       const a=u*tau
       const pos=finger(i,t,r*Math.cos(a),r*Math.sin(a))
-      pos.tint=.74+.26*Math.abs(Math.sin(a))
+      pos.tint=.55+.45*Math.abs(Math.sin(a))
       return pos
-    },i===4?'#784122':'#854727','leather')
+    },i===4?'#874421':'#9a5428','leather')
     const edge=i===4?1:-1
     line(sections.slice(2).map(([t,r])=>finger(i,t,edge*r*.69,r*.75)),.087*width)
     for(const t of [.77,.87]){

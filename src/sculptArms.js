@@ -1,7 +1,7 @@
-import {pt,add,sub,mul,unit,cross,lerp} from './mesh.js'
+import {pt,add,sub,mul,unit,cross,lerp,dot} from './mesh.js'
 
 const tau=Math.PI*2
-const royal='#1c4083', midnight='#11254c', navy='#14274a'
+const royal='#20488e', midnight='#11254c', navy='#14274a'
 const white='#f0eee7', piping='#e4ebf3', trim='#8997ab'
 const ease=x=>{ const t=Math.max(0,Math.min(x,1)); return t*t*(3-2*t) }
 
@@ -12,8 +12,8 @@ function polar(center,x,y,angle,rx,ry=rx){
 // Distances are measured down the humerus. The loose jersey falls over the
 // tighter compression knit; the edge turns back into the inside of the sleeve.
 const jerseyRings=[
-  [-3.12,.12],[-2.86,1.24],[-2.34,2.17],[-1.55,2.88],[-1.05,3.08],
-  [-.77,3.17],[-.67,3.12],[-.5,3.2],[.2,3.27],[1.56,3.26],
+  [-2.78,.12],[-2.6,1.24],[-2.1,2.14],[-1.56,2.96],[-1.05,3.19],
+  [-.77,3.29],[-.67,3.27],[-.5,3.35],[.2,3.44],[1.56,3.43],
   [2.5,3.13],[3.12,3.1],[3.5,3.2],[4,3.15],[4.9,3.02],[5.18,3.1],
   [5.5,3.1],[6.17,3.01],[6.5,3.06],[6.8,3.05],[6.9,2.96],[6.88,2.24]
 ]
@@ -23,28 +23,44 @@ function jerseySleeve(m,shoulder,upper,inside,side,lead,chest){
   function point(a,t,r){
     const free=ease((t+1)/3)
     const bias=(.18*Math.sin(a*3+shift)+.09*Math.cos(a*5+t*.7))*free
-    const wrinkle=.1*Math.sin(.45*t+5*a+shift)+.047*Math.cos(a*9-t*.8)
+    const wrinkle=.144*Math.sin(.45*t+5*a+shift)+.073*Math.cos(a*9-t*.8)
     const lip=.25*Math.cos(a+shift)+.15*Math.cos(2*a+t)
-    const radial=r+free*(wrinkle+.045*Math.sin(8*a+t*.33))
+    const crease=t-2.8-.76*Math.sin(a*2)-.5*Math.cos(a)
+    const pinch=.29*crease/(1+crease*crease)**2
+    const radial=r+free*(wrinkle+.075*Math.sin(8*a+t*.33)+pinch)
     const p=polar(add(shoulder,upper,t+bias+lip*free),inside,side,a,radial*.99,radial)
     // The top panel lies over the sloping shoulder, flattening into the yoke.
     const cap=ease((3.7-t)/4.4)
-    p.y+=cap*Math.max(0,shoulder.y-p.y)*.41
-    return lerp(p,chest,.085*cap)
+    p.y+=cap*Math.max(0,shoulder.y-p.y)*.27
+    // Let the top of the sleeve continue across the deltoid onto the
+    // yoke. A rounded cap alone forms a visible ball at the shoulder.
+    const seam=ease((.48-t)/3.24)
+    return lerp(p,chest,.034*cap+.49*seam)
   }
   m.grid(20,jerseyRings.length-1,(u,v)=>{
     const i=Math.round(v*(jerseyRings.length-1))
     const [s,r]=jerseyRings[i]
     const p=point(tau*u,s,r)
-    p.tint=i===6?.91:i>19?.55:1+.052*Math.sin(5*tau*u+s*.45)
+    p.tint=i===6?.94:i>19?.48:1+.083*Math.sin(5*tau*u+s*.45)
     return p
   },royal)
   function band(x,y,r1,r2,color){
     m.grid(20,1,(u,v)=>point(tau*u,v?y:x,v?r2:r1),color)
   }
-  band(5.88,6.52,3.12,3.13,midnight)
-  band(6.03,6.35,3.14,3.15,piping)
-  band(5.64,5.74,3.13,3.12,trim)
+  band(5.41,6.61,3.13,3.16,midnight)
+  band(5.55,5.81,3.18,3.17,'#e54239')
+  band(5.93,6.38,3.19,3.2,piping)
+  // Embroidered patch on the outside of the throwing-side sleeve.
+  // Sample the same sleeve surface so the patch flexes with each fold.
+  if(!lead){
+    const rows=jerseyRings.slice(8,16)
+    m.grid(12,rows.length-1,(u,v)=>{
+      const [t,r]=rows[Math.round(v*(rows.length-1))]
+      const q=point(2.21+(.5-u)*1.41,t,r+.12)
+      q.uv=[u,1+(t-.2)/4.98]
+      return q
+    },royal,'cloth',false)
+  }
 }
 
 // Noncircular sections follow the deltoid, biceps, elbow and taper from the
@@ -76,6 +92,46 @@ function knit(m,base,axis,side,rings,fore){
   if(fore){
     const seam=[2,4,7,9,10,11,12,14].map(i=>section(.27+i*.045,i,.018))
     m.line(seam,.05,'#33486e')
+  }
+}
+
+// A continuous skin surface around the rear elbow. On the outside the
+// rings roll around the point of the elbow. On the inside they shorten
+// toward the crease as the forearm folds back toward the shoulder.
+function throwingArm(m,elbow,upper,fore,side){
+  const angle=Math.acos(Math.max(-1,Math.min(1,dot(upper,fore))))
+  const inside=cross(side,upper)
+  const fold=Math.min(4.5,1.76*Math.tan(angle*.5))
+  const crease=add(add(elbow,upper,-fold),inside,1.76)
+  const elbowRows=7
+  const before=10,after=forearm.length-4
+  m.grid(24,before+elbowRows+after,(u,v)=>{
+    const row=Math.round(v*(before+elbowRows+after))
+    const turn=Math.max(0,Math.min(1,(row-before)/elbowRows))
+    const axis=add(mul(upper,Math.cos(turn*angle)),inside,Math.sin(turn*angle))
+    const inward=cross(side,axis)
+    const a=u*tau,x=Math.cos(a)
+    const [d,r,s]=row<before?biceps[row]:row>before+elbowRows?forearm[3+row-before-elbowRows]:[0,1.84,1.78]
+    const t=row<before?d-13:d
+    const belly=Math.sin(3*a+t*.22+.32)*.044+Math.cos(2*a-t*.3)*.029
+    const muscle=ease((Math.abs(t)-.5)/3)
+    const bone=Math.sin(Math.PI*turn)*Math.max(0,-x)**6
+    const mass=1+muscle*belly+.094*bone
+    // Spread the rings around the hinge axis as well as its outer arc.
+    const run=t+.55*(turn-.5)*Math.sin(a)**2
+    let q=polar(add(elbow,axis,run),inward,side,a,r*mass,s*mass)
+    const inner=ease((x-.03)/.90)*(1-ease(Math.abs(t)/6))
+    const join=add(crease,side,Math.sin(a)*1.82)
+    // Keep the crease narrow without collapsing its vertices together.
+    q=lerp(q,join,inner*.95)
+    q.uv=[Math.sin(a)*2.1+Math.cos(a),t+turn*2.6]
+    q.tint=(.94+.74*belly*muscle-.13*bone-.23*inner)*
+      (.43+.57*ease((t+6.6)/3))*(1-.29*ease((t-7)/2))
+    return q
+  },'#ab6744','skin')
+  // Edge of the athletic tape peeking out beneath the glove strap.
+  for(const [t0,t1,r0,r1,color] of [[7.34,9.6,1.63,1.45,'#e2e0d6'],[7.61,7.74,1.64,1.64,'#a6a096'],[8.45,8.55,1.56,1.56,'#bbb9ac']]){
+    m.tube(add(elbow,fore,t0),add(elbow,fore,t1),r0,r1,color,'cloth',16)
   }
 }
 
@@ -111,7 +167,8 @@ function fingers(m,center,b,palm,across,sign){
       const radial=polar(pt(0,0,0),palm,across,bend,1)
       const c=add(add(center,b,along+.07*Math.sin(a+i*.7)),radial,thickness)
       const p=polar(c,b,radial,u*tau,radius,radius*.98)
-      p.tint=(.81+.19*Math.abs(Math.sin(tau*u)))*(1-.25*end)
+      const pad=.96+.04*Math.cos(4*Math.PI*v)
+      p.tint=(.66+.34*Math.abs(Math.sin(tau*u)))*(1-.26*end)*pad
       return p
     },white,'leather')
   })
@@ -136,7 +193,8 @@ function glove(m,p,lead,frame,fore){
   m.ball(plate,1.51,.26,.95,midnight,'leather',[b,palm,across],10)
   m.ball(add(plate,palm,.13),1.39,.19,.73,white,'leather',[b,palm,across],10)
   const chevron=(s,v,h)=>add(add(add(plate,b,s),across,v*sense),palm,h)
-  m.line([chevron(-1.05,-.22,.24),chevron(-.24,.3,.34),chevron(.96,.25,.26)],.115,royal,'leather')
+  m.line([chevron(-1.05,-.22,.24),chevron(-.24,.3,.34),chevron(.96,.25,.26)],.142,royal,'leather')
+  m.line([chevron(-.85,-.52,.22),chevron(-.19,-.12,.365),chevron(.77,-.14,.31)],.082,'#c93e39','leather')
   // Thumb crosses the pad of the index finger diagonally.
   const thumb=[
     [1.13,.89,-.36],[1.34,.81,-.83],[1.36,.48,-1.11],
@@ -151,6 +209,7 @@ function glove(m,p,lead,frame,fore){
   m.tube(cuff(.19),cuff(.51),1.34,1.13,white,'leather',14)
   m.tube(cuff(-1.86),cuff(-.36),1.49,1.43,midnight,'leather',14)
   m.tube(cuff(-1.61),cuff(-1.47),1.51,1.5,trim,'leather',14)
+  m.tube(cuff(-.85),cuff(-.64),1.5,1.49,'#d74839','leather',14)
   m.ball(wrist,1.29,1.29,1.29,white,'leather',null,10)
 }
 
@@ -164,8 +223,10 @@ export function sculptArms(m,p){
     const upper=unit(sub(elbow,shoulder)),fore=unit(sub(wrist,elbow))
     const side=unit(cross(upper,fore))
     const inside=cross(side,upper)
-    knit(m,shoulder,upper,side,biceps,false)
-    knit(m,elbow,fore,side,forearm,true)
+    if(lead){
+      knit(m,shoulder,upper,side,biceps,false)
+      knit(m,elbow,fore,side,forearm,true)
+    }else throwingArm(m,elbow,upper,fore,side)
     jerseySleeve(m,shoulder,upper,inside,side,lead,w.chest)
     glove(m,p,lead,frame,fore)
   }

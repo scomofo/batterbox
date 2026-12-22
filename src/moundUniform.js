@@ -5,8 +5,8 @@ import { pt,add,sub,dot,cross,unit,lerp } from './mesh.js'
 const {sin,cos,sqrt,PI}=Math
 const tau=PI*2
 const up=pt(0,1,0)
-const jersey='#e6e8ed',coach='#2a6794',navy='#11254a',ivory='#f6edda'
-const skin='#c78660',hair='#2c201e'
+const jersey='#f2f0eb',coach='#2a6794',navy='#13274a',ivory='#f6edda'
+const skin='#c78155',hair='#261920',red='#bf363f'
 const clamp=x=>Math.max(0,Math.min(1,x))
 const smooth=x=>clamp(x)**2*(3-2*clamp(x))
 const index=(v,list)=>Math.round(v*(list.length-1))
@@ -15,19 +15,22 @@ function frame(origin,x,y,z){
     origin.y+a*x.y+b*y.y+c*z.y,origin.z+a*x.z+b*y.z+c*z.z)
 }
 
-// The two slanted bars are sewn onto the moving surface, so they
-// turn and foreshorten with the cap and the upper chest.
+// Symmetric varsity A. Each stroke hugs the cloth, including the little
+// foot serifs and the contrasting thread across the top of the crossbar.
 function crest(m,point,color){
-  for(const [x,w] of [[-.5,.43],[.083,.2]]){
-    m.grid(3,5,(u,v)=>point(x+w*u+.44*v,v),color,'cloth',false)
+  for(const side of [-1,1]){
+    m.grid(2,6,(u,v)=>point(side*(.315-.256*v+.19*(u-.5)),v),color,'cloth',false)
+    m.grid(3,2,(u,v)=>point(side*(.108+.396*u),v*.144),color,'cloth',false)
   }
+  m.grid(3,2,(u,v)=>point(.39*(u-.5),.255+v*.148),color,'cloth',false)
+  m.grid(4,1,(u,v)=>point(.58*(u-.5),.352+v*.076,.04),red,'cloth',false)
 }
 
 // Distance down from the clavicles, half width and half depth. The final
 // row fits into the top of the pants and shares its axes with the belt.
 const cut=[
-  [-4.17,2.78,2.84],[-3.91,3.36,3.2],[-3.4,4.68,3.66],[-2.72,6.45,4.03],
-  [-1.88,7.63,4.52],[-.77,8.61,5.16],[.56,9.04,5.59],[1.8,9.32,6.02],
+  [-4.57,2.78,2.84],[-4.24,3.36,3.2],[-3.78,4.68,3.66],[-3.33,6.45,4.03],
+  [-2.81,7.81,4.52],[-1.66,8.88,5.16],[-.11,9.17,5.59],[1.5,9.39,6.02],
   [3,9.39,6.24],[4.1,9.24,6.29],[5,8.98,6.22],[5.9,8.73,6.05],
   [6.8,8.45,5.89],[7.7,8.17,5.75],[8.55,7.98,5.69],[9.35,7.73,5.61],
   [10.1,7.55,5.55],[10.9,7.43,5.47],[11.6,7.29,5.43],[12.3,7.18,5.39],
@@ -60,15 +63,17 @@ function shirt(m,p){
     const {d,w,r,local,collar,slack}=rows[i]
     const vee=collar*Math.max(0,f)**6
     const tension=twist*s
-    const ripple=slack*(.5*s*s*fold(1.2*(d-6.7+1.9*s*s+tension))
-      +.28*fold(1.32*(d-9.1+1.8*s-.4*tension))
-      -.26*fold(1.5*(d-11.8-1.5*s+tension))
-      +.42*fold(1.6*(d-13.4+.4*f+1.1*s+.8*tension))
-      -.39*fold(1.84*(d-15.35-.9*s+.52*tension))
-      +.13*smooth((d-9)/6)*sin(15*s-6*f+.6*d))
-    const q=local(s*(w+ripple+pad)*(1+.07*f*f),-4.71*vee,
-      f*(r+ripple+pad)*(1+.13*s*s)+1.49*vee)
-    q.tint=1+.76*ripple-.24*s**6*smooth((11-d)/5)-.17*smooth((d-15.6)/1.36)
+    const pull=s*s*smooth((12-d)/6)
+    const ripple=slack*(.63*pull*fold(1.2*(d-6.7+1.9*s*s+tension))
+      +.34*fold(1.21*(d-8.6+2.62*s-.4*tension))
+      -.31*fold(1.43*(d-11.8-2.58*s+tension))
+      +.45*fold(1.6*(d-13.45+.4*f+1.68*s+.8*tension))
+      -.49*fold(1.84*(d-15.35-.9*s+.52*tension))
+      +.21*smooth((d-7)/7)*sin(17*s-5*f+.57*d)
+      +.061*sin(32*s+f*6+.29*d))
+    const q=local(s*(w+ripple+pad)*(1+.09*f*f),-4.18*vee,
+      f*(r+ripple+pad)*(1+.145*s*s)+1.49*vee)
+    q.tint=1+.60*ripple-.38*pull*pull-.22*smooth((d-15.6)/1.36)
       -.19*collar*f*f
     return q
   }
@@ -76,7 +81,7 @@ function shirt(m,p){
   m.grid(32,rows.length-1,(u,v)=>surface(index(v,rows),tau*u),p.coach?coach:jersey)
 
   // Raised collar tape, with a dark compression inset up to the neck.
-  const throat=add(p.chest,neck,4.58)
+  const throat=add(p.chest,neck,4.98)
   const throatAt=frame(throat,shoulders,cross(chestFront,shoulders),chestFront)
   m.grid(32,3,(u,v)=>{
     const a=u*tau
@@ -87,17 +92,21 @@ function shirt(m,p){
     return lerp(surface(0,a,-.07),surface(1,a,.11),v)
   },navy)
   const seam=(a,h)=>Array.from({length:rows.length-1},(_,i)=>surface(i,a/rows[i].w,h))
-  m.line(seam(-.4,.06),.104,navy)
-  m.line(seam(.53,.046),.072,p.coach?'#194869':'#a4acbd')
+  m.line(seam(-.4,.098),.159,navy)
+  m.line(seam(.48,.066),.087,p.coach?'#194869':red)
   for(const i of [7,11,15,20,24]){
     m.ball(surface(i,0,.115),.21,.21,.21,p.coach?navy:'#9aa2b1','leather',null,6)
     m.ball(surface(i,0,.215),.16,.16,.145,ivory,'leather',null,5)
   }
   // Embroidered mark on the left breast, underarm seams taper into tuck.
-  crest(m,(x,y)=>surface(12-Math.round(5*y),.47+x*.40,.12),p.coach?ivory:navy)
+  // Interpolate between the sculpted mesh rows for the embroidered crest.
+  crest(m,(x,y,h=0)=>{
+    const t=13-5.8*y,i=Math.floor(t),a=.52+x*.615
+    return lerp(surface(i,a,.133+h),surface(i+1,a,.133+h),t-i)
+  },p.coach?ivory:navy)
   for(const sign of [-1,1]){
-    m.line(rows.slice(2,-1).map(({d},i)=>surface(i+2,sign*(1.61-.66*smooth((6-d)/9)),.01)),
-      .067,p.coach?'#1a3f66':'#8792a4','cloth',4)
+    m.line(rows.slice(1,14).map(({d},i)=>surface(i+1,sign*(1.68-.93*smooth((6-d)/9)),.06)),
+      .082,p.coach?'#1a3f66':navy,'cloth',4)
   }
 }
 
@@ -124,7 +133,7 @@ function head(m,p){
   const nod=smooth(((p.t??0)-.012)/.142)
   const front=unit(cross(side,add(lerp(up,axis,.105+.24*nod),pt(0,0,.044))))
   const top=cross(front,side)
-  const at=frame(p.head,side,top,front)
+  const at=frame(add(p.head,top,-.64),side,top,front)
   const axes=[side,top,front]
 
   // The base of the neck is buried in the shirt. The nape reaches the
@@ -135,31 +144,34 @@ function head(m,p){
   m.grid(24,8,(u,v)=>{
     const a=tau*u
     const muscle=clamp(1-7*(cos(a)-1.12+1.46*v)**2)
-    const r=2.23+.91*(1-v)**3+.46*v**5+.13*muscle
+    const r=2.33+1.48*(1-v)**2+.46*v**5+.18*muscle
     const q=add(add(lerp(p.chest,nape,v),x,r*sin(a)),z,r*cos(a))
     q.tint=.92-.56*v-.09*cos(a*3)+.11*muscle
     return q
   },skin,'skin')
-  m.grid(32,face.length-1,(u,v)=>{
+  m.grid(42,face.length-1,(u,v)=>{
     const [y,w,f,b,nose,shade]=face[index(v,face)]
     const a=u*tau,t=cos(a)
-    const bridge=nose*Math.max(0,t)**52
-    const cheek=clamp(1-20*(t-.83)**2)*clamp(1-(y+.92)**2)
-    const q=at(w*sin(a),y,.5*(f+b+(f-b)*t)+bridge+.24*cheek)
-    const stubble=smooth((-y-1.17-1.57*t*t)/.82)
-    q.tint=shade*(1-.5*stubble+.29*bridge+.11*cheek)
+    const bridge=nose*Math.max(0,t)**44
+    const cheek=clamp(1-28*(t-.81)**2)*clamp(1-(y+.92)**2)
+    const socket=clamp(1-68*(t-.905)**2)*clamp(1-4*y*y)
+    const q=at(w*sin(a)*(1+.06*cheek),y,.5*(f+b+(f-b)*t)+bridge+.31*cheek-.115*socket)
+    const jaw=smooth((.19-y-2.31*t*t)/.67)
+    const lip=clamp(1-22*(t-1)**2)*clamp(1-8*(y+2.36)**2)
+    const beard=jaw*(1-.72*lip)
+    q.tint=shade*(1-.51*beard+.29*bridge+.16*cheek-.18*socket)
     return q
   },skin,'skin')
   for(const sign of [-1,1]){
     const arc=(nodes,r,color)=>m.line(nodes.map(([x,y,z])=>at(sign*x,y,z)),r,color,'skin')
     m.ball(at(3.03*sign,-.37,.02),.48,1.05,.52,'#a66348','skin',axes,8)
     m.ball(at(3.19*sign,-.37,.39),.22,.61,.18,'#623122','skin',axes,6)
-    arc([[.43,.44,3.64],[1.15,.64,3.45],[1.72,.59,3.05],[2.13,.36,2.52]],.149,hair)
-    arc([[.59,.03,3.43],[1.13,.14,3.23],[1.58,.16,2.96],[1.93,.07,2.66]],.099,'#40241e')
-    arc([[.71,.017,3.39],[1.17,.045,3.23],[1.63,.06,2.96]],.086,'#c09a75')
-    m.ball(at(1.17*sign,.07,3.23),.163,.161,.15,'#251816','skin',axes,7)
-    m.ball(at(.34*sign,-1.43,3.87),.16,.065,.14,'#4e2a21','skin',axes,6)
-    arc([[0,-2.31,3.62],[.51,-2.29,3.56],[1.02,-2.4,3.37]],.082,'#512921')
+    arc([[.42,.44,3.69],[1.15,.62,3.45],[1.72,.59,3.14],[2.13,.36,2.64]],.156,hair)
+    arc([[.58,.03,3.49],[1.13,.16,3.31],[1.58,.19,3.01],[1.93,.07,2.75]],.107,'#311915')
+    arc([[.71,-.012,3.43],[1.17,.01,3.28],[1.67,.06,3]],.094,'#e6b99a')
+    m.ball(at(1.17*sign,.04,3.31),.17,.18,.16,'#261615','skin',axes,7)
+    m.ball(at(.36*sign,-1.43,3.94),.19,.084,.15,'#3c211a','skin',axes,6)
+    arc([[0,-2.29,3.68],[.51,-2.31,3.62],[1.02,-2.4,3.43]],.096,'#351914')
   }
   // Hair tapers to the temples. The detail stays locked to the skull.
   m.grid(30,5,(u,v)=>{
@@ -183,8 +195,8 @@ function cap(m,at){
     const a=tau*i/6
     m.line(Array.from({length:7},(_,j)=>crown(a,.147*j,.005)),.048,'#1d3761','cloth',4)
   }
-  m.ball(at(0,4.97,0),.37,.21,.4,navy,'cloth',null,8)
-  crest(m,(x,y)=>crown(x*.58,.068+.348*y,.032),ivory)
+  m.ball(at(0,4.97,0),.37,.21,.4,red,'cloth',null,8)
+  crest(m,(x,y,h=0)=>crown(x*.69,.055+.415*y,.032+h*.25),ivory)
   function bill(u,v,offset){
     const x=2*u-1
     const curve=sqrt(1-.96*x*x)
@@ -193,7 +205,7 @@ function cap(m,at){
   }
   m.grid(18,4,(u,v)=>bill(u,v,0),navy,'cloth',false)
   m.grid(18,3,(u,v)=>bill(u,v,-.17),'#090f1e','cloth',false)
-  m.grid(18,1,(u,v)=>bill(u,1,-.17*v),'#435978','cloth',false)
+  m.grid(18,1,(u,v)=>bill(u,1,-.17*v),red,'cloth',false)
   for(const side of [0,1])m.grid(4,1,(u,v)=>bill(side,u,-.17*v),navy,'cloth',false)
 }
 

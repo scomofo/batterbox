@@ -130,8 +130,8 @@ export function jersey(c,p){
     ink(digits,null,'#07163b',.5)
     ink(digits,null,'#da5148',.26)
     ink(digits,white)
-    for(const [i,letter] of [...'BATTER'].entries()){
-      const x=(i-2.5)*1.83,y=3.95-.023*x*x
+    for(const [i,letter] of [...'BATTERBOX'].entries()){
+      const x=(i-4)*1.39,y=3.95-.023*x*x
       const [cx,cy]=back(x,y)
       const [lx,ly]=back(x-.5,y+.023*x)
       const [rx,ry]=back(x+.5,y-.023*x)
@@ -139,7 +139,7 @@ export function jersey(c,p){
       const [bx,by]=back(x,y+1)
       c.save()
       c.transform(rx-lx,ry-ly,bx-cx,by-cy,cx,cy)
-      c.font='700 2.9px "Barlow Condensed",sans-serif'
+      c.font='700 2.3px "Barlow Condensed",sans-serif'
       c.textAlign='center'
       c.fillStyle='#091a44'; c.fillText(letter,0,.14)
       c.fillStyle='#fff3de'; c.fillText(letter,0,0)

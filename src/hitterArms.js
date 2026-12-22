@@ -1,7 +1,10 @@
+import { sleeveBadge } from './sculptJersey.js'
+
 // Draw in the batter's projected inches. Each segment has its own tangent,
 // so the sleeve, cuff and glove never inherit the barrel's rotation.
 const jersey=['#ffd8a1','#6a8aca','#294d9a','#173576','#0e2658','#091332']
 const knit=['#ffc378','#586fa1','#243f7c','#102962','#0a1b42','#060d23']
+const skin=['#ffc184','#dc9262','#b56c49','#88452d','#653122','#361d1b']
 const leather=['#ffce89','#fff7da','#ebedf2','#bdc8d9','#8590aa','#354460']
 const navy='#091632'
 const bone='#f7f5ea'
@@ -43,7 +46,7 @@ function cylinder(c,r,palette,light){
   return g
 }
 
-function along(c,a,b,mirror,fn){
+function along(c,a,b,mirror,fn,bare=false){
   const dx=b.x-a.x,dy=b.y-a.y
   const scale=(a.k+b.k)*.5
   const length=Math.hypot(dx,dy)
@@ -53,21 +56,22 @@ function along(c,a,b,mirror,fn){
   c.translate(a.x,a.y)
   c.rotate(angle)
   c.scale(scale,scale)
-  fn(c,Math.max(.04,length/scale),light)
+  fn(c,Math.max(.04,length/scale),light,bare)
   c.restore()
 }
 
-function upper(c,h,l){
+function upper(c,h,l,bare){
   const tube=new Path2D()
   tube.moveTo(0,-2.21)
   tube.bezierCurveTo(h*.25,-2.62,h*.64,-2.68,h,-1.84)
   tube.bezierCurveTo(h+2.41,-1.54,h+2.41,1.65,h,1.89)
   tube.bezierCurveTo(h*.63,2.52,h*.33,2.47,0,2.22)
   tube.closePath()
-  fill(c,tube,cylinder(c,2.36,knit,l),'#081b4050')
+  fill(c,tube,cylinder(c,2.36,bare?skin:knit,l),'#081b4050')
   c.save()
   c.clip(tube)
-  fade(c,h*.54,.6,4.1,'#010820e9')
+  fade(c,h*.54,.6,4.1,bare?'#381712a9':'#010820e9')
+  if(bare){c.restore();return}
   // Compression folds at the inside of the elbow.
   c.translate(h,0)
   fill(c,'M-3 -2 Q-1.2 -1.5 -.9 .2 Q-2 -1.6 -3 -1.3Z M-2.4 2 Q-.9 .9 -.5 -.8 Q-.5 .7 -1.2 2.1Z','#050d2d75')
@@ -76,7 +80,7 @@ function upper(c,h,l){
 }
 
 // The shoulder cap keeps its volume when the arm is foreshortened.
-function shortSleeve(c,h,l){
+function shortSleeve(c,h,l,bare){
   const end=Math.max(1.45,h*.59)
   const cloth=new Path2D()
   cloth.moveTo(0,-3.25)
@@ -99,23 +103,38 @@ function shortSleeve(c,h,l){
   const cuff='M-.66 -3.18 Q.1 -.01 -.81 3.21'
   fill(c,cuff,null,'#09172d',.58)
   fill(c,cuff,null,cylinder(c,3.18,leather,l),.33)
-  fill(c,'M-.99 -3.17 Q-.23 0 -1.14 3.11',null,'#94b9fac2',.089)
+  fill(c,'M-1.09 -3.17 Q-.33 0 -1.24 3.11',null,'#e95145cf',.155)
   fill(c,'M.05 -3.06 Q.62 -.1 -.11 3.19',null,'#091231bb',.16)
+  if(bare){
+    c.translate(-.61*end,0)
+    c.rotate(-Math.PI/2)
+    c.scale(.026,Math.min(.028,.004*end))
+    c.globalAlpha*=.85
+    sleeveBadge(c)
+  }
   c.restore()
 }
 
-function forearm(c,h,l){
+function forearm(c,h,l,bare){
   const limb=new Path2D()
   limb.moveTo(0,-1.83)
   limb.bezierCurveTo(.23*h,-2.58,.57*h,-1.89,h,-1.22)
   limb.bezierCurveTo(h+1.59,-1.07,h+1.53,1.08,h,1.23)
   limb.bezierCurveTo(.69*h,1.42,.31*h,2.66,0,1.89)
   limb.bezierCurveTo(-2.43,1.35,-2.43,-1.46,0,-1.83)
-  fill(c,limb,cylinder(c,2.05,knit,l))
+  fill(c,limb,cylinder(c,2.05,bare?skin:knit,l))
   c.save()
   c.clip(limb)
   fade(c,h*.28,-.96*l,3.07,'#b6d5ff32')
   fade(c,h-.31,.27,2.59,'#02071ad4')
+  if(bare){
+    c.translate(h,0)
+    c.fillStyle=cylinder(c,1.75,leather,l)
+    c.fillRect(-Math.min(h*.37,3.5),-2,3.6,4)
+    for(const x of [-2.9,-2.35,-1.8])fill(c,`M${x} -1.8 q.3 1.8 -.2 3.6`,null,'#18264d66',.07)
+    c.restore()
+    return
+  }
   c.scale(h/11,1)
   fill(c,'M-.77 1.67 Q1.7 1.48 3.75 1.63 Q1.03 .86 .05 .21 Q1.14 .92 2.39 1.29 L-.1 1.13Z M.92 -2.16 Q1.04 -.99 2.45 -.68 Q1.17 -1.27 1.36 -2.17Z','#040a2866')
   fill(c,'M1.8 -1.28 Q5.29 -.71 10.5 -.87 M-.67 .93 Q.15 1.22 2.02 1.36',null,'#a5bce742',.071)
@@ -129,9 +148,13 @@ export function arm(c,p,lead){
   const wrist=lead?p.leadWrist:p.trailWrist
   c.save()
   c.lineJoin=c.lineCap='round'
-  along(c,shoulder,elbow,p.mirror,upper)
-  const fore=()=>along(c,elbow,wrist,p.mirror,forearm)
-  const sleeve=()=>along(c,shoulder,elbow,p.mirror,shortSleeve)
+  along(c,shoulder,elbow,p.mirror,upper,!lead)
+  const fore=()=>along(c,elbow,wrist,p.mirror,forearm,!lead)
+  const sleeve=()=>{
+    // Ease the upper edge of the sleeve into the jersey yoke.
+    const cap={x:shoulder.x+.18*(p.chest.x-shoulder.x),y:shoulder.y+.32,k:shoulder.k}
+    along(c,cap,elbow,p.mirror,shortSleeve,!lead)
+  }
   if(wrist.z>elbow.z){fore();sleeve()}
   else {sleeve();fore()}
   c.restore()

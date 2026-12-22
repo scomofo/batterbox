@@ -121,6 +121,7 @@ function score(){
 }
 function showCamera(){
   const calibrated=game.settings.camera==='Calibrated'
+  root.dataset.hitter=game.settings.camera==='Plate'&&game.settings.bat?game.settings.batter:''
   root.classList.toggle('calibrated',calibrated)
   $('#lab span').textContent=calibrated?'Calibrated · '+(replay?game.playbackSpeed:settings.speed)+'×':'Pitch lab'
 }
