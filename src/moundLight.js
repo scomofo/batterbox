@@ -42,6 +42,7 @@ function draw(mesh,p,zBuffer,w,h,pitch,pixels,side=1,scale=0){
     if(y0>=y1)continue
     // Each projected position takes six floats and each source vertex twelve.
     const ia=a*2,ib=b*2,ic=c*2
+    const skin=grain&&vtx[ia+9]===1&&vtx[ia+10]!==-1
     const cloth=ink&&vtx[ia+9]===0&&vtx[ia+10]!==-1
     // Exclude the UV seam at the center of the back.
     const print=cloth&&vtx[ia+10]<2.5&&Math.abs(vtx[ia+10]-vtx[ib+10])<1&&Math.abs(vtx[ia+10]-vtx[ic+10])<1
@@ -68,7 +69,18 @@ function draw(mesh,p,zBuffer,w,h,pitch,pixels,side=1,scale=0){
         pixels[at+1]=t*p[a+4]+u*p[b+4]+v*p[c+4]
         pixels[at+2]=t*p[a+5]+u*p[b+5]+v*p[c+5]
         pixels[at+3]=255
-        if(cloth){
+        if(skin){
+          // Sample pores in the mesh's original coordinates. The extra
+          // contrast below the cheekbones resolves as short stubble.
+          const x=t*vtx[ia+10]+u*vtx[ib+10]+v*vtx[ic+10]
+          const y=t*vtx[ia+11]+u*vtx[ib+11]+v*vtx[ic+11]
+          const index=4*((Math.floor(y*18)&127)*128+(Math.floor(x*21)&127))
+          const beard=Math.min(1,Math.max(0,-y-2.28+.45*Math.abs(x)))
+          const shade=1+grain*(surface[index+3]-128)*(.00035+.0011*beard)
+          pixels[at]*=shade
+          pixels[at+1]*=shade
+          pixels[at+2]*=shade
+        }else if(cloth){
           // Mirror the pattern back when the rig throws left-handed.
           const x=.5+side*(t*vtx[ia+10]+u*vtx[ib+10]+v*vtx[ic+10]-.5)
           const y=t*vtx[ia+11]+u*vtx[ib+11]+v*vtx[ic+11]

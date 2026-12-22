@@ -1,6 +1,6 @@
 // The torso is a continuous set of cloth sections between the belt and
 // the throwing shoulder. All measurements are in the delivery's inches.
-import { pt,add,sub,dot,cross,unit,lerp } from './mesh.js'
+import { pt,add,sub,dot,cross,unit,lerp,length,mix } from './mesh.js'
 import { moundHead } from './moundHead.js'
 
 const {sin,cos,sqrt,PI}=Math
@@ -50,43 +50,59 @@ function shirt(m,p){
   const flex=smooth((1-spine.y)*1.85)
   const chestFront=unit(cross(shoulders,spine))
   const twist=dot(waist,chestFront)
+  // Keep the extension under each sleeve independent. A raised elbow
+  // pulls on the armhole while the shorter side seam buckles at the ribs.
+  const ease=(shoulder,hip)=>Math.tanh(.67*(21-length(sub(shoulder,hip))))
+  const arm=(shoulder,elbow)=>smooth((dot(spine,unit(sub(elbow,shoulder)))+.8)/1.15)
+  const driveEase=ease(p.shoulder,p.driveHip),leadEase=ease(p.gloveShoulder,p.leadHip)
+  const reach=arm(p.shoulder,p.elbow),tuck=arm(p.gloveShoulder,p.gloveElbow)
   // Soft contact shade follows the glove as it moves off the chest.
   const shadow=(q,center,sq)=>Math.min(1,sq/((q.x-center.x)**2+(q.y-center.y)**2+(q.z-center.z)**2+.01))
   const rows=cut.map(([d,w,r])=>{
     const f=clamp(d/17.3),weight=smooth(f)
     const center=d<0?add(p.chest,neck,-d):lerp(p.chest,belt,f)
-    const side=unit(lerp(shoulders,waist,weight))
+    // Let the material at the ribs follow the chest through release,
+    // with a small delay that increases toward the bottom of the shirt.
+    const band=smooth(d/5)*smooth((16.5-d)/6)
+    const inhale=(p.breath??0)*band
+    const time=p.t-.048*f
+    const lag=(p.coach?.52:1)*band*(smooth((time+.13)/.117)
+      -1.27*smooth((time+.006)/.128)+.27*smooth((time-.15)/.19))
+    const side=unit(add(lerp(shoulders,waist,weight),chestFront,.066*lag))
     const fore=unit(cross(side,cross(lerp(chestFront,beltFront,weight),side)))
     const local=frame(center,side,cross(fore,side),fore)
-    return {d,w,r,local,collar:clamp((4.7-d)/8.87)**1.24,
+    return {d,w,r,local,inhale,lag,collar:clamp((4.7-d)/8.87)**1.24,
       slack:smooth((d-1)/5)*smooth((17.1-d)/1.55)}
   })
   // Gather at the tuck and form diagonal tension lines under the
   // extended arm. The placket and crest sample the same folds.
   function fit(i,s,f,pad=0){
-    const {d,w,r,local,collar,slack}=rows[i]
+    const {d,w,r,local,inhale,lag,collar,slack}=rows[i]
     const vee=collar*Math.max(0,f)**6
-    const tension=twist*s
+    const compression=mix(driveEase,leadEase,.5+.5*s)
+    const raised=s*s*mix(reach,tuck,.5+.5*s)
+    const tension=(twist-.41*lag)*s
     const pull=s*s*smooth((12-d)/6)
     // Bias fabric toward the loaded side as the shoulders rotate. Short
     // folds fan out below the armpit and gather on the compressed side.
-    const dart=d-4.9+3.7*s*s+.96*tension
+    const dart=d-4.9+3.7*s*s+.96*tension+1.08*raised
     const pinch=s*s*clamp(1-.22*d)*clamp((d+3)*.6)
     const stretch=twist*(1-.58*flex)
     const foldSide=clamp(.55*s*s+.5*flex-.44*stretch*s)
-    const ripple=pinch*(.38*fold(1.45*dart)+.26*fold(1.2*dart+2.67))
+    const wrinkles=pinch*(.38*fold(1.45*dart)+.26*fold(1.2*dart+2.67))
       +slack*(foldSide*(.48*fold(1.5*(d-6.1+4.8*s*s-1.6*stretch*s))
       +.34*fold(1.86*(d-9+3.5*s*s+.8*stretch))-.32*fold(2*(d-14.8-1.73*s)))
       +.61*pull*fold(1.2*(d-6.7+1.9*s*s+tension))
       +.34*fold(1.21*(d-8.6+2.62*s-.4*tension))
-      -.32*fold(1.43*(d-11.8-3.67*s+tension+1.1*flex))
+      -.32*fold(1.43*(d-11.8-3.67*s+tension+1.1*flex+.38*inhale+.6*compression))
       +.37*fold(1.6*(d-13.45+.4*f+1.28*s+.8*tension+.45*flex))
-      -.54*fold(1.84*(d-15.35-.9*s+.52*tension))
+      -.54*fold(1.84*(d-15.35-.9*s+.52*tension+.44*compression))
       +.116*smooth((d-7)/7)*sin(17*s-5*f+.68*d)
       +.061*sin(32*s+f*6+.29*d))
+    const ripple=wrinkles*(1+.38*compression-.22*inhale-.16*raised)
     const pec=clamp(1-((d-2.55)/3.5)**2)*f*f
-    const q=local(s*(w+ripple+pad)*(1+.09*f*f),-3.61*vee,
-      f*(r+ripple+pad)*(1+.145*s*s)+1.64*vee+.26*pec)
+    const q=local(s*(w+.13*inhale+ripple+pad)*(1+.09*f*f),-3.61*vee+.11*inhale+.48*raised*slack,
+      f*(r+(.16+.06*f)*inhale+ripple+pad)*(1+.145*s*s)+1.64*vee+.26*pec)
     // Cavity shade at the placket, sleeve join and waistband.
     const stitch=clamp(1-9*Math.abs(Math.abs(s)*w-.62))
     q.tint=1+.42*ripple-.29*pull*pull-.27*smooth((d-15.62)/1.24)
@@ -135,9 +151,18 @@ function shirt(m,p){
     const t=13-5.8*y,i=Math.floor(t),a=.52+x*.615
     return lerp(surface(i,a,.133+h),surface(i+1,a,.133+h),t-i)
   },ivory)
+  // Run the raglan seam from the collar to the pit, then continue
+  // down the side in matching thread. Sample the two adjacent columns
+  // so the tape stays on the folds even as the armhole rises.
+  const step=tau/40
   for(const sign of [-1,1]){
-    m.line(rows.slice(1,14).map(({d},i)=>surface(i+1,sign*(1.68-.93*smooth((6-d)/9)),.06)),
-      .082,p.coach?'#1a3f66':navy,'cloth',4)
+    const gusset=rows.slice(1,-1).map(({d},i)=>{
+      const a=1.64-.89*smooth((6-d)/9)
+      const left=step*Math.floor(a/step)
+      return lerp(surface(i+1,sign*left,.079),surface(i+1,sign*(left+step),.079),(a-left)/step)
+    })
+    m.line(gusset.slice(0,13),.087,p.coach?'#1a3f66':navy,'cloth',5)
+    m.line(gusset.slice(12),.061,p.coach?'#234b70':'#a2a5ac','cloth',4)
   }
 }
 

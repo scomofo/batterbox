@@ -1,4 +1,4 @@
-import { pt, mix, lerp } from './mesh.js'
+import { pt, mix, lerp, length, sub } from './mesh.js'
 
 const blue='#20488e'
 const navy='#11254c'
@@ -81,11 +81,17 @@ export function sculptJersey(m,p) {
   const lift=(elbow,shoulder)=>smooth((12+shoulder.y-elbow.y)/14)
   const lead=lift(p.world.leadElbow,leadShoulder)
   const trail=lift(p.world.trailElbow,trailShoulder)
-  // Bias the warp toward the shoulder line so the sewn back panel
-  // bends as a unit when the pelvis turns away from the chest.
+  // Compare each side seam to its length at rest. A shortened seam
+  // gathers above the belt, while the opposite side pulls smooth.
+  const ease=(shoulder,hip)=>Math.tanh((21-length(sub(shoulder,hip)))*.7)
+  const backEase=ease(trailShoulder,p.world.trailHip)
+  const frontEase=ease(leadShoulder,p.world.leadHip)
+  const breath=p.breath??0
+  // The loose panel lags the accelerating shoulders and catches up
+  // after contact. Use the swing clock so scrubbing needs no history.
   const shear=(hip.z-chest.z)*Math.cos(p.turn)-(hip.x-chest.x)*Math.sin(p.turn)
     +10*slope-6*twist
-  const bias=Math.tanh(shear*.26)*.043
+  const bias=Math.tanh(shear*.26)*.048
   const sections=rows.map(([y,width,depth])=>{
     const a=clamp(y/17)
     // The shoulder rolls almost level as it reaches the sleeve. A blend by
@@ -93,23 +99,27 @@ export function sculptJersey(m,p) {
     const neckBlend=y<0?1-smooth((width-2.28)/6.42):0
     const axis=lerp(lerp(chest,hip,a),neck,neckBlend)
     axis.y=y<0?chest.y+y:mix(chest.y,hip.y,y/17)
-    const angle=mix(p.turn,p.hips,smooth((a-.21)/.79))
+    const chestBand=smooth(y/5)*smooth((15-y)/6)
+    const inhale=breath*chestBand
+    const time=p.tau-.044*a
+    const lag=smooth((time+.093)/.088)-1.35*smooth((time-.002)/.092)+.35*smooth((time-.102)/.168)
+    const angle=mix(p.turn,p.hips,smooth((a-.21)/.79))+chestBand*(bias-.079*lag)
     const lean=mix(slope*mix(1,.53,neckBlend),beltSlope,smooth(a))
     const belly=waistShape(y)
     const blades=yoke(y)
     const cap=.62*smooth((width-2.85)/4.65)*(1-smooth((y+1.37)/4))
-    const slip=bias*(a-.39)*smooth((y+2.05)/4)
     const wrinkle=smooth((y+.5)/3)*(1-smooth((y-15.25)/1.08))
-    return {y,width,depth,axis,lean,cap,belly,blades,slip,wrinkle,
+    return {y,width,depth,axis,lean,cap,belly,blades,inhale,lag,wrinkle,
       co:Math.cos(angle),si:Math.sin(angle),vertical:Math.sqrt(1-lean*lean)}
   })
 
   // A single turn around both panels with matched side seams. Blend the
   // shoulder slope into the tilt of the belt at the hem.
   function point(row,piece,extra=0) {
-    const {y,width,depth,axis,lean,cap,belly,blades,wrinkle,co,si,vertical}=sections[row]
+    const {y,width,depth,axis,lean,cap,belly,blades,inhale,lag,wrinkle,co,si,vertical}=sections[row]
     const {side,front,side2,seam,vneck,shade,trap}=piece
-    const tension=twist*side
+    const slack=mix(backEase,frontEase,.5+.5*side)
+    const tension=(twist+.38*lag)*side
     const stretch=mix(trail,lead,.5+.5*side)
     const raised=stretch*side2
     const pit=side2*(.86+side*.17)
@@ -119,21 +129,23 @@ export function sculptJersey(m,p) {
     const diagonal=y+side*(1.82+1.05*twist)-1.6*side2
     const knife=y-7.6+4.7*side2+1.9*raised-.67*tension
     const pull=pleat(knife*1.16)-.58*pleat((knife-1.86)*1.27)
-    const rib=y-10.55-2.47*side-1.5*tension+.66*front
+    const rib=y-10.55-2.47*side-1.5*tension+.66*front+.28*inhale+.52*slack
     const taper=front<0?.59+.41*seam:1
     const taut=(.48*pit*pull+.22*pleat((diagonal-6.7+4*side2)*1.5)
       -.34*pleat(rib*1.33)-.24*seam*pleat((rib-1.35)*2.1)
       +.53*pleat((diagonal-12.4+front*.8)*1.43))*taper
     // Shorter oblique folds at the tuck bunch up on the compressed side
     // and straighten when the shoulders pull away from that hip.
-    const gather=piece.gather+.67*tension
+    const gather=piece.gather+.67*tension+.44*slack+.17*inhale
     const crease=(1-.48*raised)*piece.tuck*
       (-.48*pleat(gather*1.92)+.24*pleat((gather+.97)*2)+piece.pleats)
-    const drape=(taut+crease)*wrinkle
-    const lateral=(width+drape+extra)*side*vertical*(1+.09*front*front)
-    const across=(depth+drape+extra+form)*front*(1+.14*side2)
+    // The rib cage expands and raises the fabric under the yoke,
+    // reducing the depth of the folds without moving either seam.
+    const drape=((taut+crease)*(1+.37*slack-.19*inhale)+.12*slack*piece.tuck)*wrinkle
+    const lateral=(width+.12*inhale+drape+extra)*side*vertical*(1+.09*front*front)
+    const across=(depth+(.16+.054*front)*inhale+drape+extra+form)*front*(1+.14*side2)
     const q=pt(axis.x+co*across-si*lateral,
-      axis.y+side*width*lean+vneck*1.05-cap*side2-.47*raised*(blades+belly),
+      axis.y+side*width*lean+vneck*1.05-cap*side2-.47*raised*(blades+belly)-.105*inhale,
       axis.z+si*across+co*lateral)
     // The trapezius rises into the collar on the high side of the swing.
     // Fill out the yoke here instead of leaving a valley beside the neck.
@@ -149,8 +161,7 @@ export function sculptJersey(m,p) {
       const q=point(i,piece)
       // The neck & shoulder cap get very little texture area. The remaining
       // panel maps by height so the numbers do not stretch over the folds.
-      const warp=face===0?-sections[i].slip*piece.front:0
-      q.uv=[clamp(u-warp),.012+(rows[i][0]+2.15)*.0245+(face===1?.5:0)]
+      q.uv=[u,.012+(rows[i][0]+2.15)*.0245+(face===1?.5:0)]
       return q
     },blue,'cloth',false)
   }

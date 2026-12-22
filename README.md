@@ -203,6 +203,8 @@ Each adjustable profile uses the same origin for every pitch in its mix. Adjusti
 
 All three cameras use a 3D pitcher. The hips start down the slope while the shoulders stay closed. Watch the front knee bend on landing, then brace as the chest comes forward and the back knee folds. The simulator estimates joint motion from the delivery style and matches the ball to the throwing hand at release. **Behind home plate** uses WebGL 2 for the hitter and falls back to a 2D view of the same pose when necessary.
 
+Between pitches, the hitter glances down at the plate, shifts weight and resets the hands. The **Custom pitcher** and **BP Coach** lean in for a sign and check the grip inside the glove. The players blink at different times and their jerseys rise and fall as they breathe. These gestures settle before the pitch reaches the hitting zone and give no clue to the next pitch in Blind Mix.
+
 To compare deliveries, try a 95 mph **Custom pitcher** and the 60 mph **BP Coach**. The coach takes a shorter stride and keeps the rear cleat closer to the dirt. On softer throws the arm takes longer to finish across the body. The windup setting stretches the early gather and keeps the final 320 ms of these deliveries at the same pace.
 
 In **Delivery study**, follow the pitcher’s plant, arm extension and follow-through from either camera. The cap turns with the head while the base of the neck stays inside the collar. The same generic model appears in live play, with a lighter version of the face mesh for pitching distance. The lettering bends with the jersey and stays readable for both throwing hands.
@@ -211,7 +213,7 @@ In **Behind home plate**, watch the front heel settle and the back cleat turn ar
 
 With standard contact, the batter’s wrist motion reflects the bat speed setting while the timing window stays the same. With **3D contact**, the plate and calibrated views draw the same bat path the simulation checks for collisions from 48 ms before swing center to 48 ms after. The load and follow-through match the position and velocity of the bat at each end of that interval.
 
-Custom and roster pitches use a 360 Hz simulation. The ball’s position, size and seam rotation follow the pitch clock. A taken or missed pitch continues 42 inches past the front edge of the plate before the mitt sound. On supported browsers, background workers prepare parts of the hitter’s stride and the pitcher’s follow-through. On very slow devices, the hitter may hold a still stance while the browser prepares the stride. The game draws the moving ball directly on each frame.
+Custom and roster pitches use a 360 Hz simulation. The ball’s position, size and seam rotation follow the pitch clock. A taken or missed pitch continues 42 inches past the front edge of the plate before the mitt sound. On supported browsers, background workers prepare parts of the hitter’s stride and the pitcher’s follow-through. Slower devices prioritize the stride, so the hitter may briefly hold still while those frames load. Once the worker catches up, it refreshes the waiting stance one frame at a time. The game draws the moving ball directly on each frame.
 
 The ball leaves the bat on the next live frame. The first 120 ms run at the simulated exit speed before long flights gradually speed up. Short grounders skip and roll after touching dirt. On a caught ball, the chart shows the catch location and projected carry to the ground.
 

@@ -4,7 +4,7 @@ import { makePitch } from './physics.js'
 import { impactTime } from './box.js'
 
 let worker, batch, sent, busy=false, disabled=false
-let previousTick,lateFrames=0,stalls=0,stance
+let previousTick,lateFrames=0,stalls=0,stance,idleFrame
 const loadStart=-.4,ready=-.51
 
 // GPU work can finish well after drawImage returns. Measure cadence too,
@@ -19,6 +19,8 @@ function needsCache(now){
   return lateFrames>=5||slowRenderer()
 }
 function clear(){
+  idleFrame?.image.close()
+  idleFrame=null
   batch?.frames.forEach(({image})=>image.close())
   batch?.frames.clear()
   batch=null
@@ -30,14 +32,16 @@ function stop(){
   stance=null
   worker?.terminate()
 }
-function next(){
-  if(!batch?.queue.length||batch.paused||busy||disabled)return
-  const {duration,pitch,batter,boxIn,boxUp,scale,queue}=batch
+function request(t,idleTime){
+  const {duration,pitch,batter,boxIn,boxUp,scale}=batch
   sent=batch
   busy=true
-  const t=queue.shift()
   const sight=t>0?pitch.position(t):null
-  worker.postMessage({t,duration,sight,batter,boxIn,boxUp,scale})
+  worker.postMessage({t,duration,sight,batter,boxIn,boxUp,scale,idleTime})
+}
+function next(){
+  if(!batch?.queue.length||batch.paused||busy||disabled)return
+  request(batch.queue.shift())
 }
 async function init(){
   try{
@@ -47,7 +51,10 @@ async function init(){
     worker.postMessage({maps},maps)
     worker.onmessage=({data})=>{
       busy=false
-      if(batch===sent&&batch&&data.t===ready){
+      if(batch===sent&&batch&&data.idleTime!=null){
+        idleFrame?.image.close()
+        idleFrame=data
+      }else if(batch===sent&&batch&&data.t===ready){
         stance?.image.close()
         const {batter,boxIn,boxUp,scale}=batch
         stance={...data,batter,boxIn,boxUp,scale}
@@ -114,12 +121,22 @@ export function drawLoad(c,game,scale,now){
     // Warm up the worker and shaders while waiting for the first input.
     // Use only the visible manual settings, never consume a hidden pitch.
     if(!sameBox(batch,settings,densityLimit))prepare(makePitch({...game.pitchOptions,seed:.5}),settings,densityLimit)
-    return sameBox(stance,settings,densityLimit)?composite(c,stance):false
+    if(!sameBox(stance,settings,densityLimit))return false
+    // When a slow GPU has finished preparing the stride, let the worker
+    // refresh one idle image. Never queue a backlog behind a live pitch.
+    if(!busy&&(!idleFrame||now-idleFrame.idleTime>=40))request(-1,now)
+    return composite(c,idleFrame??stance)
   }
   if(result||swing&&t>=swing.time-.12)return false
   if(t<loadStart){
     prepare(pitch,settings,densityLimit)
-    if(sameBox(stance,settings,densityLimit))return composite(c,stance)
+    if(sameBox(stance,settings,densityLimit)){
+      if(t<ready&&idleFrame&&now-idleFrame.idleTime<500){
+        if(!busy&&now-idleFrame.idleTime>=40)request(t,now)
+        return composite(c,idleFrame)
+      }
+      return composite(c,stance)
+    }
     return false
   }
   if(!matches(pitch,settings,densityLimit))return false

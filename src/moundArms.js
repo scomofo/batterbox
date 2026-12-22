@@ -4,7 +4,7 @@ import {pt,add,sub,mul,cross,dot,unit,basis,lerp,mix,stride,bindPart,placePart} 
 import { stitches } from './leather.js'
 
 const tau=2*Math.PI
-const navy='#13274a', bone='#f6edda', skin='#c78155'
+const navy='#13274a', bone='#f6edda', skin='#b47350'
 const ease=n=>{
   const x=Math.max(0,Math.min(1,n))
   return x*x*(3-2*x)
@@ -124,6 +124,9 @@ function arm(m,shoulder,elbow,wrist,p,gloved){
     const depth=x*(r*scale+pad)-offset-compress*(1-taper)
     const q=add(planes[i](distance,depth,y*(s*(scale+.022*roll*flex)+pad)),shift)
     q.tint=shade*(1+.69*muscle-occlusion*flex+(gloved?wrinkle:0))
+    // Keep skin grain on the same strip of forearm when the wrist rolls.
+    // Positive heights keep these samples above the jaw shading band.
+    if(!gloved)q.uv=[r*x+.29*y,t+13+.82*y]
     return q
   }
   m.grid(segments,profile.length-1,(u,v)=>section(Math.round(u*segments),index(v,profile)),

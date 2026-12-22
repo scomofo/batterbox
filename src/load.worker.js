@@ -13,10 +13,10 @@ self.onmessage=({data})=>{
     data.maps.forEach(image=>image.close())
     return
   }
-  const {t,duration,sight,batter,boxIn,boxUp,scale}=data
-  const pose=hitterPose({pitch:{duration},sight,settings:{batter,boxIn,boxUp},t})
+  const {t,duration,sight,batter,boxIn,boxUp,scale,idleTime}=data
+  const pose=hitterPose({pitch:{duration},sight,settings:{batter,boxIn,boxUp},t},idleTime)
   const frame=render(null,pose,scale)
   if(!frame)throw Error('Stride renderer unavailable')
   const image=canvas.transferToImageBitmap()
-  self.postMessage({frame,image,t},[image])
+  self.postMessage({frame,image,t,idleTime},[image])
 }

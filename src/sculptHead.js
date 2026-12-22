@@ -21,14 +21,18 @@ export function sculptHead(m,p){
   skinHead(m,p,axes)
   // Recess the cornea in the lid opening. The irises track slightly
   // farther across the plate than the bill does.
-  const {eyeX,eyeY}=p
+  const {eyeX,eyeY}=p,recess=.065*(p.blink??0)
   for(const dir of [-1,1]){
     const eye=1.21*dir
-    m.ball(at(eye,-.18,2.9),.514,.45,.585,'#cdb7a1','skin',axes,16)
-    m.ball(at(eye+eyeX,-.16+eyeY,3.43),.2,.206,.068,'#472a1d','skin',axes,10)
-    m.ball(at(eye+eyeX,-.16+eyeY,3.473),.117,.125,.048,'#171316','gloss',axes,9)
-    const stripe=[[.82,.36,3.57],[1.2,.433,3.48],[1.65,.46,3.29],[1.93,.397,3.09]]
-    m.line(stripe.map(([x,y,z])=>at(x*dir,y,z)),.105,'#292025','rubber',8)
+    m.ball(at(eye,-.18,2.9-recess),.514,.45,.585,'#cdb7a1','skin',axes,16)
+    m.ball(at(eye+eyeX,-.16+eyeY,3.43-recess),.2,.206,.068,'#472a1d','skin',axes,10)
+    m.ball(at(eye+eyeX,-.16+eyeY,3.473-recess),.117,.125,.048,'#171316','gloss',axes,9)
+    // Thin eye black laid along the cheekbone, tapering at both ends.
+    const stripe=[[.82,.36,3.48],[1.2,.433,3.408],[1.65,.46,3.267],[1.93,.397,3.1]]
+    m.grid(3,2,(u,v)=>{
+      const [x,y,z]=stripe[Math.round(3*u)]
+      return at(x*dir,y+(v-.5)*(.18-.07*(2*u-1)**2),z+.016-.06*(v-.5))
+    },'#292025','rubber',false)
   }
 
   // The helmet decal needs a separate mirrored template so its number

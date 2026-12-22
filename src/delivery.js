@@ -3,6 +3,7 @@
 // Mirror *after* solving. All clocks are in seconds from ball release.
 import { pitchingSole as sole } from './cleats.js'
 import {pt,basis,add,sub,dot,unit,length,lerp,mul,mix,cross} from './mesh.js'
+import {pitcherRoutine} from './prePitch.js'
 import {releasePoint} from './physics.js'
 import {johnson} from './johnson.js'
 import {martinez} from './martinez.js'
@@ -193,8 +194,12 @@ function trunk(t,slot,coach,idle,play,style,shift=0){
   const moving=ramp(t,-.86,-.47)*ramp(t,.85,.29)
   const start=style.body[0][0]
   const ready=1-ramp(t,start,start+.23)*ramp(t,1.5,1.22)
-  const breath=ready*Math.sin(idle*1.85)
-  const sway=ready*Math.sin(idle*1.21)
+  // Leave scripted deliveries on their own set positions. For the
+  // stock pitcher, ease out of the sign before the hands separate.
+  const routine=style===standard&&ready?pitcherRoutine(idle,ready):null
+  const breath=routine?.breath??ready*Math.sin(idle*1.85)
+  const sway=routine?.sway??ready*Math.sin(idle*1.21)
+  const sign=routine?.sign??0,rock=routine?.rock??0
   const [rise,apex,down,fall]=style.kick
   const kick=ramp(t,rise,apex)*ramp(t,down,fall)
   const scale=coach?.72:1
@@ -204,12 +209,12 @@ function trunk(t,slot,coach,idle,play,style,shift=0){
   const gather=ramp(t,-.87,-.57)*ramp(t,-.21,-.45)
   const coil=coach?0:(high-1.4*low)*gather
   const open=play?play.open-hips*play.body:0
-  const pelvis=hips+5*coil-(coach?moving*18:0)+open
-  const hip=pt(x+.36*sway+(4.3*low**2+shift)*load,y+(coach?moving*2.1:0),z*scale)
+  const pelvis=hips+1.6*rock+5*coil-(coach?moving*18:0)+open
+  const hip=pt(x+.36*sway+(4.3*low**2+shift)*load,y+(coach?moving*2.1:0)-.39*sign-.24*rock,z*scale)
   // The free hip rises with the stride knee. Let it settle as the
   // front leg takes the load and the trailing hip passes over it.
-  const [rock,top,straighten,drop]=style.kneeLift
-  const lift=ramp(t,rock,top)*ramp(t,straighten,drop)
+  const [liftStart,top,straighten,drop]=style.kneeLift
+  const lift=ramp(t,liftStart,top)*ramp(t,straighten,drop)
   const absorb=ramp(t,plant-.115,plant-.01)*ramp(t,-.024,plant+.018)
   const bank=effort*(13*lift-6*absorb-12*kick*ramp(t,0,.115))
   const axis=pt(cos(pelvis)*cos(bank),sin(bank),sin(pelvis)*cos(bank))
@@ -333,9 +338,9 @@ function trunk(t,slot,coach,idle,play,style,shift=0){
 
   // The torso tilts with the arm slot. A low slot has more forward flex
   // and a lower throwing shoulder. The head keeps its gaze on the plate.
-  const lean=tilt+load*(6*high-36*low**1.48)+.62*sway
-  const bend=flex+load*(12*low-6*high)-kick*(1-effort)*48
-  const yawChest=turn*(1-(play?.body??0))+7*coil-(coach?moving*14:0)
+  const lean=tilt-.68*rock+load*(6*high-36*low**1.48)+.62*sway
+  const bend=flex+2.85*sign+.73*rock+load*(12*low-6*high)-kick*(1-effort)*48
+  const yawChest=2.1*rock+turn*(1-(play?.body??0))+7*coil-(coach?moving*14:0)
   const spine=pt(sin(lean),cos(lean)*cos(bend),cos(lean)*sin(bend))
   const flank=pt(cos(lean),-sin(lean)*cos(bend),-sin(lean)*sin(bend))
   const front=cross(flank,spine)
@@ -345,7 +350,9 @@ function trunk(t,slot,coach,idle,play,style,shift=0){
   const head=add(chest,unit(add(spine,up,.22+.43*kick)),9.75)
   return {t,coach,plant,play,hip,driveHip,leadHip,driveKnee,leadKnee,driveAnkle:drive,leadAnkle:lead,
     driveToe:b.toe,driveRight:b.right,leadToe:a.toe,leadRight:a.right,
-    chest,head,shoulder,gloveShoulder,spine,shoulders,breath,coil}
+    chest,head,shoulder,gloveShoulder,spine,shoulders,breath,coil,
+    blink:routine?.blink??0,idleYaw:routine?.yaw??0,idleLift:routine?.lift??0,
+    gripCheck:routine?.glove??0,sign,rock}
 }
 
 // Glove pocket relative to the sternum. Reach toward the target, then
@@ -497,7 +504,9 @@ function gloveReach(distance){
 function field(p,style){
   const {t,gloveShoulder:shoulder,shoulders,spine}=p
   const [x,y,z,u,v,w]=channels(style.fielding,t)
-  const target=pt(x,y+p.breath*.6+3*p.coil,z)
+  const target=pt(x-.75*p.gripCheck-.62*p.rock,
+    y+p.breath*.6+3*p.coil+2.6*p.gripCheck-1.8*p.sign+.71*p.rock,
+    z-1.52*p.gripCheck-.83*p.sign)
   if(p.play){
     target.y+=p.play.body*7+p.play.settle
     target.z+=p.play.body*6
@@ -539,7 +548,7 @@ function field(p,style){
   // Roll the glove around the forearm. An axis tied to the elbow
   // remains defined even when the fingers point at the camera.
   const normal=unit(cross(fore,sub(p.gloveElbow,shoulder)))
-  const twist=-11-12*lead+26*tuck
+  const twist=-11-12*lead+26*tuck+7*p.gripCheck
   const back=add(mul(normal,cos(twist)),cross(fore,normal),sin(twist))
   p.gloveBack=transport(back,fore,unit(sub(p.glove,p.gloveWrist)))
 }
