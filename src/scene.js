@@ -5,6 +5,7 @@ import { pitchLens, projectPitch } from './optics.js'
 import { drawPitcher } from './pitcher.js'
 import { makeBat, renderBat } from './maple.js'
 import { drawBaseball } from './ball.js'
+import { pitchExposure } from './pitchExposure.js'
 import { swingPose, plateScale } from './swing.js'
 import { drawFlight, drawFlightChart, fieldPan } from './flight.js'
 import { grip, gripPose } from './grip.js'
@@ -20,28 +21,6 @@ function releaseRadius(height){
   // An unbounded pixel floor can make the ball shrink mid-flight on
   // smaller displays. Limit the readability boost to 30 percent.
   return Math.max(r,Math.min(2.25,r*1.3))
-}
-
-// Sweep the projected disc back over the shutter interval. The newest
-// sample is the sharp baseball itself, exactly at the simulation time.
-// A distant pitch often grows faster than it moves across the screen.
-function motionTrace(c,to,from,opacity){
-  const travel=Math.hypot(to.x-from.x,to.y-from.y)
-  const visible=travel+from.r-to.r
-  if(visible<.4)return
-  const steps=clamp(Math.ceil(visible),2,12)
-  c.save()
-  c.fillStyle='#fff9e8'
-  // Each exposure covers a fraction of a pixel's time in the disc.
-  // Factor in source-over blending so longer paths don't glow brighter.
-  c.globalAlpha*=1-(1-opacity)**(1/steps)
-  for(let i=0;i<steps;i++){
-    const u=(i+.5)/steps
-    c.beginPath()
-    c.arc(mix(from.x,to.x,u),mix(from.y,to.y,u),mix(from.r,to.r,u),0,2*Math.PI)
-    c.fill()
-  }
-  c.restore()
 }
 
 // Live and close-up views share one perspective and release scale.
@@ -254,7 +233,12 @@ export class Scene extends PitchView {
     const beyondHitter=hitter&&follow&&!contact&&result.flight(game.flightTime).z>1.5+this.contactZ
     if(hitter&&!beyondHitter)drawHitter(c,this,game,now,this.bat)
     let hitBall
+    const prior=pitch===this.previousPitch?this.previousTime:-1
+    this.previousPitch=pitch
+    this.previousTime=t
     if(pitch && t>=0){
+      const rate=game.playbackSpeed??1
+      const trail=this.lens?settings.calibratedTrail:settings.trail
       if(!result && t<pitch.catchTime){
         const position=pitch.position(t)
         const pt=this.project(position,pitch)
@@ -270,13 +254,12 @@ export class Scene extends PitchView {
         c.fillStyle=shadow
         c.fillRect(-1,-1,2,2)
         c.restore()
-        const rate=game.playbackSpeed??1
         const exposure=Math.min(t,.006*rate)
-        const trail=this.lens?settings.calibratedTrail:settings.trail
-        const previous=dt=>this.project(pitch.position(Math.max(0,t-dt)),pitch)
-        if(trail)motionTrace(c,pt,previous(.026*rate),.13)
-        motionTrace(c,pt,previous(exposure),.42)
+        pitchExposure(c,this,pitch,t,prior,rate,trail)
         drawBaseball(c,pt,pitch,t,false,exposure,null,!!this.lens)
+      }
+      if(result&&!result.contact&&prior<pitch.catchTime&&t>=pitch.catchTime){
+        pitchExposure(c,this,pitch,t,prior,rate,false)
       }
       if(follow){
         hitBall=drawFlight(c,this,game)

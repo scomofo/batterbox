@@ -48,6 +48,9 @@ svg { width:1.4rem; height:1.4rem; flex:none; }
   background:linear-gradient(to bottom,#020a1d85,transparent 22%,transparent 72%,#090d1850 85%,#050911bc);
 }
 canvas { z-index:-1; touch-action:none }
+/* Give the moving playfield its own layer so the browser can reuse the
+   stadium and its lighting while the ball approaches. */
+#field { will-change:transform }
 header,.hud { position:absolute; left:var(--side); right:var(--side); display:flex; align-items:center; justify-content:space-between; pointer-events:none; }
 header { top:var(--bottom) }
 header>*, .hud>* { pointer-events:auto; }

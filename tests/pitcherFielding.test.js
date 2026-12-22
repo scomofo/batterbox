@@ -67,3 +67,61 @@ test('a drive up the middle preserves the delivery and returns smoothly to the s
     for(const key of joints)near(distance(ready[key],previous[key]),0)
   }
 })
+
+// A planted cleat must keep its position *and* orientation on the clay.
+// Check both on the live clock, including the return after a long hit.
+function supportingFoot(a,b,leg){
+  const ankle=b[leg+'Ankle']
+  return Math.abs(ankle.y+.07*ankle.z-3)<.001&&
+    distance(a[leg+'Ankle'],ankle)<1e-6&&distance(a[leg+'Toe'],b[leg+'Toe'])<1e-6
+}
+
+test('the walk uphill alternates support and keeps the hips over narrow steps',()=>{
+  const view=Object.assign(new PitchView(),{w:1600,h:900})
+  for(const hand of ['R','L'])for(const coach of [false,true]){
+    const pitch=makePitch({hand,mph:coach?60:95,target:{x:0,y:0},seed:.24})
+    view.configure(defaults,pitch)
+    const at=t=>pitcherFrame(view,{pitch,coach,t},0).p
+    let last=at(.65)
+    const steps=[]
+    for(let ms=655;ms<=2000;ms+=5){
+      const p=at(ms/1000)
+      const rear=supportingFoot(last,p,'drive'),front=supportingFoot(last,p,'lead')
+      assert.ok(rear||front,'lost support at '+ms)
+      assert.ok(Math.abs(p.leadAnkle.x-p.driveAnkle.x)<15)
+      assert.ok(Math.abs(p.leadKnee.x-p.driveKnee.x)<16)
+      assert.ok(Math.abs(p.hip.y-last.hip.y)<.2,'hip bounce at '+ms)
+      if(front!==rear){
+        const stance=front?'lead':'drive'
+        if(stance!==steps.at(-1))steps.push(stance)
+        assert.ok(Math.abs(p.hip.x-p[stance+'Ankle'].x)<7,'weight off support at '+ms)
+      }
+      last=p
+    }
+    assert.deepEqual(steps,['drive','lead','drive'])
+    const ready=at(-Infinity)
+    for(const key of ['hip','head','leadAnkle','driveAnkle','wrist','glove'])near(distance(ready[key],last[key]),0)
+  }
+})
+
+test('the pitcher turns on planted spikes without a lateral shuffle in either direction',()=>{
+  for(const hand of ['R','L'])for(const delay of [-.017,.018])for(const mph of [60,95]){
+    const {pitch,pose}=drive(hand,mph,delay)
+    const at=ms=>pose(ms/1000,{coach:mph===60,resetAt:ms>=2000?pitch.duration+2:null})
+    const first=Math.max(0,Math.ceil(650-pitch.duration*1000))
+    let last=at(first)
+    for(let ms=first+5;ms<3600;ms+=5){
+      const p=at(ms)
+      assert.ok(supportingFoot(last,p,'lead')||supportingFoot(last,p,'drive'),'skating at '+ms)
+      assert.ok(Math.abs(p.leadAnkle.x-p.driveAnkle.x)<18)
+      assert.ok(Math.abs(p.hip.x)<10)
+      for(const leg of ['drive','lead']){
+        const ankle=p[leg+'Ankle'],toe=p[leg+'Toe']
+        const depth=2.8*Math.hypot(toe.x,toe.z)
+        assert.ok(ankle.y+.07*ankle.z+8.12*toe.y>=depth-.02)
+      }
+      last=p
+    }
+    assert.ok(Math.abs(at(1100).play.turn)>80)
+  }
+})

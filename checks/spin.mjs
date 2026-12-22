@@ -1,5 +1,5 @@
 // Compare the visible seams with a long series of short, sharp exposures.
-// Serve just the two renderer modules in memory so no dev server is required.
+// Serve the renderer modules in memory so no dev server is required.
 import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
@@ -9,7 +9,7 @@ try{
   const page=await browser.newPage()
   const origin='http://localhost/'
   await page.route(origin,route=>route.fulfill({body:'<canvas width="80" height="80"></canvas>',contentType:'text/html'}))
-  for(const file of ['ball.js','box.js']){
+  for(const file of ['ball.js','box.js','leather.js']){
     const path=fileURLToPath(new URL('../src/'+file,import.meta.url))
     await page.route(origin+file,route=>route.fulfill({path,contentType:'text/javascript'}))
   }

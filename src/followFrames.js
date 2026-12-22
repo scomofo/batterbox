@@ -50,7 +50,7 @@ export function drawFollow(c,p,lens,aim){
   }
   if(!batch)return false
   batch.paused=true
-  if(t<.10||p.armTime<.09||t>.6||p.step||p.play||key!==batch.key)return false
+  if(t<.10||p.armTime<.09||t>.6||p.play||key!==batch.key)return false
   const frame=batch.frames.get(Math.round(t*120))
   if(!frame)return false
   c.drawImage(frame.bitmap,lens.x+frame.left,lens.y+frame.top,frame.width,frame.height)

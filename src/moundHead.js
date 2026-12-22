@@ -62,8 +62,11 @@ function details(m,cap){
 export function moundHead(m,p,cap){
   const shoulder=unit(sub(p.gloveShoulder,p.shoulder))
   const axis=unit(sub(p.head,p.chest))
-  const yaw=(p.play?.gaze??0)*PI/180
-  const lift=(p.play?.lift??0)*PI/180
+  // Check the footing on the walk uphill, then pick up the catcher
+  // again. Keep the eyes on a live ball until the turn is complete.
+  const glance=smooth(((p.t??0)-.96)/.19)*smooth((1.48-(p.t??0))/.2)
+  const yaw=((p.play?.gaze??0)+9*glance)*PI/180
+  const lift=((p.play?.lift??0)-12*glance)*PI/180
   const side=unit(pt(cos(yaw),.22*shoulder.y,sin(yaw)+.095*shoulder.z+.24*smooth((-shoulder.x-.02)/.42)))
   const nod=smooth(((p.t??0)-.012)/.142)
   const down=unit(cross(side,add(lerp(up,axis,.105+.24*nod),pt(0,0,.044))))

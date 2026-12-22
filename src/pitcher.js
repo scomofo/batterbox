@@ -1,5 +1,6 @@
 import { releasePoint as physicalRelease, BALL_RADIUS, RUBBER_TO_FRONT, MOUND_HEIGHT } from './physics.js'
-import { Mesh,pt,add,cross } from './mesh.js'
+import { Mesh,pt,add,cross,unit,sub,lerp,basis,mul,dot } from './mesh.js'
+import { rotation } from './leather.js'
 import { impactTime } from './box.js'
 import { armRateFor, delivery } from './delivery.js'
 import { sculptUniform } from './moundUniform.js'
@@ -108,7 +109,7 @@ function shadows(c,p,lens){
 // Pack the clay up against the studs. Displace the same small rim at
 // plant and throughout the follow-through, including on replay.
 function scuff(c,p,lens){
-  if(p.t<p.plant||p.play||p.step)return
+  if(p.t<p.plant||p.play)return
   const right=p.leadRight,up=cross(p.leadToe,right)
   const foot=add(add(p.leadAnkle,p.leadToe,6.6),up,-2.94)
   const pressure=Math.max(0,1-Math.max(0,foot.y+.07*foot.z-1)*2)
@@ -152,6 +153,24 @@ function clay(c,p,lens){
   c.restore()
 }
 
+// Before the fingers unload, the leather moves with the hand. Ease
+// out of that frame over the last 9 ms and integrate a linear spin-up
+// so both angle and angular speed meet the airborne cover at release.
+function heldCover(p,pitch,side){
+  const ref=p.releaseGrip
+  const ramp=.009,u=Math.max(0,1+p.t/ramp)
+  const blend=u*u*(3-2*u)
+  const along=unit(lerp(unit(sub(p.ball,p.wrist)),ref.along,blend))
+  const [normal,thumb]=basis(along,lerp(p.throwPalm,ref.normal,blend))
+  const angle=pitch.rpm*Math.PI/60*ramp*(u*u-1)
+  return rotation(pitch,angle).map(([x,y,z])=>{
+    // The renderer mirrors the whole rig for a left-handed throw.
+    const axis=pt(side*x,y,z)
+    const plane=add(mul(along,dot(axis,ref.along)),normal,dot(axis,ref.normal))
+    return add(plane,thumb,dot(axis,ref.thumb))
+  })
+}
+
 // Project the actual release through the selected camera, including a
 // measured extension when available. Do not generate a practice pitch
 // just to draw the player at rest.
@@ -183,13 +202,13 @@ export function pitcherFrame(view,game,now,pan=0){
     // Movement along this ray leaves the projected release tangent fixed.
     velocity.ray=pt(-aim.x/depth,(eye-aim.y)/depth,1)
   }
-  const impact=result?.fair&&result.distance>90?impactTime(pitch):null
-  const tracking=impact!=null?{
+  const impact=!motion&&result?.fair&&result.distance>90&&result.flight?impactTime(pitch):null
+  const tracking=impact!=null&&impact<.94?{
     side:result.sprayAngle<0?side:-side,
     impact,since:t-impact,
     returning:game.resetAt!=null?t-game.resetAt:0
   }:null
-  if(tracking&&!motion&&!coach&&result.flight){
+  if(tracking){
     // The flight uses plate-relative inches in X/Y and feet in Z. The
     // unmirrored rig looks toward +Z, with the rubber at the origin.
     const ball=result.flight(game.flightTime??tracking.since)
@@ -198,7 +217,13 @@ export function pitcherFrame(view,game,now,pan=0){
   }
   const grip=id==='knuckleball'||(motion==='rivera'&&id==='cutter')?id:null
   const armRate=mph==null?undefined:armRateFor(mph,stature)
-  const p=delivery(t,{armSlot,motion,grip,armRate,idle:now/1000,coach,radius:origin.r/scale,aim,velocity,tracking})
+  // Only slow the walk back uphill. The ball, swing and next pitch
+  // stay on their original clocks. A live play has its own return.
+  const walk=tracking?0:Math.max(0,t-.94)
+  const pose=t-.5*(walk-.08*(1-Math.exp(-walk/.08)))
+  const p=delivery(pose,{armSlot,motion,grip,armRate,idle:now/1000,coach,radius:origin.r/scale,aim,velocity,tracking})
+  if(p.releaseGrip&&pitch?.rpm!=null)p.cover=heldCover(p,pitch,side)
+  p.handDetail=!motion&&!grip&&origin.r>=8
   const lens={x:x-pan,y:rubber,scale,side,depth,eye,releaseZ:p.releaseZ}
   return {p,lens,aim}
 }

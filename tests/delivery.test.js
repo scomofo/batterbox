@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Scene } from '../src/scene.js'
 import { makePitch } from '../src/physics.js'
+import { rotation } from '../src/leather.js'
 import { defaults, Practice } from '../src/practice.js'
 import { ROSTER } from '../src/roster.js'
 import { TRACKED } from '../src/statcast.js'
@@ -472,5 +473,128 @@ test('the renderer includes the held ball only between hand break and release',(
       if(mesh.vertices[i+9]===7&&mesh.vertices[i+6]>.95)pearl++
     }
     assert.equal(pearl>0,t>=-.35&&t<0)
+  }
+})
+
+test('the stock throwing hand coasts through release before slowing across the body',()=>{
+  const pitch=makePitch({mph:95,armSlot:55,seed:.23,target:{x:0,y:0}})
+  view.configure({...defaults,camera:'Plate'},pitch)
+  const at=ms=>pitcherFrame(view,{pitch,t:ms/1000},0).p
+  let last=at(-1),slowest=Infinity,speed
+  for(let ms=0;ms<=75;ms++){
+    const p=at(ms)
+    // p.ball tracks the grip point even after the ball itself is in flight.
+    speed=dist(p.ball,last.ball)*1000/17.6
+    if(ms<=20)assert.ok(speed>70,'stalled grip at '+ms+' ms')
+    slowest=Math.min(speed,slowest)
+    assert.ok(speed<slowest+2,'second acceleration at '+ms+' ms')
+    const bend=dot(unit(sub(p.elbow,p.shoulder)),unit(sub(p.wrist,p.elbow)))
+    assert.ok(bend<Math.cos(17*Math.PI/180),'locked elbow at '+ms+' ms')
+    last=p
+  }
+  assert.ok(speed<35)
+})
+
+test('the ball rolls off the stock grip without passing through a finger',()=>{
+  const mesh=new Mesh()
+  for(const hand of ['R','L'])for(const armSlot of [-15,55,90]){
+    const pitch=makePitch({hand,armSlot,mph:95,seed:.23,target:{x:0,y:0}})
+    view.configure({...defaults,camera:'Plate'},pitch)
+    for(let ms=0;ms<=20;ms++){
+      const t=ms/1000
+      const {p,lens}=pitcherFrame(view,{pitch,t},0)
+      // Unproject the live baseball at its measured depth into rig inches.
+      const pos=pitch.position(t),screen=view.project(pos,pitch)
+      const {x,y,eye,side,releaseZ,depth,scale}=lens
+      const z=releaseZ+(pitch.release.z-pos.z)*12/pitch.stature
+      const k=scale*depth/(depth+releaseZ-z)
+      const ball=pt(side*(screen.x-x)/k,eye-(screen.y-y+eye*scale)/k,z)
+      mesh.clear()
+      throwingHand(mesh,p)
+      const v=mesh.vertices
+      let gap=Infinity
+      for(let i=0;i<mesh.count*stride;i+=stride){
+        gap=Math.min(gap,dist(pt(v[i],v[i+1],v[i+2]),ball)-p.radius)
+      }
+      if(!ms)assert.ok(gap<.05,'early separation')
+      assert.ok(gap>-.06,hand+' '+armSlot+'° '+ms+' ms, gap '+gap)
+    }
+  }
+})
+
+test('the held seams meet the angle and spin of the airborne ball in either hand',()=>{
+  const dt=1e-6
+  for(const hand of ['R','L'])for(const armSlot of [-30,55,90])for(const id of ['four-seam','slider']){
+    const pitch=makePitch({hand,id,armSlot,seed:.23,target:{x:0,y:0}})
+    view.configure({...defaults,camera:'Plate'},pitch)
+    const {p,lens}=pitcherFrame(view,{pitch,t:-dt},0)
+    const omega=pitch.rpm*Math.PI/30
+    const expected=rotation(pitch,-omega*dt)
+    for(const [i,axis] of p.cover.entries()){
+      const [x,y,z]=expected[i]
+      near(dist(axis,pt(lens.side*x,y,z))/dt,0,.06)
+    }
+    const held=pitcherFrame(view,{pitch,t:-.23},0).p.cover
+    for(let i=0;i<3;i++){
+      near(length(held[i]),1)
+      near(dot(held[i],held[(i+1)%3]),0)
+    }
+  }
+})
+
+test('the close camera fits the stitched cover and sculpted hand into the pitcher mesh',()=>{
+  const close=Object.assign(Object.create(Scene.prototype),{w:7680,h:4320})
+  const mesh=new Mesh()
+  const pitch=makePitch({mph:95,seed:.23,target:{x:0,y:0}})
+  close.configure({...defaults,camera:'Plate'},pitch)
+  for(const t of [-.12,-.001,0,.018]){
+    const {p}=pitcherFrame(close,{pitch,t},0)
+    assert.ok(p.handDetail)
+    assert.equal(Boolean(p.cover),t<0)
+    buildPitcher(mesh,p)
+    assert.ok(mesh.vertices.subarray(0,mesh.count*stride).every(Number.isFinite))
+    assert.ok(mesh.elements<=mesh.indices.length)
+  }
+})
+
+test('the return to each set position keeps a smooth hip height on the game clock',()=>{
+  const practice=new Practice()
+  for(const profile of filmed){
+    practice.useProfile(profile.id,{blind:false})
+    const pitch=practice.next()
+    view.configure({...defaults,camera:'Plate'},pitch)
+    const at=t=>pitcherFrame(view,{pitch,t},0).p
+    const set=at(-Infinity)
+    let last=at(.97)
+    for(let ms=975;ms<=2000;ms+=5){
+      const p=at(ms/1000)
+      assert.ok(Math.abs(p.hip.y-last.hip.y)<.23,profile.name+' bounced at '+ms)
+      assert.ok(dist(p.head,last.head)<.75,profile.name+' at '+ms)
+      last=p
+    }
+    for(const joint of ['hip','driveAnkle','leadAnkle','driveToe','leadToe']){
+      near(dist(last[joint],set[joint]),0)
+    }
+  }
+})
+
+test('the bare hand clears the thigh as the drive knee passes underneath it',()=>{
+  const mesh=new Mesh()
+  for(const coach of [false,true])for(let ms=800;ms<1400;ms+=5){
+    const pose=delivery(ms/1000,{coach})
+    const hip=pose.driveHip
+    const thigh=sub(pose.driveKnee,hip)
+    const axis=unit(thigh),depth=length(thigh)
+    mesh.clear()
+    throwingHand(mesh,pose)
+    const v=mesh.vertices
+    let closest=Infinity
+    for(let i=0;i<mesh.count*stride;i+=stride){
+      const x=v[i]-hip.x,y=v[i+1]-hip.y,z=v[i+2]-hip.z
+      const along=x*axis.x+y*axis.y+z*axis.z
+      if(along<0||along>depth)continue
+      closest=Math.min(closest,x*x+y*y+z*z-along*along)
+    }
+    assert.ok(closest>5**2,'hand inside the pant leg at '+ms+' ms')
   }
 })

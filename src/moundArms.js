@@ -1,6 +1,7 @@
 // Sculpt in the pitcher's local frame, in inches. Mirror the entire figure
 // only after building the throwing hand, the thumb and the web of the mitt.
 import {pt,add,sub,mul,cross,dot,unit,basis,lerp,mix,stride,bindPart,placePart} from './mesh.js'
+import { stitches } from './leather.js'
 
 const tau=2*Math.PI
 const navy='#13274a', bone='#f6edda', skin='#c78155'
@@ -314,12 +315,13 @@ function section(path,t){
 }
 
 // Soften the knuckles and thumb web where their skin meets the palm.
-// The neutral study can afford a local normal average around each join.
-function softenGrip(m,start){
+// At close range average nearby normals in the heel of the hand.
+function softenGrip(m,start,wrist,along){
   const v=m.vertices,cell=.35,buckets=new Map()
   const key=i=>Math.floor(v[i]/cell)*4096+Math.floor(v[i+1]/cell)*64+Math.floor(v[i+2]/cell)
   for(let i=start*stride;i<m.count*stride;i+=stride){
-    if(v[i+1]>4.65)continue
+    const h=wrist?(v[i]-wrist.x)*along.x+(v[i+1]-wrist.y)*along.y+(v[i+2]-wrist.z)*along.z:v[i+1]
+    if(h>4.65)continue
     const k=key(i)
     if(!buckets.has(k))buckets.set(k,[])
     buckets.get(k).push(i)
@@ -464,6 +466,45 @@ function gripLeather(m,at,r,detailed,cutter){
   }
 }
 
+// Use the same continuous 108-stitch pattern as the airborne ball.
+// At playing distance a single narrow join resolves the visible seam.
+function heldLeather(m,{ball,cover,handDetail:threads,radius:r}){
+  const [a,b,c]=cover
+  const at=([x,y,z])=>add(add(add(ball,a,x*r),b,y*r),c,z*r)
+  m.ball(ball,r,r,r,'#fffefa','ink',null,threads?40:16)
+  const seam=[]
+  for(let i=0;i<stitches.length;i+=threads?1:3){
+    const [center,left,right]=stitches[i]
+    const q=at(center)
+    seam.push(q)
+    if(threads)m.line([at(left),q,at(right)],.021*r,'#ae1d21','ink',5)
+  }
+  seam.push(seam[0])
+  m.line(seam,threads?.011*r:.035*r,'#88252a','ink',4)
+}
+
+// Rounded knuckles and pads for close camera positions. Interpolate
+// along the curved bones and taper each last ring to a rounded tip.
+function fingerDetail(m,path,width,radii,hint){
+  const sections=path.map(({x,y,z},j)=>[x,y,z,width*radii[j]])
+  let center,axes,rad
+  m.grid(18,35,(u,v)=>{
+    const t=v*7
+    if(u===0){
+      const [a,b,c,r]=section(sections,t)
+      center=pt(a,b,c)
+      const from=section(sections,Math.max(0,t-.12)),to=section(sections,Math.min(7,t+.12))
+      const tangent=sub(pt(...to),pt(...from))
+      axes=basis(tangent,hint)
+      rad=t>6?width*radii[6]*Math.sqrt(1.001-(t-6)**2):r
+    }
+    const q=polar(center,axes[0],axes[1],u*tau,rad,rad*.91)
+    const fold=Math.min(Math.abs(t-3),Math.abs(t-5))
+    q.tint=1-.095*ease((3-t)*.4)-.064*bell(2.2*fold)-.115*bell(10*fold)
+    return q
+  },skin,'skin')
+}
+
 export function throwingHand(m,p){
   const {ball,wrist,t=-.12}=p
   const r=p.radius??1.45
@@ -477,39 +518,86 @@ export function throwingHand(m,p){
   const reset=ease((t-.99)/.39)
   const open=unload*(1-.83*relax)*(1-reset)
   if(grip)return pitchGrip(m,p,at,thumb,along,open,ease(t/.041)*(1-reset))
-  const clear=(1-reset)*ease((t+.005)/.036)
-  m.grid(20,palmSections.length-1,(u,v)=>{
-    const [h,width,depth,z]=palmSections[index(v,palmSections)]
+  // In the stock grip the thumb abducts before the ball exits. Keep
+  // the two pressure fingers against the leather until separation,
+  // then extend them on the back of the ball before the palm relaxes.
+  // The pressure release follows the ball clock and the final curl
+  // follows the arm clock, which lags on slower pitches.
+  const clear=(1-reset)*(p.motion?ease((t+.005)/.036):ease(t/.031))
+  const spread=p.motion?0:ease((t+.018)/.021)*(1-ease((t-.003)/.032))
+  const peel=p.motion?0:ease((t+.001)/.011)*(1-ease((time-.008)/.017))
+  // After the pads clear, flex the distal joints first. The middle
+  // finger trails the index slightly as pressure comes off the seam.
+  const curl=ease((time-.008)/.014)
+  const pressure=p.motion?0:ease((t+.38)/.03)*(1-ease((t-.012)/.02))
+  // The ball occupies more of the palm on a smaller rig. Cup the palm
+  // and move the thumb farther out to clear that same ball diameter.
+  const extra=Math.max(0,r-1.45)
+  const angle=(.5+.38*extra)*spread,ct=Math.cos(angle),st=Math.sin(angle)
+  const detail=p.handDetail,start=m.count
+  m.grid(detail?44:20,(palmSections.length-1)*(detail?5:1),(u,v)=>{
+    const [h,width,depth,z]=detail?section(palmSections,v*(palmSections.length-1)):palmSections[index(v,palmSections)]
     const x=Math.cos(tau*u)*width,side=Math.sin(tau*u)
     const tendon=.037*Math.cos(7*x)*ease(h/2)*ease(-side)
-    const q=at(x,h,z*(1-.92*clear)+depth*side+tendon)
+    const arch=(.064+1.6*extra)*pressure*ease((h-2.24)/.96)
+    const q=at(x,h,z*(1-.92*clear)+depth*side+tendon-arch)
     q.tint=1+.86*tendon-.075*bell((h-.12)*3)
+    if(detail&&side>0){
+      const web=bell(8*(x-.63+.18*h))*ease(3-h)
+      const crease=bell(10*(h-2.74-.16*x+.1*x*x))+bell(12*(h-2.06-.27*x))
+      q.tint-=side*(.12*web+.105*crease+.08*bell(18*(h-.13)))
+    }
     return q
   },skin,'skin')
-  m.ball(at(.72,1.58,-.34+.52*clear),.85,1.34,.71,skin,'skin',[thumb,along,palm],10)
+  m.ball(at(.72,1.58,-.34+.52*clear),.85,1.34,.71,skin,'skin',[thumb,along,palm],detail?28:10)
   for(const [i,knuckles] of digits.entries()){
     const path=knuckles.map(([x,y,z],j)=>{
       const reach=j/6
       const s=[1.17,.36,-.52,-1.27,1.05][i]
       const end=[6.95,7.26,6.91,6.1,4.3][i]
       const out=s+reach*(i===4?1.07:s*.39)*(.51+.49*open)
-      const up=mix(knuckles[0][1],end,reach)-reach*reach*(1-open)*(i===4?.28:1.32)
+      const straight=mix(knuckles[0][1],end,reach)
+      const up=straight-reach*reach*(1-open)*(i===4?.28:1.32)
       const across=i===4?.15+.94*reach:reach*reach*(1-open)*1.69
       const size=(r/1.45-1)*ease((y-2.6)/1.38)
-      return at(mix(x*(1+size),out,clear),mix(y+(y-4.5)*size,up,clear),mix(z*(1+size),across,clear))
+      const a=mix(x*(1+size),out,clear),h=mix(y+(y-4.5)*size,up,clear)
+      const d=mix(z*(1+size),across,clear)
+      if(i===4&&spread){
+        // Pivot the whole thumb around its base instead of drawing
+        // the tip on a straight chord through the departing ball.
+        const [x0,y0]=knuckles[0]
+        return at(x0+ct*(a-x0)+st*(h-y0),y0+ct*(h-y0)-st*(a-x0),d)
+      }
+      if(i===2&&spread)return at(a-.25*spread*ease(j/3),h,d)
+      if(i<2&&(pressure||peel)){
+        const arch=(i===1?.14:.05)*pressure*ease(j/2)*(1-ease((j-2)/2))
+        const pad=h-(.1+.19*(r-1.45))*pressure*ease((j-3)/2)
+        const flex=(i?1.26:1.52)*curl
+        const depth=-1.85-.05*reach+flex*reach**2
+        const height=straight-(.42*flex)*reach**3
+        return at(a,mix(pad,height,peel),mix(d-arch,depth,peel*ease(j/2)))
+      }
+      return at(a,h,d)
     })
     path.push(lerp(path[5],path[6],1.35))
-    const axis=path.map((v,j)=>basis(sub(path[Math.min(7,j+1)],path[Math.max(0,j-1)]),i===4?along:thumb))
     const size=i===4?.5:i===3?.34:.406
+    const radii=extension[i===4?0:1],hint=i===4?along:thumb
+    if(detail){
+      fingerDetail(m,path,size,radii,hint)
+      continue
+    }
+    const axis=path.map((v,j)=>basis(sub(path[Math.min(7,j+1)],path[Math.max(0,j-1)]),hint))
     m.grid(10,7,(u,v)=>{
       const j=Math.round(v*7),[x,y]=axis[j]
-      const rad=size*extension[i===4?0:1][j]
+      const rad=size*radii[j]
       const point=polar(path[j],x,y,u*tau,rad,rad*.91)
       point.tint=(j===3||j===5?.9:1)-.1*ease((3-j)*.4)
       return point
     },skin,'skin')
   }
+  if(detail)softenGrip(m,start,wrist,along)
   if(!p.holdingBall)return
+  if(p.cover)return heldLeather(m,p)
   m.ball(ball,r,r,r,'#fffefa','ink',null,16)
   for(const side of [-1,1]){
     const seam=[]

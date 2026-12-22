@@ -63,12 +63,18 @@ const body=[
   [.24,     3,33,53.5,    -55,-62, 60, 10],
   [.35,     4,33, 53,    -43,-46, 50,  8],
   [.48,     2,32, 53,    -24,-24, 33,  6],
-  [.62,    -2,30, 52,      0, -6, 17,  3],
-  [.77,    -4,30, 48,     11,  5, 10,  0],
-  [.95,    -3,31, 40,     34, 24,  5, -1],
-  [1.10,    2,32, 26,     22, 18,  5,  0],
-  [1.31,    0,35,  6,     15, 19,  6,  0],
-  [1.5,     0,36,  3,     18, 23,  5,  0]
+  [.62,    -2,30.6,52,     0, -6,17,  3],
+  [.77,    -4,31.4,50,    10,  4,10,  1],
+  // Rock onto the rear cleat. Keep the hips above the support foot
+  // while the other leg passes underneath on the way up the slope.
+  [.94,  -5.9,31.1,46.8,    14,  7, 6, -1],
+  [1.02,   -7,32.1,42,     9, 10, 5, -2],
+  [1.09, -6.3,33.9,36,    -1, 12, 4, -1],
+  [1.18,   -2,33.1,28,    -8,  8, 4,  1],
+  [1.26,   .4,34.9,20,     1,  4, 5,  1],
+  [1.36, -1.2,34.2,10,    14, 10, 6,  0],
+  [1.43, -1.6,35.8, 5,    19, 17, 5, -1],
+  [1.5,     0,36,   3,    18, 23, 5,  0]
 ]
 
 // Ankle centres and cleat yaw / toe-down pitch. Hold the lead foot
@@ -85,12 +91,14 @@ const stride=[
   [-.175,  4, 3, 58,-14, 8],
   [-.142,  5,-1.27, 61, -5,-4],
   [-.124,  5,-1.27, 61, -5, 0],
-  [.96,      5,-1.27, 61, -5, 0],
-  [1.06,    10, 6, 40, 10,25],
-  [1.164,    7,1.11, 27, 19, 0],
-  [1.32,     7,1.11, 27, 19, 0],
-  [1.402,    7, 6, 13, 16,14],
-  [1.49,     6, 3,  6, 10, 0]
+  [.95,      5,-1.27,61, -5, 0],
+  [1.00,   4.6, 1.5, 59, -3, 8],
+  [1.084,  2.7, 5.1, 40,  1,15],
+  [1.145,  1.9, 3.9, 24,  4,13],
+  [1.174,    2,1.53, 21,  5, 0],
+  [1.37,     2,1.53, 21,  5, 0],
+  [1.425,  3.5, 5.1, 14,  6,10],
+  [1.49,     6,   3,  6, 10, 0]
 ]
 const push=[
   [-1,    -6, 3,  0,-78, 0],
@@ -104,14 +112,13 @@ const push=[
   [.195, -19,43, 25,-37,126],
   [.26,  -19,42, 28,-28,129],
   [.37,  -20,31, 32,-41,99],
-  [.5,   -20,12, 36,-42,58],
-  [.61,  -14,.27, 39,-18, 0],
-  [.788,   -14,.27, 39,-18, 0],
-  [.874,   -13, 5, 33,-18,14],
-  [.96,    -12,1.11, 27,-18, 0],
-  [1.164,  -12,1.11, 27,-18, 0],
-  [1.244,  -10, 6, 14,-48,20],
-  [1.32,    -6, 3,  0,-78, 0]
+  [.5,   -17,12, 36,-36,58],
+  [.62,   -9,.27, 39,-10, 0],
+  [1.19,  -9,.27, 39,-10, 0],
+  [1.23,  -8,3.7, 34, -8,11],
+  [1.28,  -7,5.7, 19,-12,16],
+  [1.335, -6,4.8,  3,-54, 7],
+  [1.36,  -6,  3,  0,-78, 0]
 ]
 
 // Intersect two spheres at a chosen bend plane. No frame history is
@@ -137,23 +144,25 @@ function reachSquared(bend){
   return thigh*thigh+shin*shin+2*thigh*shin*cos(bend)
 }
 
-// On a long fair hit the pitcher finishes over the front leg, then steps
-// out of the lane to watch the play. Ease the pose clock into the balanced
-// finish while the actual ball and the fielding steps keep their own time.
+// Finish the pitch before stepping into the turn. Freeze only the
+// delivery keys while the feet and eyes follow the batted ball.
 function followPlay(t,{impact,since,returning,side,ball}){
-  // Very slow pitches reach the plate as the back cleat has already
-  // begun its recovery step. Let it land before holding the pose.
-  const start=Math.max(.59,impact)
-  const hold=start<.76?Math.max(.72,start+.02):.96
+  const start=Math.max(.6,impact)
+  const hold=Math.min(.95,Math.max(.74,start+.04))
   const span=2*(hold-start)
   const enter=clamp(t-start,0,span)
-  const leave=Math.max(0,returning-.68)
-  const pose=t<=start?t:start+enter*(1-.5*enter/span)+
-    (leave<.18?leave*leave/.36:leave-.09)
+  // After the pivot, spread the uphill steps over the rest of the reset.
+  const leave=Math.max(0,returning-.55)
+  const back=(leave<.12?leave*leave/.24:leave-.06)/.99
+  const pose=t<=start?t:start+enter*(1-.5*enter/span)+(1.5-hold)*back
   const weight=(in0,in1,out0,out1)=>ramp(since,in0,in1)*ramp(returning,out1,out0)
-  const first=weight(.19,.56,.32,.68),second=weight(.5,.88,0,.36)
-  const body=weight(.22,.84,.04,.63)
-  const watch=weight(.12,.55,0,.49)
+  const plant=Math.max(.69-impact,.09)
+  // Leave a brief double support between steps. The front spikes anchor
+  // the first turn and the back ones support the step around to face play.
+  const rear=weight(plant,plant+.265,.29,.55)
+  const front=weight(plant+.295,plant+.56,.01,.26)
+  const body=weight(.18,.845,.02,.55)
+  const watch=weight(.095,.6,0,.49)
   // Leave clearance for a line drive up the middle. A finite turning
   // radius prevents a half-turn in one frame when the ball passes overhead.
   const across=Math.hypot(166,Math.max(0,-side*ball.x+22)),depth=ball.z-49
@@ -164,7 +173,7 @@ function followPlay(t,{impact,since,returning,side,ball}){
   const gaze=turn+side*watch*clamp(bearing-Math.abs(turn),0,65)
   const lift=watch*clamp(elevation,-31,48)
   const settle=body*Math.sin(3.7*since)
-  return {pose,side,first,second,body,open,turn,gaze,lift,settle}
+  return {pose,side,rear,front,body,open,turn,gaze,lift,settle}
 }
 
 function yawed(v,angle){
@@ -172,7 +181,7 @@ function yawed(v,angle){
   return pt(c*v.x-s*v.z,v.y,s*v.x+c*v.z)
 }
 
-function trunk(t,slot,coach,idle,tracking,style,shift=0){
+function trunk(t,slot,coach,idle,play,style,shift=0){
   const [x,y,z,hips,turn,flex,tilt]=channels(style.body,t)
   const plant=plants.get(style)
   let [ax,ay,az,yaw,pitch]=channels(style.stride,t)
@@ -192,12 +201,21 @@ function trunk(t,slot,coach,idle,tracking,style,shift=0){
   // pitch mix so the windup never gives away a hidden pitch selection.
   const gather=ramp(t,-.87,-.57)*ramp(t,-.21,-.45)
   const coil=coach?0:(high-1.4*low)*gather
-  const play=tracking?.play
   const open=play?play.open-hips*play.body:0
   const pelvis=hips+5*coil-(coach?moving*18:0)+open
   const hip=pt(x+.36*sway+(4.3*low**2+shift)*load,y+(coach?moving*2.1:0),z*scale)
   const axis=pt(cos(pelvis),0,sin(pelvis))
   const lead=pt(ax,ay,az*scale),drive=pt(bx,by,bz*scale)
+  const tracks=t>.8&&walks.get(style)
+  if(tracks){
+    const [hx,hy,hz]=channels(tracks.hips,t)
+    const blend=ramp(t,.8,.95)
+    drive.x=channels(tracks.drive,t)[0]
+    if(t>.96)lead.x=channels(tracks.lead,t)[0]
+    hip.x=mix(hip.x,hx+.36*sway,blend)
+    hip.y=mix(hip.y,hy,blend)
+    hip.z=mix(hip.z,hz,blend)
+  }
   lead.y+=4.5*coil
   lead.x-=1.4*coil
   if(coach){
@@ -219,35 +237,31 @@ function trunk(t,slot,coach,idle,tracking,style,shift=0){
     if(ankle===drive)ankle.y=mix(ankle.y,floor,scrape)
   }
 
-  // Clear the sightline for a long batted ball with a two-step shuffle.
-  let step=0
   if(play){
-    const {side,body,first,second,settle}=play
-    // The near foot moves first. Turn each cleat while it is in the air
-    // and plant on the actual slope before shifting weight onto that leg.
-    const shuffle=(foot,sign)=>{
-      const u=side===sign?first:second
-      foot.x=mix(foot.x,-3+side*20+sign*8,u)
-      foot.z=mix(foot.z,49+side*sign*12,u)
-      foot.y=mix(foot.y,3-.07*foot.z,u)+5*Math.sin(Math.PI*u)
-      return u
+    const {side,body,rear,front,settle}=play
+    // Open around the planted leg, taking depth with the turning step
+    // instead of pushing both feet sideways in lockstep. Lift the heel
+    // and turn the cleat before the weight comes back onto the sole.
+    function plantFoot(foot,sign,u){
+      if(!u)return 0
+      const z=(49+side*sign*11)*scale
+      const clearance=1.65+.11*Math.abs(foot.z-z)
+      const swing=Math.sin(Math.PI*u)
+      foot.x=mix(foot.x,-2+side*4+sign*6,u)
+      foot.z=mix(foot.z,z,u)
+      foot.y=3-.07*foot.z+clearance*swing
+      return swing
     }
-    yaw=mix(yaw,-side*61+12,shuffle(lead,1))
-    twist=mix(twist,-side*61-12,shuffle(drive,-1))
-    hip.x+=side*(10*(first+second)+.58*settle)
-    hip.z=mix(hip.z,49,body)
-    hip.y+=2.65*body+.34*settle-1.85*Math.sin(Math.PI*body)
-  }else if(tracking){
-    const travel=Math.min(tracking.since-.14,.74-tracking.returning)
-    const dir=tracking.side
-    step=ramp(travel,0,.74)
-    hip.x+=dir*23*step
-    for(const foot of [drive,lead]){
-      const delay=(foot===lead)===(dir>0)?0:.24
-      const u=ramp(travel,delay,.5+delay)
-      foot.x+=dir*23*u
-      foot.y+=4*Math.sin(u*Math.PI)
-    }
+    const rearLift=plantFoot(drive,-1,rear)
+    const frontLift=plantFoot(lead,1,front)
+    yaw=mix(yaw,-side*61+9,front)
+    twist=mix(twist,-side*61-9,rear)
+    pitch+=8*frontLift
+    roll+=8*rearLift
+    const transfer=rearLift-frontLift
+    hip.x=mix(hip.x,-2+side*4,body)+2.25*transfer+.33*settle
+    hip.z=mix(hip.z,49*scale,body)+(side<0?8*scale*(rear-front):0)
+    hip.y=mix(hip.y,32.7,body)+.32*settle-.8*Math.sin(Math.PI*body)
   }
 
   // Absorb the plant on a flexed knee, then post up over the same
@@ -279,15 +293,31 @@ function trunk(t,slot,coach,idle,tracking,style,shift=0){
   const brace=ramp(t,-.44,-.14)*ramp(t,.95,.68)
   const drivePole=pt(-1+.86*brace,-1.62*kick,.29+.85*ramp(t,-.19,.05)*ramp(t,1.5,1.2)-.77*kick)
   const leadPole=pt(.32-1.42*lift-.25*brace, .27*lift,1-.72*lift)
-  const driveKnee=hinge(driveHip,drive,open?yawed(drivePole,open):drivePole,thigh,shin)
-  const leadKnee=hinge(leadHip,lead,open?yawed(leadPole,open):leadPole,thigh,shin)
+  // Keep the knees tracking over the toes. At the rubber the back foot
+  // turns across the ridge, but the knee stays under the hip.
+  if(style===standard||tracks){
+    const walk=tracks?ramp(t,.8,.96):ramp(t,.56,.82)
+    const aligned=walk*ramp(t,1.48,1.29)
+    drivePole.x=mix(drivePole.x,-.19,aligned)
+    drivePole.z=mix(drivePole.z,1,aligned)
+    leadPole.x=mix(leadPole.x,.06,aligned)
+    const standing=tracks?0:ready
+    drivePole.x=mix(drivePole.x,-.63,standing)
+    drivePole.z=mix(drivePole.z,.86,standing)
+    leadPole.x=mix(leadPole.x,.14,standing)
+  }
+  // The knee follows its own turning cleat, even when the torso has
+  // already opened toward the outfield.
+  const turnKnee=(pole,u)=>play?yawed(pole,.25*open+.75*play.side*61*u):pole
+  const driveKnee=hinge(driveHip,drive,turnKnee(drivePole,play?.rear),thigh,shin)
+  const leadKnee=hinge(leadHip,lead,turnKnee(leadPole,play?.front),thigh,shin)
   const a=shoe(yaw,pitch),b=shoe(twist,roll)
 
   // The torso tilts with the arm slot. A low slot has more forward flex
   // and a lower throwing shoulder. The head keeps its gaze on the plate.
   const lean=tilt+load*(6*high-36*low**1.48)+.62*sway
   const bend=flex+load*(12*low-6*high)-kick*(1-effort)*48
-  const yawChest=turn*(1-(play?.body??0))+7*coil-(coach?moving*14:0)+step*16
+  const yawChest=turn*(1-(play?.body??0))+7*coil-(coach?moving*14:0)
   const spine=pt(sin(lean),cos(lean)*cos(bend),cos(lean)*sin(bend))
   const flank=pt(cos(lean),-sin(lean)*cos(bend),-sin(lean)*sin(bend))
   const front=cross(flank,spine)
@@ -297,7 +327,7 @@ function trunk(t,slot,coach,idle,tracking,style,shift=0){
   const head=add(chest,unit(add(spine,up,.22+.43*kick)),9.75)
   return {t,coach,plant,play,hip,driveHip,leadHip,driveKnee,leadKnee,driveAnkle:drive,leadAnkle:lead,
     driveToe:b.toe,driveRight:b.right,leadToe:a.toe,leadRight:a.right,
-    chest,head,shoulder,gloveShoulder,spine,shoulders,step,breath,coil}
+    chest,head,shoulder,gloveShoulder,spine,shoulders,breath,coil}
 }
 
 // Glove pocket relative to the sternum. Reach toward the target, then
@@ -320,7 +350,8 @@ const fielding=[
   [.29,     7,-8, 0,           -.62,.09,-1],
   [.52,    12,-17,6,           -.07,-1,.13],
   [.8,     12,-24,4,            .15,-1,.07],
-  [1.16,    7,-19,8,          -.47,-.8,.55],
+  [1.11,   11,-21,11,         -.3,-.91,.32],
+  [1.26,    9,-19, 7,         -.45,-.8,.52],
   [1.5,     0,-5,14,          -.25,1,.18]
 ]
 
@@ -356,8 +387,12 @@ const circle=[
   [.5,       -.5,-.86,.09,       -.13,-.98,.14],
   [.61,      -.44,-.89,.06,      -.09,-.94,.33],
   [.77,      -.31,-.94,.04,       .05,-.91,.36],
-  [1.06,     -.22,-.95,.11,       .3,-.88,.56],
-  [1.29,     -.27,-.97,.03,       .63,.02,.79],
+  // Keep the fingers outside the thigh as the knees pass each other,
+  // then flex the elbow to lift the hand in front of the belt.
+  [1.09,     -.29,-.95,-.12,      -.045,-.94,.36],
+  [1.19,     -.32,-.94,.045,      -.07,-.76,.68],
+  [1.28,     -.27,-.96,.1,        .12,-.47,.88],
+  [1.37,     -.24,-.95,.15,      .49,-.12,.8],
   [1.5,      -.29,-.89,.26,       .4,.62,.61]
 ]
 
@@ -366,6 +401,36 @@ const standard={body,stride,push,fielding,circle,split:[-.38,-.30],
 const motions=new Map(Object.entries({
   ryan,martinez,maddux,rivera,johnson,koufax,glavine,halladay,niekro,gibson,sutter,hubbell,hoffman
 }))
+
+// The shared four-step return in the older clips has the same footfall
+// times but different release and set positions. Fit the walk between
+// those anchors without moving either cleat during a planted interval.
+// Crossover finishes have their own footfalls and skip this adjustment.
+function returnTracks(style){
+  const front=style.stride.find(row=>row[0]===.96)
+  const rear=style.push.find(row=>row[0]===.96)
+  if(!front||!rear)return null
+  const [,fx,,fz]=front,[,rx,,rz]=rear
+  const [start]=channels(style.push,.8)
+  const [lead]=channels(style.stride,1.164)
+  const [sx]=channels(style.stride,1.5),[dx]=channels(style.push,1.5)
+  const [hx,hy,hz]=channels(style.body,1.5)
+  const back=clamp(fx-14,rx,rx+14)
+  const next=clamp(lead,back+8,back+12)
+  return {
+    drive:[[.8,start],[.96,back],[1.164,back],[1.32,dx]],
+    lead:[[.96,fx],[1.164,next],[1.32,next],[1.49,sx]],
+    hips:[[.8,...channels(style.body,.8).slice(0,3)],
+      [.96,mix(fx,back,.55),30,(fz+rz)/2],
+      [1.065,back+2.8,32.8,rz+6],
+      [1.164,(back+next)/2,33.6,27],
+      [1.246,next-2.5,34.8,21],
+      [1.32,(next+dx)/2,33.8,14],
+      [1.395,dx+3,35,mix(14,hz,.61)],
+      [1.5,hx,hy,hz]]
+  }
+}
+const walks=new Map(Array.from(motions.values(),style=>[style,returnTracks(style)]))
 
 // The final stride key before release is the first fully planted pose.
 const plants=new Map([standard,...motions.values()].map(style=>
@@ -415,8 +480,7 @@ function gloveReach(distance){
 function field(p,style){
   const {t,gloveShoulder:shoulder,shoulders,spine}=p
   const [x,y,z,u,v,w]=channels(style.fielding,t)
-  const step=style===standard?p.step:0
-  const target=pt(x+step*8,y+p.breath*.6-15*step+3*p.coil,z)
+  const target=pt(x,y+p.breath*.6+3*p.coil,z)
   if(p.play){
     target.y+=p.play.body*7+p.play.settle
     target.z+=p.play.body*6
@@ -548,7 +612,13 @@ function armDirections(style,time,slot){
 // forearm passes the camera. Work relative to the moving shoulder.
 function whip(p,slot,release,velocity,style,stop){
   const time=p.armTime
-  const u=time/stop,weight=ease(u)
+  // The arm coasts through separation. Bias the middle of the return
+  // toward uniform travel without changing either endpoint or tangent.
+  const phase=time/stop
+  const returning=style===standard&&time>0
+  const bias=returning?1.25*ramp(p.armRate,.51,.91):0
+  const factor=1+bias*phase*(1-phase)**2*(1-2*phase)
+  const u=phase*factor,weight=ease(u)
   const edge=armDirections(style,stop,slot)
   const before=armDirections(style,stop-.0001,slot)
   const after=armDirections(style,stop+.0001,slot)
@@ -568,7 +638,7 @@ function whip(p,slot,release,velocity,style,stop){
   const rate=p.t?radial/p.t:0
   const extend=clamp(rate,-limit,limit)*p.t
   const step=add(travel,ray,(extend-radial)/Math.max(.12,dot(ray,axis)))
-  const lead=(1-u)*(1-u),tail=stop*u*u*(u-1)
+  const lead=(1-u)*(1-u)*factor,tail=stop*u*u*(u-1)
   // Interpolate angles along the great circle between poses. A straight
   // chord would pass too close to the shoulder, causing the elbow and
   // hand to rush through the middle of the swing.
@@ -581,8 +651,13 @@ function whip(p,slot,release,velocity,style,stop){
   const pitch=dot(step,normal)*lead/reach+dot(slope,normal)*tail/r
   const tangent=add(mul(axis,Math.cos(sweep)),side,Math.sin(sweep))
   const endAxis=add(mul(tangent,Math.cos(pitch)),normal,Math.sin(pitch))
-  const span=mix(reach,r,weight)+dot(step,axis)*lead+dot(slope,dest)*tail
-  const end=add(p.shoulder,endAxis,shorter(span,straight,.35))
+  // Roll off extension gradually as the elbow approaches straight.
+  // Capping the entire span would freeze the elbow at 16 degrees, then
+  // abruptly fold it as the hand comes across the chest.
+  const delta=dot(step,axis)*lead
+  const stretch=returning?delta/(1+Math.abs(delta)/(straight-reach)):delta
+  const span=mix(reach,r,weight)+stretch+dot(slope,dest)*tail
+  const end=add(p.shoulder,endAxis,returning?span:shorter(span,straight,.35))
   const endPole=unit(add(edge.a,dest,-dot(edge.a,dest)))
   const a=transport(release.pole,axis,endAxis)
   const b=transport(endPole,dest,endAxis)
@@ -624,7 +699,11 @@ function throwingArm(p,slot,release,velocity,style){
   let elbow=add(shoulder,a,upper)
   let end=add(shoulder,off)
   // Start the final turn earlier for a long reach toward home.
-  const stop=time<0?-.034-.026*ramp(release.off.z,12,29):.046
+  // Blend a full-speed throw into the cross-body key at 74 ms.
+  // Low slots and slow arm clocks reach the downward sweep sooner
+  // in arm time. Preserve the original joins for filmed deliveries.
+  const follow=style===standard?.028*ramp(p.armRate,.48,.93)*ramp(slot,-35,10):0
+  const stop=time<0?-.034-.026*ramp(release.off.z,12,29):.046+follow
   const solved=time/stop<1?whip(p,slot,release,velocity,style,stop):
     style!==standard?recover(p,end,elbow):null
   if(solved){
@@ -647,6 +726,13 @@ function throwingArm(p,slot,release,velocity,style){
   p.wrist=add(elbow,fore,lower)
   p.ball=end
   finishHand(p,fore,angle)
+  if(p.holdingBall&&style===standard&&!p.grip){
+    // Reference frame for aligning the held cover to the flight at t=0.
+    const pivot=hinge(release.shoulder,release.ball,release.pole,upper,throwLength)
+    const along=unit(sub(release.ball,pivot))
+    const [normal,thumb]=basis(along,palmHint(0,55-slot))
+    p.releaseGrip={along,normal,thumb}
+  }
 }
 
 // At a 95 mph release the stock rig's shoulder contributes about 17 mph
@@ -660,12 +746,13 @@ export function delivery(t,{armSlot=55,idle=0,coach=false,tracking=null,aim=null
   const slot=clamp(armSlot,-30,90)
   const style=motions.get(motion)??standard
   const release=releaseFrame(slot,coach,aim,style)
-  if(tracking?.ball&&style===standard&&!coach&&tracking.impact<.94){
-    const play=followPlay(t,tracking)
+  let play=null
+  if(tracking?.ball&&style===standard&&tracking.impact<.94){
+    play=followPlay(t,tracking)
     t=play.pose
-    tracking=t>=1.5?null:{play}
+    if(t>=1.5)play=null
   }
-  const p=trunk(clamp(t,style.body[0][0],1.5),slot,coach,idle,tracking,style,release.shift)
+  const p=trunk(clamp(t,style.body[0][0],1.5),slot,coach,idle,play,style,release.shift)
   p.motion=motion
   p.grip=grip
   p.knuckleball=grip==='knuckleball'
