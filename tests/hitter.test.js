@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { hitterPose,cleatPose,rearSpike,projectHitter } from '../src/hitterPose.js'
+import { solePoint } from '../src/sculptLegs.js'
 import { makePitch,evaluateSwing } from '../src/physics.js'
 import { flightPoint } from '../src/flight.js'
 import { defaults } from '../src/practice.js'
@@ -69,6 +70,70 @@ test('grip, arm and leg lengths stay fixed, including low and high targets at ma
         close(length('Ankle','Knee'),16.4)
       }
     }
+  }
+})
+
+test('both cuffs clear the handle through the load, swing and reset',()=>{
+  for(const batter of ['R','L'])for(const [x,y] of [[-8,-11],[0,0],[8,11]]){
+    const game=setup(batter,x,y)
+    let previous
+    for(let ms=-1200;ms<=1050;ms+=2){
+      const t=game.t+ms/1000
+      const {world:w}=hitterPose({...game,t,swing:ms>=-120?game.swing:null,
+        result:ms>=0?game.result:null,resetAt:game.t+.51},t*1000)
+      const bat=unit(sub(w.tip,w.knob))
+      for(const side of ['lead','trail']){
+        const wrist=w[side+'Wrist'],elbow=w[side+'Elbow']
+        close(distance(wrist,w[side+'Hand']),3.16)
+        // Include the far edge of the cuff and the wider knob at the handle end.
+        for(const d of [0,1,2.1]){
+          const p=add(wrist,unit(sub(elbow,wrist)),d)
+          const along=Math.min(33,Math.max(0,dot(sub(p,w.knob),bat)))
+          assert.ok(distance(p,add(w.knob,bat,along))>2,`${side} cuff meets handle at ${ms} ms`)
+        }
+        if(previous)assert.ok(distance(elbow,previous[side+'Elbow'])<1.65,`${side} elbow jumps at ${ms} ms`)
+      }
+      previous=w
+    }
+  }
+})
+
+test('the front knee braces through contact and the head stays down on a low outside pitch',()=>{
+  for(const batter of ['R','L']){
+    const game=setup(batter,0,0)
+    const flex=[]
+    for(let ms=-10;ms<=75;ms+=5){
+      const {leadHip,leadKnee,leadAnkle}=hitterPose({...game,t:game.t+ms/1000}).world
+      flex.push(Math.acos(dot(unit(sub(leadKnee,leadHip)),unit(sub(leadAnkle,leadKnee))))*180/Math.PI)
+    }
+    assert.ok(Math.max(...flex)-Math.min(...flex)<6)
+    const low=setup(batter,batter==='R'?8:-8,-10)
+    const height=ms=>hitterPose({...low,t:low.t+ms/1000}).world.head.y
+    assert.ok(Math.abs(height(90)-height(10))<3)
+  }
+})
+
+test('the front spikes land before the heel and both feet brace without sliding',()=>{
+  for(const batter of ['R','L']){
+    const game=setup(batter,0,0)
+    let planted,rolled=false
+    for(let ms=0;ms<=550;ms+=2){
+      const p=hitterPose({...game,t:ms/1000})
+      const front=solePoint(p,true),rear=solePoint(p,false)
+      const toe=front(7.6,2.8,0),heel=front(-2.2,2.8,0)
+      assert.ok(toe.y<=rearSpike.y+1e-6)
+      if(toe.y>=rearSpike.y-1e-6&&ms>100){
+        planted??=toe
+        close(distance(toe,planted),0,.001)
+        if(heel.y<rearSpike.y-.5)rolled=true
+      }
+      close(distance(rear(7.6,2.8,0),rearSpike),0)
+      if(p.pivot>.99){
+        assert.ok(rear(-2.2,2.8,0).y<rearSpike.y-4)
+        assert.ok(rear(5.9,2.8,0).y>rearSpike.y-.3)
+      }
+    }
+    assert.ok(rolled)
   }
 })
 

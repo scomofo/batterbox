@@ -1,6 +1,6 @@
 import { drawHitter } from './hitter.js'
 import { projectHitter } from './hitterPose.js'
-import { MOUND_HEIGHT, ZONE } from './physics.js'
+import { BALL_RADIUS, MOUND_HEIGHT, ZONE } from './physics.js'
 import { pitchLens, projectPitch } from './optics.js'
 import { drawPitcher } from './pitcher.js'
 import { makeBat, renderBat } from './maple.js'
@@ -15,7 +15,31 @@ const lime = '#c2ff32'
 
 // The same diameter is used in the throwing hand and in the air. Keep the
 // distant ball legible at low resolutions while preserving perspective.
-const releaseRadius=height=>Math.max(2.25,1.45*height/72)
+function releaseRadius(height){
+  const r=BALL_RADIUS*height/72
+  // An unbounded pixel floor can make the ball shrink mid-flight on
+  // smaller displays. Limit the readability boost to 30 percent.
+  return Math.max(r,Math.min(2.25,r*1.3))
+}
+
+// One tapered exposure of the projected path. Use the actual radii at
+// both ends so the blur narrows toward the mound as the ball approaches.
+function motionTrace(c,to,from,opacity){
+  const dx=to.x-from.x,dy=to.y-from.y
+  const length=Math.hypot(dx,dy)
+  if(length<.6)return
+  const nx=-dy/length,ny=dx/length
+  const shade=c.createLinearGradient(from.x,from.y,to.x,to.y)
+  shade.addColorStop(0,'rgba(255,249,232,0)')
+  shade.addColorStop(1,'rgba(255,249,232,'+opacity+')')
+  c.fillStyle=shade
+  c.beginPath()
+  c.moveTo(from.x+nx*from.r,from.y+ny*from.r)
+  c.lineTo(to.x+nx*to.r,to.y+ny*to.r)
+  c.lineTo(to.x-nx*to.r,to.y-ny*to.r)
+  c.lineTo(from.x-nx*from.r,from.y-ny*from.r)
+  c.fill()
+}
 
 // Live and close-up views share one perspective and release scale.
 export class PitchView {
@@ -24,13 +48,14 @@ export class PitchView {
     this.behind=settings.camera!=='Eyes'
     // The park image already includes a raised mound. For releases with
     // heights referenced to plate level, put the zero plane below the rubber.
-    const mound=pitch?.releaseFit?MOUND_HEIGHT:0
+    const mound=pitch?.releaseFit||pitch?.savant?MOUND_HEIGHT:0
     this.lens=settings.camera==='Calibrated'?pitchLens(w,h,settings,mound):null
     const portrait = w/h < .95
     this.ph=Math.min(h*.16,w*.285)
     this.ground=h*(portrait?.458:.552)+mound*this.ph/72
     this.center=this.lens?.center??{x:w/2,y:h*(portrait?.545:this.behind?.622:.653)}
     this.scale=this.lens?.scale??Math.min(h*(portrait?.0094:.0103),w*.018)
+    if(!this.behind)this.scale=plateScale(this)
     // Ease the framing back with the rear cleat. The calibrated lens
     // always uses the screen dimensions entered by the player.
     const back=Math.max(0,-(settings.boxUp??0))
@@ -65,28 +90,29 @@ export class PitchView {
     const start=pitch.release
     const far=this.ph/72
     const t=p.z/start.z
-    const size=scale/Math.max(.44,1+(scale/far-1)*t)
+    const size=scale/Math.max(.06,1+(scale/far-1)*t)
     const mixDepth=t*size/far
     const plateY=this.h*(this.w/this.h<.95?.893:.987)
     // Interpolate by inverse depth, including the catcher's side of the
     // plate. At the plate the radius must also match the barrel camera.
     const radius=releaseRadius(this.ph)
-    const magnification=plateScale(this)*1.45/radius
+    const magnification=plateScale(this)*BALL_RADIUS/radius
     const projected={
       x:w/2 + p.x*size,
       y:center.y - p.y*size + mixDepth*(ground-30*far-center.y),
       ground:mix(plateY,ground,clamp(mixDepth)),
-      r:radius*magnification/Math.max(.44,1+(magnification-1)*t)
+      r:radius*magnification/Math.max(.06,1+(magnification-1)*t)
     }
-    // In the last few feet blend into the same camera as the hitter.
-    // This keeps the ball on the bat even when it meets it behind home.
-    if(this.behind&&this.contactZ&&p.z<6){
-      const u=clamp((6-p.z)/5)
+    // Preserve the park framing at the rubber and the physical 112-inch
+    // hitter lens throughout the box. Ease between them over the approach,
+    // independently of the batter's stance or where contact will occur.
+    if(this.behind&&p.z<start.z){
+      const u=clamp((start.z-p.z)/(start.z-1))
       const k=u*u*(3-2*u)
-      const near=projectHitter({x:p.x,y:-p.y,z:12*Math.max(-4,p.z)})
+      const near=projectHitter({x:p.x,y:-p.y,z:12*p.z})
       projected.x=mix(projected.x,center.x+scale*near.x,k)
       projected.y=mix(projected.y,center.y+scale*near.y,k)
-      projected.r=mix(projected.r,1.45*scale*near.k,k)
+      projected.r=mix(projected.r,BALL_RADIUS*scale*near.k,k)
     }
     return projected
   }
@@ -206,12 +232,14 @@ export class Scene extends PitchView {
     const tilt=settings.mode==='Hard'?(settings.batter==='R'?-1:1)*(swing?(swing.attack-8)/27:game.path)*.47:0
     // A physical-size pitch can be just a few pixels wide at release.
     // Dim the grid before the arm comes through. Hard mode keeps its aim.
-    const fade=this.lens&&settings.fadeGuides&&pitch&&!result?clamp((t+.25)/.15):0
+    const sinceCatch=result&&!result.contact?t-pitch.catchTime:0
+    const fade=settings.fadeGuides&&pitch&&!result?.contact?clamp((t+.25)/.15)*(1-clamp(sinceCatch/.13)):0
+    const showAim=settings.aim&&(!result||settings.mode==='Hard'&&!follow)
     c.save()
     c.globalAlpha=1-.84*fade
-    this.zone(reticle,settings.zone&&!follow,tilt,settings.aim&&!follow&&!fade)
+    this.zone(reticle,settings.zone&&!follow,tilt,showAim&&!fade)
     c.restore()
-    if(fade&&settings.aim&&(settings.mode==='Hard'||fade<1)){
+    if(fade&&showAim&&(settings.mode==='Hard'||fade<1)){
       c.save()
       c.globalAlpha=settings.mode==='Hard'?1:1-fade
       this.zone(reticle,false,tilt,true)
@@ -224,10 +252,11 @@ export class Scene extends PitchView {
     if(hitter&&!beyondHitter)drawHitter(c,this,game,now,this.bat)
     let hitBall
     if(pitch && t>=0){
-      if(!result && t<pitch.duration+.044){
+      if(!result && t<pitch.catchTime){
         const position=pitch.position(t)
         const pt=this.project(position,pitch)
         c.save()
+        c.globalAlpha=clamp(1+position.z/2)
         c.translate(pt.x+pt.r*.74,pt.ground)
         c.scale(pt.r*1.95,pt.r*.46)
         const shadow=c.createRadialGradient(0,0,0,0,0,1)
@@ -235,51 +264,35 @@ export class Scene extends PitchView {
         c.fillStyle=shadow
         c.fillRect(-1,-1,2,2)
         c.restore()
-        // Sample the solved trajectory over a short exposure. Use less
-        // blur in slow motion so seam rotation and late break stay visible.
         const rate=game.playbackSpeed??1
-        const exposure=Math.min(t,.004*rate)
-        const from=this.project(pitch.position(t-exposure),pitch)
-        const blur=Math.hypot(from.x-pt.x,from.y-pt.y)
+        const exposure=Math.min(t,.006*rate)
         const trail=this.lens?settings.calibratedTrail:settings.trail
-        if(trail||blur>1){
-          c.save()
-          c.lineCap='round'
-          const path=(length,steps,opacity)=>{
-            let last=pt
-            for(let i=1;i<=steps;i++){
-              const time=t-length*i/steps
-              const prev=this.project(pitch.position(Math.max(0,time)),pitch)
-              c.beginPath()
-              c.moveTo(last.x,last.y);c.lineTo(prev.x,prev.y)
-              c.lineWidth=1.55*prev.r
-              c.strokeStyle='rgba(255,247,225,'+(opacity*(1-i/(steps+1)))+')'
-              c.stroke()
-              if(time<=0)break
-              last=prev
-            }
-          }
-          if(trail)path(.036*rate,8,.08)
-          if(blur>1)path(exposure,3,.29)
-          c.restore()
-        }
+        const previous=dt=>this.project(pitch.position(Math.max(0,t-dt)),pitch)
+        if(trail)motionTrace(c,pt,previous(.026*rate),.13)
+        motionTrace(c,pt,previous(exposure),.42)
         drawBaseball(c,pt,pitch,t,false,exposure,null,!!this.lens)
       }
       if(follow){
         hitBall=drawFlight(c,this,game)
       }else if(result&&!result.contact&&settings.zone&&game.resolved){
         const marker={...this.plate(pitch.target.x,pitch.target.y),r:Math.max(8,this.scale*1.46)}
+        // A separate pitch-location graphic appears after the catch.
+        // Never rewind the moving baseball to the strike plane.
         c.save()
+        c.globalAlpha=clamp((sinceCatch-.035)/.09)
         c.beginPath()
-        c.arc(marker.x,marker.y,marker.r+3,0,Math.PI*2)
+        c.arc(marker.x,marker.y,marker.r,0,Math.PI*2)
         c.strokeStyle='#0e1823bb'
         c.lineWidth=5
         c.stroke()
         c.strokeStyle=result.strike?'#ffcf4b':lime
         c.lineWidth=2.5
         c.stroke()
+        c.fillStyle=c.strokeStyle
+        c.beginPath()
+        c.arc(marker.x,marker.y,2,0,Math.PI*2)
+        c.fill()
         c.restore()
-        drawBaseball(c,marker,pitch,t,true)
       }
     }
     if(!this.behind&&settings.bat&&this.bat) {

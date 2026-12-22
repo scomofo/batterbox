@@ -266,11 +266,16 @@ function overhead(c,result,d){
   c.restore()
 }
 
-function inset(c,view,result,elapsed,point,opacity){
+function inset(c,view,result,elapsed,point,opacity,settings){
   const {w,h}=view
-  const width=Math.min(w*.94,h*.938,690)
+  // Leave the hips, pivot foot and front leg visible during the finish.
+  // A low grounder or a foul has a separate inset opposite the ball.
+  const beside=settings?.camera==='Plate'&&settings.bat&&w>=950&&w/h>=1.2
+  const width=Math.min(w*(beside?.405:.94),h*.938,690)
   const k=width/500
-  const top=h*(w/h<.95?.65:.735)
+  const margin=Math.min(w*.025,h*.036)
+  const left=beside?(settings.batter==='L'?margin:w-width-margin):(w-width)*.5
+  const top=beside?h-margin-127*k:h*(w/h<.95?.65:.735)
   const end=flightEnd(result)
   const showWall=result.fair&&result.distance>result.wallDistance*.66
   const span=Math.max(60,result.distance,showWall?result.wallDistance+20:0)
@@ -279,7 +284,7 @@ function inset(c,view,result,elapsed,point,opacity){
   const y=height=>102-62*height/peak
   const current=point(elapsed)
   c.save()
-  c.translate((w-width)*.5,top)
+  c.translate(left,top)
   c.scale(k,k)
   c.globalAlpha=opacity
   c.fillStyle='#08121eec'
@@ -397,5 +402,5 @@ export function drawFlightChart(c,view,game){
   }
   const t=clamp(flightTime,end)
   const opacity=clamp(Math.max((elapsed-.26)/.14,(t/end-.44)/.34))
-  if(opacity>0)inset(c,view,result,t,point,opacity)
+  if(opacity>0)inset(c,view,result,t,point,opacity,game.settings)
 }

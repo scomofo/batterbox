@@ -1,4 +1,4 @@
-import { trackedPitch } from './statcast.js'
+import { trackedPitch, savantPitch } from './statcast.js'
 import { impactTime, positionBatter, reachCenter } from './box.js'
 
 // The camera looks from home plate toward the mound. Public x/y are inches
@@ -89,6 +89,7 @@ function interpolate(samples, t, dt) {
  * Pass a numeric seed to reproduce a knuckleball's seam flutter.
  */
 export function makePitch(options = {}) {
+  if(options.savant)return positionBatter(savantPitch(options.savant,PITCHES),options)
   if(options.trackId){
     const tracked=trackedPitch(options.trackId,PITCHES)
     if(tracked)return positionBatter(tracked,options)
@@ -122,7 +123,7 @@ export function makePitch(options = {}) {
     let x = release.x / 12, y = release.y / 12, z = release.z
     let vz = -mph * FPS / Math.hypot(slopeX, slopeY, 1)
     let vx = -vz * slopeX, vy = -vz * slopeY
-    let t = 0
+    let t = 0, ax, ay, az
     while (z > 0) {
       samples?.push({ x: x * 12, y: y * 12, z, t })
       const speed = Math.hypot(vx, vy, vz)
@@ -136,9 +137,9 @@ export function makePitch(options = {}) {
       }
       // Lift is perpendicular to velocity, so it bends the path without
       // adding energy. Only gravity and drag change the ball's speed.
-      const ax = d * vx - mx * vz
-      const ay = d * vy - my * vz - G
-      const az = d * vz + mx * vx + my * vy
+      ax = d * vx - mx * vz
+      ay = d * vy - my * vz - G
+      az = d * vz + mx * vx + my * vy
       const last = z + DT * (vz + az * DT / 2) <= 0
       const dt = last ? 2 * z / (Math.sqrt(vz * vz - 2 * az * z) - vz) : DT
       x += dt * (vx + ax * dt / 2)
@@ -150,7 +151,7 @@ export function makePitch(options = {}) {
       t += dt
     }
     samples?.push({ x: x * 12, y: y * 12, z: 0, t })
-    return { x: x * 12, y: y * 12, t, vx, vy, vz }
+    return { x: x * 12, y: y * 12, t, vx, vy, vz, ax, ay, az }
   }
 
   for (let i = 0; i < 8; i++) {
@@ -167,9 +168,14 @@ export function makePitch(options = {}) {
     if (t <= 0) return { ...release }
     if (t < end.t) return interpolate(samples, t, DT)
     if (t === end.t) return { ...target, z: 0 }
-    // Short follow-through into the catcher's mitt.
+    // Keep the last measured acceleration through the short trip to the
+    // mitt so gravity, drag and break don't switch off at the front edge.
     const dt = t - end.t
-    return { x: target.x + 12 * dt * end.vx, y: target.y + 12 * dt * end.vy, z: dt * end.vz }
+    return {
+      x: target.x + 12 * dt * (end.vx + dt * end.ax / 2),
+      y: target.y + 12 * dt * (end.vy + dt * end.ay / 2),
+      z: dt * (end.vz + dt * end.az / 2),
+    }
   }
 
   return positionBatter({

@@ -1,11 +1,14 @@
 import { distanceLabel, playDistance, sprayLabel } from './flight.js'
 import { $, icon, esc, signed, number } from './icons.js'
 import { MOUND_HEIGHT, PITCHES, ZONE_HEIGHT, makePitch, evaluateSwing } from './physics.js'
+import { gameLibrary, gameLink, gameDrills } from './seasonPanel.js'
+import { seasonByKey } from './seasons.js'
 import { TRACKED } from './statcast.js'
 import { pitchLens, projectPitch } from './optics.js'
 import { ROSTER, AA, BP_COACH } from './roster.js'
 import { pitchCue } from './tips.js'
 import { guide, lesson } from './guide.js'
+import { pitchPair, tunnelMarkup, movePlane } from './tunnel.js'
 import { trajectory } from './trajectory.js'
 import { locations, pitchNames, profileSize, heights } from './practice.js'
 import baseball from './baseball.svg'
@@ -15,7 +18,7 @@ import { BoxPanel, boxMarkup, boxSummary } from './boxPanel.js'
 import './panels.css'
 
 const names={
-  lab:['Pitch lab','focus'],box:['Batter’s box','feet'],
+  seasons:['Game pitches','pulse'],lab:['Pitch lab','focus'],box:['Batter’s box','feet'],
   pitches:['Choose pitch','target'],tune:['Pitch settings','sliders'],settings:['Practice settings','settings'],
   study:['Pitcher profiles','shirt'],roster:['Pitcher profiles','shirt'],aa:['Pitcher profiles','shirt'],controls:['Controls','gamepad'],
   stats:['Session stats','stats'],log:['Pitch history','history'],progress:['Progress','trend'],
@@ -67,9 +70,26 @@ function releaseReadout(p,profile){
 const cameras=[['Plate','Behind home plate'],['Eyes','Batter’s eyes'],['Calibrated','Calibrated']]
 const labLink=()=>link('lab',icon('focus')+' Pitch lab · Statcast & calibration')
 const flightStats=p=>statGrid([['Release',p.mph+' mph'],['Plate',p.plateMph.toFixed(1)+' mph'],
-  ['Extension',p.extension.toFixed(2)+' ft'],['Flight',Math.round(p.duration*1000)+' ms']])
+  p.extension==null?['Distance',p.release.z.toFixed(1)+' ft']:['Extension',p.extension.toFixed(2)+' ft'],['Flight',Math.round(p.duration*1000)+' ms']])
+function seasonOffer(p){
+  const season=seasonByKey(p.profile?.id)
+  return season?`<button class="season-link" data-season="${season.key}">${icon('pulse')}
+    <span>Face the ${season.year} season<small>${number(season.rows.length)} game pitches · Original speeds and locations</small></span>${icon('right')}</button>`:''
+}
+function gameDetails(p){
+  const row=p.savant
+  const legacy=row.reference==='release'
+  const measured=(value,unit)=>value==null?'—':number(value)+unit
+  return desc(`${legacy?'PITCHf/x':'Statcast'} · ${esc(row.date)} · Game ${Number(row.game)} · PA ${Number(row.ab)} · Pitch ${Number(row.no)}`)+
+    statGrid([['Release X',signed(p.release.x)+'″'],['Height',(p.release.y+30).toFixed(1)+'″'],
+      ['Horiz. break',signed(p.breakX)+'″'],['Induced vert.',signed(p.breakY)+'″']])+
+    (legacy?desc('The 2008 export assumes a 6 ft extension. Spin and arm angle are unmeasured. The ball follows the fitted path.'):
+      statGrid([['Effective',measured(row.effective,' mph')],['Spin rate',measured(row.spin,' rpm')],
+        ['Spin axis',measured(row.spinAxis,'°')],['Arm angle',measured(row.arm,'°')]])+
+      desc('Effective speed is Savant’s extension-adjusted value. At 1×, playback follows the fitted travel time. A dash means no measurement.'))
+}
 const timing=r=>r.swung?(r.timingMs===0?'On time':Math.abs(r.timingMs)+' ms '+(r.timingMs>0?'late':'early')):'Take'
-const rosterTabs=view=>tabs(view,{roster:'Hall of Fame',aa:'Double-A',study:'Delivery study'})
+const rosterTabs=view=>tabs(view,{roster:'Hall of Fame',aa:'Double-A',study:'Delivery study',seasons:'Game pitches'})
 const statTabs=view=>tabs(view,{stats:'Session',log:'Pitch history',progress:'Progress'})
 export class Panels {
   constructor(practice,session,refresh,clear,setVolume){
@@ -116,12 +136,13 @@ export class Panels {
       this.guideFromReview=this.el.open&&this.view==='record'
       this.guideRecord=record
     }
-    const inRoster=this.el.open && ['roster','aa','study'].includes(this.view)
+    const inRoster=this.el.open && ['roster','aa','study','seasons'].includes(this.view)
     this.study?.pause()
     this.study=null
     this.box=null
     if(view==='roster' && !inRoster && AA.includes(this.p.profile))view='aa'
     const fromSettings=view==='box'&&this.el.open&&this.view==='settings'
+    this.pair=null
     this.view=view
     const [title,ico]=names[view]
     const back=fromSettings?'settings':view==='guide'&&this.guideFromReview?'record':view==='record'?'log':view==='new'?'stats':null
@@ -129,6 +150,7 @@ export class Panels {
     let content
     switch(view){
       case 'lab':content=this.lab();break
+      case 'seasons':content=rosterTabs(view)+gameLibrary(p.season);break
       case 'box':content=boxMarkup(select('batter','Batting side',p.settings.batter,hands,'<kbd class="box-pad">Y / △</kbd>'));break
       case 'pitches':content=this.pitches();break
       case 'study':content=rosterTabs(view)+studyMarkup(p.profile,p.settings.windup);break
@@ -154,8 +176,9 @@ export class Panels {
       return
     }
     if(view==='study')this.study=new DeliveryStudy(this.el,p.settings.windup)
-    if(view==='tune')this.breaks()
+    if(view==='tune'&&!p.season)this.breaks()
     if(view==='lab')this.previewLens()
+    if(this.pair)movePlane(this.el.querySelector('[data-key=tunnel]'),this.pair)
     if(view==='guide')return this.selectLesson(record?.pitch.id??p.id,false)
     if(this.padMode){
       const tab=inRoster && this.el.querySelector('.tabs .active')
@@ -171,7 +194,7 @@ export class Panels {
     const isAA=view==='aa'
     const roster=isAA?AA:ROSTER
     const coach=this.p.profile===BP_COACH
-    const custom=!this.p.profile&&!this.p.tracked
+    const custom=!this.p.profile&&!this.p.tracked&&!this.p.season
     return `<div class="practice-pitchers">
       <button class="row ${coach?'chosen':''}" data-profile="${BP_COACH.id}" aria-pressed="${coach}">
         ${icon('target')}<span>${BP_COACH.name}<small>${BP_COACH.pitches[0].mph} mph · Down the middle</small></span>${check(coach)}
@@ -188,7 +211,8 @@ export class Panels {
   }
   pitches(){
     const p=this.p
-    return link('tune',icon('sliders')+' Adjust pitch settings')+
+    if(p.season)return gameDrills(p)
+    return seasonOffer(p)+link('tune',icon('sliders')+' Adjust pitch settings')+
       labLink()+
       toggle('blind',p.blind,icon('shuffle')+' Blind Mix')+
       desc('Blind Mix plans 24 pitches at a time and reveals each after it reaches the plate. Choose a pitch below to repeat it.')+
@@ -215,6 +239,7 @@ export class Panels {
         ${desc('Keep your current pitcher. The camera sits 9 ft 4 in behind the plate. Check the line again after resizing.')}
       </section>
       <section>
+        ${gameLink()}
         <h3>Statcast pitches</h3>
         ${desc('Pick a delivery to face it at full speed in calibrated view. Press Enter to throw it again.')}
         ${TRACKED.map(t=>`<button data-track="${t.key}" aria-pressed="${t===p.tracked}" class="row choice ${t===p.tracked?'chosen':''}">
@@ -226,8 +251,8 @@ export class Panels {
   previewLens(){
     const s=this.p.settings
     const w=innerWidth,h=innerHeight
-    const lens=pitchLens(w,h,s,this.p.pitchOptions.releaseFit?MOUND_HEIGHT:0)
-    const sample=this.p.tracked??TRACKED[0]
+    const lens=pitchLens(w,h,s,this.p.pitchOptions.releaseFit||this.p.season?MOUND_HEIGHT:0)
+    const sample=this.p.tracked??(this.p.season?this.p.pitchOptions:TRACKED[0])
     const release=projectPitch(lens,sample.release)
     const arrival=projectPitch(lens,{...sample.target,z:0})
     const fov=Math.round(360/Math.PI*Math.atan(w/(2*lens.focal)))
@@ -241,11 +266,12 @@ export class Panels {
   }
   tune(){
     const p=this.p, opt=p.pitchOptions
+    if(p.season)return gameDrills(p)
     if(p.tracked)return `<h3>Statcast · ${pitchNames[p.id]} · ${p.hand}HP</h3>`+
       flightStats(opt)+`<div id="breaks" class="stat-grid"></div>`+
       desc('This pitch repeats its recorded path and location. Switch to custom pitching to adjust speed, spin, location or release.')+
       labLink()+action('manual','Switch to custom pitching')+link('guide',icon('book')+' Pitch recognition tips')
-    return `<button data-action="pitches" class="row choose"><img src="${baseball}" class="baseball" alt="">${pitchNames[opt.id]}${icon('down')}</button>`+
+    return seasonOffer(p)+`<button data-action="pitches" class="row choose"><img src="${baseball}" class="baseball" alt="">${pitchNames[opt.id]}${icon('down')}</button>`+
       (p.blind?desc('Blind Mix is on. These are settings for a pitch in the mix. Selecting a pitch switches to repeat practice.'):'')+
       range('mph',opt.mph,'Velocity',' mph',45,105)+
       range('rpm',opt.rpm,'Spin rate',' rpm',0,4000,5)+
@@ -275,13 +301,13 @@ export class Panels {
       select('batter','Batting side',s.batter,hands)+
       link('box',icon('feet')+' Batter’s box <small>'+boxSummary(s)+'</small>')+
       select('camera','Camera',s.camera,cameras)+labLink()+
-      (this.p.tracked?'':select('hand','Pitching hand',this.p.hand,hands))+
+      (this.p.tracked||this.p.season?'':select('hand','Pitching hand',this.p.hand,hands))+
       select('windup','Windup to release',s.windup,[[1,'1.0 s'],[1.6,'1.6 s'],[2,'2.0 s'],[2.5,'2.5 s']])+
       select('speed','Pitch playback speed',s.speed,[[1,'Real time'],[.75,'75%'],[.5,'50%'],[.25,'25%']])+
       range('batMph',s.batMph,'Bat speed',' mph',45,90)+
       range('volume',s.volume,'Volume','%',0,100)+
       toggle('umpire',s.umpire,'Umpire voice')+
-      [['auto','Auto pitch every 3.5 seconds'],['tips','Pitch recognition tips'],['vibration','Controller vibration'],['bat','Show hitter and bat'],['gloves','Gloves in first person'],['zone','Strike zone'],['aim','Aim reticle'],['trail','Ball trail · Standard cameras'],['calibratedTrail','Pitch trail · Calibrated camera'],['fadeGuides','Fade guides during calibrated pitches']].map(([k,l])=>toggle(k,s[k],l)).join('')+
+      [['auto','Auto pitch every 3.5 seconds'],['tips','Pitch recognition tips'],['vibration','Controller vibration'],['bat','Show hitter and bat'],['gloves','Gloves in first person'],['zone','Strike zone'],['aim','Aim reticle'],['trail','Ball trail · Standard cameras'],['calibratedTrail','Pitch trail · Calibrated camera'],['fadeGuides','Fade guides during pitches']].map(([k,l])=>toggle(k,s[k],l)).join('')+
       link('tune',icon('sliders')+' Pitch settings')+link('roster',icon('shirt')+' Pitcher profiles')+link('guide',icon('book')+' Pitch recognition tips')+
       audioCredits
   }
@@ -348,18 +374,24 @@ export class Panels {
     const p=makePitch(record.pitch)
     const display=record.pitch.display
     const r=evaluateSwing(p,record.swing)
+    const prior=this.s.records[this.index-1]?.pitch
+    const compare=p.savant&&prior?.savant?.season===p.savant.season
+    const previous=compare?makePitch(prior):null
+    if(compare)this.pair=pitchPair(previous,p)
     return `<h3>#${this.index+1} · ${pitchNames[p.id]} · ${p.mph} mph</h3>
       <div class="verdict">${record.call||r.outcome}</div>`+
       desc(esc(record.pitch.profile)+' · '+p.hand+'HP · '+esc(record.pitch.mode??'Hard')+' · '+timing(r)+' · '+r.description)+
       (record.pitch.boxIn||record.pitch.boxUp?desc('Batter’s box · '+boxSummary(record.pitch)):'')+
+      (p.savant?action('repeatGame','Face this exact pitch again'):'')+
       trajectory(p,r)+
       (r.heightAtWall!=null?desc(`At the ${Math.round(r.wallDistance)} ft fence, the ball was ${r.heightAtWall.toFixed(1)} ft high. The fence is ${r.wallHeight} ft high.`):'')+
       (r.contact?statGrid([['Exit velo',r.exitMph+' mph'],['Launch',r.launchAngle+'°'],[distanceLabel(r),playDistance(r)+' ft'],['Spray',esc(sprayLabel(r.sprayAngle))]]):'')+
-      (p.extension!=null?flightStats(p):'')+
+      flightStats(p)+
       (display?desc(`At ${Number(display.speed)}× the game drew ${Number(display.frames)} pitch frames. Longest gap was ${Number(display.gapMs)} ms.`+
         (display.gapMs>40?' For smoother flight, turn off the hitter in Practice settings.':'')):'')+
       (p.trackId?desc(`The fitted path covers ${p.release.z.toFixed(2)} ft from release to the front of the plate. MLB lists ${Math.round(p.plateTime*1000)} ms, apparently using a fixed starting distance. Arm slot is estimated.`):'')+
-      statGrid([['Spin rate',number(p.rpm)],['Arm slot',p.armSlot+'°'],['Horizontal',signed(p.breakX)+'″'],['Vertical',signed(p.breakY)+'″']])+
+      (p.savant?gameDetails(p):statGrid([['Spin rate',number(p.rpm)],['Arm slot',p.armSlot+'°'],['Horizontal',signed(p.breakX)+'″'],['Vertical',signed(p.breakY)+'″']]))+
+      (compare?tunnelMarkup(previous,p,this.pair):'')+
       desc(pitchCue(p,r))+
       action('replay',r.contact&&!r.fair?'Replay foul · ¼ speed off the bat':'Replay with slow-motion contact','primary')+
       (this.canRecord?.()?action('save','Record replay & save video'):'')+
@@ -383,6 +415,7 @@ export class Panels {
   oninput(el){
     if(this.study)return this.study.input(el)
     const key=el.dataset.key
+    if(key==='tunnel')return movePlane(el,this.pair)
     if(!key)return
     if(this.box)return this.box.update({[key]:el.value})
     const p=this.p
@@ -416,7 +449,14 @@ export class Panels {
     if(el.dataset.study)return this.study.click(el)
     if(el.dataset.lesson)return this.selectLesson(el.dataset.lesson)
     if(a==='guide')return this.show('guide',this.view==='record'?this.s.records[this.index]:null)
-    if(toggle){
+    if(a==='startTunnel'){
+      p.startTunnel()
+      this.clear();this.refresh();this.close()
+    }else if(el.dataset.season||a==='repeatGame'){
+      const row=a==='repeatGame'?(this.view==='guide'?this.guideRecord:this.s.records[this.index])?.pitch.savant:null
+      p.useSeason(row?.season??el.dataset.season,row)
+      this.clear();this.refresh();this.close()
+    }else if(toggle){
       if(toggle==='blind'){p.toggleBlind();this.clear();this.close()}
       else p.settings[toggle]=!p.settings[toggle]
       el.setAttribute('aria-pressed',String(p.settings[toggle]??p.blind))
@@ -432,7 +472,8 @@ export class Panels {
       }
       this.clear();this.refresh();this.close()
     }else if(a==='manual'){
-      p.pickPitch(p.id)
+      if(p.season)p.useProfile(null)
+      else p.pickPitch(p.id)
       this.clear();this.refresh();this.show('tune')
     }else if(pitch||profile||a==='custom'){
       if(pitch)p.pickPitch(pitch)
@@ -491,7 +532,9 @@ export class Panels {
       let next=all[(all.indexOf(el)+dir+all.length)%all.length]
       // Move vertically by a whole row in the two-column pitcher picker.
       // The same controls still work when a phone stacks the cards.
-      if(code<=13 && (this.view==='roster'||this.view==='aa')){
+      if(code===13&&this.view==='study'&&el.closest('.tabs')){
+        next=this.el.querySelector('.study select')
+      }else if(code<=13 && ['roster','aa','seasons'].includes(this.view)){
         const row=all.filter(item=>item.offsetTop===el.offsetTop)
         const adjacent=all[all.indexOf(dir<0?row[0]:row.at(-1))+dir]
         if(adjacent){

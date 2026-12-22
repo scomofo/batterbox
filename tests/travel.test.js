@@ -1,17 +1,17 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Scene } from '../src/scene.js'
-import { PITCHES, makePitch, evaluateSwing } from '../src/physics.js'
+import { BALL_RADIUS, PITCHES, makePitch, evaluateSwing } from '../src/physics.js'
+import { TRACKED } from '../src/statcast.js'
 import { releasePoint } from '../src/pitcher.js'
 import { plateScale } from '../src/swing.js'
 import { flightPoint } from '../src/flight.js'
 
 // Run the real projection without creating a DOM canvas or a WebGL context.
 function view(w,h,behind){
-  return Object.assign(Object.create(Scene.prototype), {
-    w,h,behind,ground:h*.552,ph:h*.16,scale:h*.0103,
-    center:{x:w/2,y:h*(behind?.622:.653)}
-  })
+  const v=Object.assign(Object.create(Scene.prototype),{w,h})
+  v.configure({camera:behind?'Plate':'Eyes'})
+  return v
 }
 const close=(a,b,eps=1e-6)=>assert.ok(Math.abs(a-b)<eps,`${a} vs ${b}`)
 
@@ -45,9 +45,16 @@ for(const behind of [true,false])test(`all incoming pitches mirror smoothly thro
       close(right.y,left.y)
       close(right.r,left.r)
       assert.ok(right.r>previous.r && right.ground>previous.ground)
-      // Inverse radius follows physical depth, even as drag slows the ball.
-      const p=pair[0],depth=p.position(p.duration*frame/60).z/p.release.z
-      close(1/right.r,depth/release.r+(1-depth)/radius)
+      // A regulation radius of break in either axis must move the center
+      // by one visible radius, including through the camera transition.
+      const p=pair[0],pt=p.position(frame/60*p.duration)
+      const edge=camera.project({...pt,x:pt.x+BALL_RADIUS,y:pt.y+BALL_RADIUS},p)
+      close(edge.x-right.x,right.r)
+      close(right.y-edge.y,right.r)
+      if(!behind){
+        const depth=pt.z/p.release.z
+        close(1/right.r,depth/release.r+(1-depth)/radius)
+      }
       previous=right
     }
     for(const pitch of pair){
@@ -67,4 +74,59 @@ for(const behind of [true,false])test(`all incoming pitches mirror smoothly thro
       for(const key of ['x','y','r'])close(after[key],incoming[key],.002)
     }
   }
+})
+
+test('taken pitches arrive at the same mitt depth at their own speeds, including replays',()=>{
+  let last=Infinity
+  for(const spec of [{mph:45},{mph:75},{mph:105},...TRACKED]){
+    const p=makePitch({...spec,seed:.2,boxUp:-12})
+    const extra=p.catchTime-p.duration
+    assert.ok(p.catchTime>p.contactPoint.time)
+    close(p.position(p.catchTime).z,-3.5)
+    if(!p.trackId){
+      assert.ok(extra<last)
+      last=extra
+    }
+    const saved=JSON.parse(JSON.stringify(p))
+    close(makePitch({...saved,catchTime:0}).catchTime,p.catchTime)
+  }
+})
+
+test('stepping up in the box never changes the approach or the flight past the plate',()=>{
+  for(const camera of ['Plate','Eyes','Calibrated']){
+    const p=makePitch({id:'slider',target:{x:8,y:-11},seed:.2})
+    const views=[0,1,8].map(boxUp=>{
+      const v=view(1440,900,true)
+      v.configure({camera,boxUp,screenWidth:60,eyeDistance:60},p)
+      return v
+    })
+    for(let i=0;i<=240;i++){
+      const pt=p.position(p.catchTime*i/240)
+      const reference=views[0].project(pt,p)
+      for(const v of views.slice(1))assert.deepEqual(v.project(pt,p),reference)
+    }
+  }
+})
+
+test('visible size increases through the catch and follows the barrel lens throughout the box',()=>{
+  for(const h of [420,540,720,1080,2160])for(const boxUp of [-12,0,8]){
+    const v=view(h*16/9,h,true)
+    const p=makePitch({mph:105,boxUp})
+    v.configure({camera:'Plate',boxUp},p)
+    let previous=0
+    for(let i=0;i<=400;i++){
+      const pt=p.position(p.catchTime*i/400)
+      const {r}=v.project(pt,p)
+      assert.ok(r>previous)
+      if(pt.z<=1)close(r,BALL_RADIUS*v.scale*112/(112+pt.z*12))
+      previous=r
+    }
+  }
+})
+
+test('slow breaking balls continue to drop and lose speed after crossing the plate',()=>{
+  const p=makePitch({id:'curveball',mph:58,seed:.2})
+  const a=p.position(p.duration), b=p.position((p.duration+p.catchTime)/2), c=p.position(p.catchTime)
+  assert.ok(c.y-b.y<b.y-a.y)
+  assert.ok(c.z-b.z>b.z-a.z)
 })

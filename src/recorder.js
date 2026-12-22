@@ -70,7 +70,7 @@ function scoreboard(pitch, result, credit) {
   c.textAlign = 'right'
   c.fillStyle = 'white'
   c.font = '600 16px Inter, sans-serif'
-  c.fillText(`${pitch.name} · ${pitch.mph} mph · ${pitch.rpm.toLocaleString('en-US')} rpm`, 580, 34, 320)
+  c.fillText(`${pitch.name} · ${pitch.mph} mph · ${pitch.savant&&pitch.savant.spin==null?'Spin unavailable':pitch.rpm.toLocaleString('en-US')+' rpm'}`, 580, 34, 320)
   c.fillStyle = '#ffffff2a'
   c.fillRect(20, 50, 560, 1)
 

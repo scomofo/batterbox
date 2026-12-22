@@ -310,6 +310,49 @@ test('the elbow rotates continuously even as a low arm passes end-on',()=>{
   }
 })
 
+test('the throwing elbow leads the return on both sides from submarine to overhand',()=>{
+  for(const hand of ['R','L'])for(const armSlot of [-30,0,28,55,90]){
+    for(const mph of [45,60,86,95,105]){
+      const pitch=makePitch({hand,armSlot,mph})
+      view.configure({...defaults,camera:'Plate'},pitch)
+      const at=t=>pitcherFrame(view,{pitch,t,coach:mph===60},0)
+      for(let ms=90;ms<=800;ms+=5){
+        const {p,lens}=at(ms/1000)
+        const [s,e,w]=[p.shoulder,p.elbow,p.wrist].map(v=>moundPoint(lens,v))
+        const turn=(e.y-s.y)*(w.x-e.x)-(e.x-s.x)*(w.y-e.y)
+        const bend=dot(unit(sub(p.elbow,p.shoulder)),unit(sub(p.wrist,p.elbow)))
+        const label=hand+' '+armSlot+'° '+mph+' mph at '+ms+'ms'
+        assert.ok(turn*lens.side>0,'projected elbow reversal '+label)
+        assert.ok(bend>Math.cos(70*Math.PI/180)&&bend<Math.cos(15*Math.PI/180),label)
+        assert.ok(p.wrist.y>13,'hand dropped below knee '+label)
+      }
+      const across=at(.18).p,returning=at(.45).p
+      assert.ok(across.wrist.x>across.leadKnee.x&&returning.wrist.x<returning.leadKnee.x)
+    }
+  }
+})
+
+test('the wrist rolls after separation without a second burst of hand speed',()=>{
+  for(const mph of [45,60,86,95,105]){
+    const pitch=makePitch({mph})
+    view.configure(defaults,pitch)
+    const at=t=>pitcherFrame(view,{pitch,t,coach:mph===60},0).p
+    let previous=at(0),flex=0
+    for(let ms=1;ms<=450;ms++){
+      const p=at(ms/1000),fore=unit(sub(p.wrist,p.elbow)),hand=unit(sub(p.ball,p.wrist))
+      near(dot(p.throwPalm,hand),0)
+      near(length(p.throwPalm),1)
+      assert.ok(dot(p.throwPalm,previous.throwPalm)>.99)
+      // Once the pitch has left, p.ball is the virtual grip center.
+      const speed=dist(p.ball,previous.ball)*1000/17.6
+      assert.ok(speed<mph*1.1,mph+' mph pitch, hand at '+speed+' mph after '+ms+'ms')
+      flex=Math.max(flex,Math.acos(Math.min(1,dot(fore,hand)))*180/Math.PI)
+      previous=p
+    }
+    assert.ok(flex>15&&flex<30)
+  }
+})
+
 test('Maddux leads the return with his elbow and keeps the mitt in line with his forearm',()=>{
   const practice=new Practice()
   practice.useProfile('greg-maddux',{blind:false})

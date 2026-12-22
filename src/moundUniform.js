@@ -1,6 +1,6 @@
 // The torso is a continuous set of cloth sections between the belt and
 // the throwing shoulder. All measurements are in the delivery's inches.
-import { pt,add,sub,dot,cross,unit,lerp } from './mesh.js'
+import { pt,add,sub,dot,cross,unit,lerp,mul } from './mesh.js'
 
 const {sin,cos,sqrt,PI}=Math
 const tau=PI*2
@@ -129,9 +129,12 @@ function head(m,p){
   // of the tilt of the shoulders carries through to the ear line.
   const shoulder=unit(sub(p.gloveShoulder,p.shoulder))
   const axis=unit(sub(p.head,p.chest))
-  const side=unit(pt(1,.22*shoulder.y,.095*shoulder.z+.24*smooth((-shoulder.x-.02)/.42)))
+  const yaw=(p.play?.gaze??0)*PI/180
+  const lift=(p.play?.lift??0)*PI/180
+  const side=unit(pt(cos(yaw),.22*shoulder.y,sin(yaw)+.095*shoulder.z+.24*smooth((-shoulder.x-.02)/.42)))
   const nod=smooth(((p.t??0)-.012)/.142)
-  const front=unit(cross(side,add(lerp(up,axis,.105+.24*nod),pt(0,0,.044))))
+  const down=unit(cross(side,add(lerp(up,axis,.105+.24*nod),pt(0,0,.044))))
+  const front=lift?add(mul(down,cos(lift)),cross(down,side),sin(lift)):down
   const top=cross(front,side)
   const at=frame(add(p.head,top,-.64),side,top,front)
   const axes=[side,top,front]

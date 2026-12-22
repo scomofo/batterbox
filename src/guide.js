@@ -1,4 +1,5 @@
 import { makePitch, PITCHES } from './physics.js'
+import { seasonByKey } from './seasons.js'
 import { pitchNames } from './practice.js'
 import { AA, BP_COACH, ROSTER } from './roster.js'
 import { LESSONS } from './tips.js'
@@ -29,18 +30,20 @@ export function guide(practice,id,record){
 // A preview uses a fixed seed and never looks at the Blind Mix sequence.
 function matchup(practice,id,record,compare){
   const saved=record?.pitch?.id===id ? record.pitch : null
+  const season=saved?seasonByKey(saved.savant?.season):practice.season
+  const sample=season?.pitches.find(p=>p.id===id)?.sample
   const profile=saved ? [BP_COACH,...ROSTER,...AA].find(p=>p.name===saved.profile) : practice.profile
   const own=practice.repertoire.some(p=>p.id===id)
-  const options=saved??(practice.tracked?.id===id?practice.tracked:practice.options(id))
+  const options=saved??(sample?{savant:sample}:practice.tracked?.id===id?practice.tracked:practice.options(id))
   const primary=makePitch({...options,seed:options.seed??.5})
   const {hand,armSlot,stature,target,releaseFit}=primary
-  const reference=profile?.pitches.find(p=>p.id===compare)
-  const second=saved?reference:practice.options(compare)
+  const reference=(season??profile)?.pitches.find(p=>p.id===compare)
+  const second=reference?.sample?{savant:reference.sample}:saved?reference:practice.options(compare)
   const other=makePitch({...second,id:compare,hand,armSlot,stature,target,releaseFit,extension:primary.extension,seed:.5})
-  const source=saved ? 'Recorded pitch' : primary.trackId?'Statcast':own ? 'Current settings' : 'Preset'
+  const source=saved ? 'Recorded pitch' : sample?'Season sample':primary.trackId?'Statcast':own ? 'Current settings' : 'Preset'
   const batter=saved?.batter??practice.settings.batter
-  const repeat=primary.trackId||own && (!saved || saved.profile===(practice.profile?.name??'Custom'))
-  return {primary,other,source,batter,repeat,profile:profile?.name,reference}
+  const repeat=primary.savant||primary.trackId||own && (!saved || saved.profile===(practice.profile?.name??'Custom'))
+  return {primary,other,source,batter,repeat,profile:season?season.name+' · '+season.year:profile?.name,reference}
 }
 
 function measure(p,companion,preset){
@@ -48,7 +51,7 @@ function measure(p,companion,preset){
   return `<tr><th scope="row">${companion?
     `<button data-lesson="${p.id}" aria-label="Study ${label}">${label}${icon('open')}</button>`:
     label}${preset?' <small>(preset)</small>':''}</th>
-    <td>${p.mph}</td><td>${number(p.rpm)}</td><td>${Math.round(p.duration*1000)} ms</td></tr>`
+    <td>${p.mph}</td><td>${p.savant&&p.savant.spin==null?'—':number(p.rpm)}</td><td>${Math.round(p.duration*1000)} ms</td></tr>`
 }
 
 export function lesson(practice,id,record){
@@ -60,7 +63,7 @@ export function lesson(practice,id,record){
   const pitcher=profile && source!=='Preset'?profile+' · ':''
   return `<div class="lesson-heading">
       <div><h3 id="lesson-name">${pitchNames[id]}</h3>
-        <div>${pitcher}${p.hand}HP · ${p.trackId?'Est. ':''}${p.armSlot}° slot · ${batter==='L'?'Left':'Right'}-handed batter</div>
+        <div>${pitcher}${p.hand}HP · ${p.savant&&p.savant.arm==null?'Slot unmeasured':(p.trackId?'Est. ':'')+p.armSlot+'° slot'} · ${batter==='L'?'Left':'Right'}-handed batter</div>
       </div>
       <span class="caps">${source}</span>
     </div>
@@ -83,7 +86,7 @@ export function lesson(practice,id,record){
     </div>
     <div class="lesson-drill">
       <div><strong>${icon('target')} Practice drill</strong><p>${drill}</p></div>
-      ${repeat?`<div><button class="primary" ${p.trackId?'data-track="'+p.trackId+'"':'data-pitch="'+id+'"'}>Repeat ${pitchNames[id]}</button>
+      ${repeat?`<div><button class="primary" ${p.savant&&record?.pitch.id===id?'data-action="repeatGame"':p.trackId?'data-track="'+p.trackId+'"':'data-pitch="'+id+'"'}>${p.savant&&record?.pitch.id!==id?'Drill':'Repeat'} ${pitchNames[id]}</button>
         ${practice.blind?'<small>Turns off Blind Mix</small>':''}</div>`:''}
     </div>`
 }

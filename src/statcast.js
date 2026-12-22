@@ -75,6 +75,28 @@ const measurements = [
 const FRONT = 17 / 12 // feet from the back point of the plate
 const wrap = angle => (angle % 360 + 360) % 360
 
+function flightFit(release,target,duration,ax,ay,az){
+  // Express the quadratic through both endpoints with the fitted acceleration.
+  // This pins the plate location exactly despite rounding in the source without
+  // snapping the last frame. Continue the same curve to the catcher's mitt.
+  function position(t) {
+    if (t <= 0) return { ...release }
+    const u = t / duration
+    const bend = t * (t - duration) / 2
+    return {
+      x: (1 - u) * release.x + u * target.x + 12 * ax * bend,
+      y: (1 - u) * release.y + u * target.y + 12 * az * bend,
+      z: (1 - u) * release.z + ay * bend,
+    }
+  }
+  const across = (target.x - release.x) / (12 * duration) + ax * duration / 2
+  const up = (target.y - release.y) / (12 * duration) + az * duration / 2
+  const depth = -release.z / duration + ay * duration / 2
+  const approachAngle = Math.atan2(-up, Math.hypot(across, depth)) * 180 / Math.PI
+  const plateMph = Math.hypot(across,up,depth) * 3600 / 5280
+  return { position, approachAngle, plateMph }
+}
+
 function reconstruct(row) {
   const { key, id, playId, hand, mph, plateMph, rpm, extension, plateTime, armSlot, stature } = row
   const [x, y, z] = row.origin
@@ -98,23 +120,7 @@ function reconstruct(row) {
   }
   const target = { x: row.plate[0] * 12, y: row.plate[1] * 12 - 30 }
 
-  // Express the quadratic through both endpoints with the fitted acceleration.
-  // This pins pX/pZ exactly (the feed's fit differs by < .01 inch) without
-  // snapping the last frame. Continue the same curve to the catcher's mitt.
-  function position(t) {
-    if (t <= 0) return { ...release }
-    const u = t / duration
-    const bend = t * (t - duration) / 2
-    return {
-      x: (1 - u) * release.x + u * target.x + 12 * ax * bend,
-      y: (1 - u) * release.y + u * target.y + 12 * az * bend,
-      z: (1 - u) * release.z + ay * bend,
-    }
-  }
-  const across = (target.x - release.x) / (12 * duration) + ax * duration / 2
-  const up = (target.y - release.y) / (12 * duration) + az * duration / 2
-  const depth = -release.z / duration + ay * duration / 2
-  const approachAngle = Math.atan2(-up, Math.hypot(across, depth)) * 180 / Math.PI
+  const {position,approachAngle}=flightFit(release,target,duration,ax,ay,az)
   // Convert MLB's spin angle (180° backspin) and horizontal break sign to
   // the game's clockwise-from-up, catcher-looking-out convention.
   const effectiveAxis = wrap(180 - row.spinDirection)
@@ -141,5 +147,32 @@ export function trackedPitch(key, presets) {
   return {
     ...preset, ...metadata, release: { ...metadata.release }, target: { ...metadata.target },
     seed: .5, contactModel: 3, position,
+  }
+}
+
+// Savant exports use feet from the back point of home plate. The tested
+// 2008 PITCHf/x rows use v0 at the supplied release plane. Statcast rows
+// use v0 at 50 ft. The importer validates both against the published plate
+// coordinates before we apply the small rounding correction in flightFit.
+export function savantPitch(row,presets){
+  const {id,hand,mph,x,y,z,px,pz,vy,ax,ay,az,moveX,moveZ,spin,spinAxis,arm,stature,rubber}=row
+  const preset=presets.find(p=>p.id===id)
+  const origin=row.reference==='50ft'?50:y
+  const timeAt=depth=>2*(depth-origin)/(vy-Math.sqrt(vy*vy+2*ay*(depth-origin)))
+  const duration=timeAt(FRONT)-timeAt(y)
+  const release={x:12*x,y:12*z-30,z:y-FRONT}
+  const target={x:12*px,y:12*pz-30}
+  const fit=flightFit(release,target,duration,ax,ay,az)
+  // Spin and the generic thrower's slot affect appearance only. A missing
+  // spin observation is never used to infer movement or shown as measured.
+  const slot=Math.atan2(12*z-10-46*stature,Math.max(1,Math.abs(x*12)-rubber-6*stature))
+  const armSlot=arm??Math.max(-30,Math.round(slot*180/Math.PI))
+  const effectiveAxis=wrap(spinAxis==null?Math.atan2(moveX,moveZ)*180/Math.PI:180-spinAxis)
+  const axis=wrap((hand==='L'?-1:1)*effectiveAxis+55-armSlot)
+  return {
+    ...preset,...fit,hand,mph,armSlot,stature,release,target,duration,
+    extension:row.extension,breakX:12*moveX,breakY:12*moveZ,
+    rpm:spin??preset.rpm,effectiveAxis,axis,savant:row,
+    seed:((row.game*13+row.ab*17+row.no*71)%997)/997,contactModel:3,
   }
 }

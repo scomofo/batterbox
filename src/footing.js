@@ -123,9 +123,30 @@ export function drawFooting(c,p,scale){
   scuffs(c,scale,p)
   castShadow(c,p)
   sole(c,solePoint(p,true),p.lift)
-  sole(c,solePoint(p,false),p.pivot)
+  const rear=solePoint(p,false)
+  sole(c,rear,p.pivot)
   const toe=ground(rearSpike.x+p.boxIn,rearSpike.z+p.boxUp)
   soft(c,toe.x-.8,toe.y+.14,4,1.62,'#120a10',.83)
+  // The two front studs rotate about a fixed centre. Their short cuts
+  // stay on the dirt as the lifted heel swings toward the camera.
+  for(const side of [-1,1]){
+    const stud=rear(7.6,2.8,side*1.16)
+    const b=ground(stud.x,stud.z)
+    soft(c,b.x,b.y,.99,.38,'#0d070a',.9)
+    if(!p.pivot)continue
+    const a=ground(rearSpike.x+p.boxIn,rearSpike.z+p.boxUp+side*1.16)
+    c.save()
+    c.globalAlpha*=.78*clamp(4*p.pivot)
+    c.beginPath()
+    c.moveTo(a.x,a.y)
+    c.lineTo(b.x,b.y)
+    c.lineWidth=.28
+    c.strokeStyle='#1c0b0b'
+    c.stroke()
+    c.fillStyle='#ad633e'
+    c.fillRect(b.x-.26*side,b.y-.09,.18,.095)
+    c.restore()
+  }
 }
 
 function kick(c,scale,x,z,t,power){
@@ -166,5 +187,5 @@ export function drawDust(c,p,scale){
   // An early cut forces the lead foot down before the scheduled plant.
   const planted=Math.max(p.sincePlant,p.sinceImpact+.042)
   kick(c,scale,-31+p.boxIn,15+p.boxUp,planted,.84)
-  kick(c,scale,rearSpike.x-1+p.boxIn,rearSpike.z+p.boxUp,p.sinceImpact+.018,1)
+  kick(c,scale,rearSpike.x-1+p.boxIn,rearSpike.z+p.boxUp,p.sinceImpact+.018,.82)
 }

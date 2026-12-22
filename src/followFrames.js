@@ -1,7 +1,7 @@
 import FollowWorker from './follow.worker.js?worker&inline'
 
-// The arm is independent of pitch velocity after 26 ms. Prepare that
-// portion of the finish ahead of time. Never cache the release or ball.
+// After 26 ms the arm needs only its rate, not the launch vector.
+// Prepare that part of the finish ahead of time. Never cache the ball.
 let worker,batch,sent,disabled=false
 function clear(){
   if(batch)for(const {bitmap} of batch.frames.values())bitmap.close()
@@ -31,17 +31,17 @@ function init(){
 
 export function drawFollow(c,p,lens,aim){
   if(disabled||!globalThis.Worker||!globalThis.createImageBitmap)return false
-  const {t,armSlot,coach,motion,grip}=p
+  const {t,armSlot,coach,motion,grip,armRate}=p
   const {scale,side,depth,eye,releaseZ}=lens
   const dpi=Math.min(2,globalThis.devicePixelRatio||1)
-  const key=[motion,grip,armSlot,coach,side,scale,depth,eye,releaseZ,aim.x,aim.y,dpi].join('/')
+  const key=[motion,grip,armSlot,armRate,coach,side,scale,depth,eye,releaseZ,aim.x,aim.y,dpi].join('/')
   if(t<-.08){
     try{
       if(!worker)init()
       if(batch?.key!==key){
         clear()
         const queue=Array.from({length:69},(_,i)=>i+4)
-        batch={key,queue,lens:{...lens,x:0,y:0,dpi},options:{motion,grip,armSlot,coach,aim},frames:new Map()}
+        batch={key,queue,lens:{...lens,x:0,y:0,dpi},options:{motion,grip,armSlot,armRate,coach,aim},frames:new Map()}
       }
       batch.paused=false
       request()
@@ -50,7 +50,7 @@ export function drawFollow(c,p,lens,aim){
   }
   if(!batch)return false
   batch.paused=true
-  if(t<.03||t>.6||p.step||key!==batch.key)return false
+  if(t<.03||t>.6||p.step||p.play||key!==batch.key)return false
   const frame=batch.frames.get(Math.round(t*120))
   if(!frame)return false
   c.drawImage(frame.bitmap,lens.x+frame.left,lens.y+frame.top,frame.width,frame.height)

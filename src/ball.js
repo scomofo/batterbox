@@ -75,13 +75,13 @@ function grain(ctx, radius, [a,b,c]) {
 function seams(ctx, radius, basis, blur) {
   const [a, b, c] = basis
   const line = new Path2D()
-  const laces = new Path2D()
   const detail = !blur && radius >= 7
+  const laces = detail && new Path2D()
   const stride = radius < 14 ? 2 : 1
   const x = ([i,j,k]) => radius * (a[0]*i + b[0]*j + c[0]*k)
   const y = ([i,j,k]) => -radius * (a[1]*i + b[1]*j + c[1]*k)
   let visible = false
-  for (let n = 0; n <= stitches.length; n++) {
+  for (let n = 0; n <= stitches.length; n += blur && radius < 10 ? 3 : 1) {
     const [p, left, right] = stitches[n % stitches.length]
     if (p[0]*a[2] + p[1]*b[2] + p[2]*c[2] <= 0) {
       visible = false
@@ -98,7 +98,7 @@ function seams(ctx, radius, basis, blur) {
     }
   }
 
-  ctx.strokeStyle = blur ? '#ac292347' : '#77352945'
+  ctx.strokeStyle = blur ? '#aa3331bd' : '#77352945'
   ctx.lineWidth = Math.max(.95, radius * .118)
   ctx.stroke(line)
   if (blur) return
@@ -147,14 +147,14 @@ export function drawBaseball(c, pos, pitch, t, marker = false, exposure = .001, 
   leather.addColorStop(.83, '#e1e1dd')
   leather.addColorStop(.96, '#a8b0bc')
   leather.addColorStop(1, '#8a919c')
-  c.shadowColor = '#081322c9'
-  c.shadowBlur = calibrated ? 0 : marker ? 5 : 2.5
+  c.shadowColor = '#08132299'
+  c.shadowBlur = calibrated ? 0 : marker ? 4 : 1.6
   c.shadowOffsetY = calibrated ? 0 : .7
   // A narrow ambient shadow preserves separation over the pitcher's
   // white jersey. Fade it with distance as the leather resolves.
   if(!calibrated && !marker && r<9){
-    c.strokeStyle = 'rgba(12,23,39,'+(.72*Math.min(1,(9-r)/4))+')'
-    c.lineWidth = 1.6
+    c.strokeStyle = 'rgba(12,23,39,'+(.55*Math.min(1,(9-r)/4))+')'
+    c.lineWidth = 1.25
     c.stroke()
   }
   c.fillStyle = leather
@@ -164,16 +164,26 @@ export function drawBaseball(c, pos, pitch, t, marker = false, exposure = .001, 
   c.clip()
   c.lineCap = c.lineJoin = 'round'
 
-  const basis = orientation(angle)
-  if (r >= 12) grain(c, r, basis)
-
-  // A short exposure softens fast spin without blurring the silhouette.
-  if (!marker && Math.abs(speed)*exposure > .05 && r >= 4) {
-    const offset = speed * exposure * .4
-    seams(c, r, orientation(angle - offset), true)
-    seams(c, r, orientation(angle + offset), true)
+  // Integrate over the shutter interval that ends at this frame. At
+  // 2,350 rpm an instantaneous seam would jump 235° per 60 Hz refresh.
+  // Blend into a sharp stitch pattern as spin or playback speed falls.
+  const sweep = marker ? 0 : speed * Math.min(exposure, hit ? pos.seconds : t)
+  const smear = Math.min(1, Math.abs(sweep) * r / 3)
+  const alpha = c.globalAlpha
+  if (smear > 0) {
+    const count = Math.min(r < 5 ? 3 : 9, Math.ceil(Math.abs(sweep) * r * .6))
+    c.globalAlpha = alpha * smear / count
+    for (let i = 0; i < count; i++) {
+      seams(c, r, orientation(angle - sweep * (i + .5) / count), true)
+    }
   }
-  seams(c, r, basis, false)
+  if (smear < 1) {
+    const basis = orientation(angle - sweep * .5)
+    c.globalAlpha = alpha * (1 - smear)
+    if (r >= 12) grain(c, r, basis)
+    seams(c, r, basis, false)
+  }
+  c.globalAlpha = alpha
 
   // The leather and threads share a warm western key and cool stadium rim.
   const key = c.createLinearGradient(-r, -r*.45, r, r*.45)

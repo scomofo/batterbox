@@ -75,12 +75,34 @@ MLB's fitted flight paths provide coordinates at 50 ft from the back point of ho
 
 Every pitch in one mix shares the same origin. Adjusting extension changes depth while keeping the lateral offset and height fixed. Moving the slot slider blends the estimate into the generic arm model. Choosing **Short**, **Regular** or **Tall** switches to the height and slot model. Choose **Restore pitch defaults** to return to the listed height, hand and original slot. The six pitchers who predate tracking use the height and slot model throughout.
 
+## Game pitches
+
+Press **K** or click the right stick, choose **Game pitches**, then select a season. You can also find the same tab in **R**. A generic pitcher throws the recorded pitches at 1× in your current camera. For a physically scaled ball, set up the calibrated view in **Pitch lab** first.
+
+* **Blind Mix** starts at a random point, follows the order of the included pitches across games and loops at season’s end. Your count and swing results belong to your own session. The next pitch stays hidden until the play ends.
+* **P** or **X / □** lets you drill a single pitch type at the different recorded speeds and locations. The menu shows its median speed. **B / ○** switches back to a new blind sequence.
+* Choose **Start with a tunnel pair** in **P** for two consecutive pitches from the same at-bat. The 376 pairs cover two different pitch types, at least one strike, at most 4 inches of separation with 24 ft left, and at least 9 inches of separation at the plate. Blind Mix continues in game order after the pair.
+* **V** opens review. Select **Face this exact pitch again** to keep the same release, speed and path. You can still move in the batter’s box. After two pitches from the same season, drag the **Pitch tunnel** slider to compare the ball centers and milliseconds remaining at the same distance from the plate. The chart uses the catcher’s view. Try **24 ft** and then **0 ft** to see which pitches separate late.
+
+The offline library contains 17,502 regular-season pitches from [Baseball Savant](https://baseballsavant.mlb.com/statcast_search). These are the seasons as recorded, including late-career performances. The adjustable Hall of Fame profiles remain available separately.
+
+| Tracking | Pitchers | Playable pitches |
+| --- | --- | ---: |
+| 2008 PITCHf/x | Randy Johnson, Pedro Martínez, Greg Maddux, Mariano Rivera, Tom Glavine, Roy Halladay, Trevor Hoffman | 12,669 |
+| 2024 Statcast | Paul Skenes, Tarik Skubal | 4,833 |
+
+The [CSV importer](scripts/savant_seasons.py) keeps the release coordinates, fitted velocity and acceleration, plate coordinates, movement and available spin, extension, effective speed and arm angle for each pitch. It skips incomplete or unclassified records, pitchouts, intentional balls and throws that would hit the ground before the mitt. The simulator extrapolates the fit from the front edge of home plate to the catcher. It models the swing, call and outcome independently.
+
+The 2024 data uses velocity at 50 ft as described in the [CSV documentation](https://baseballsavant.mlb.com/csv-docs). For the 2008 exports the velocity fits the recorded plate position when applied at the supplied release plane, 54.5 ft from the back point of home. Those records assume 6 ft of extension and lack measured spin and arm angle. Missing spin uses an illustrative preset for seams and sound only. The trajectory always follows the fitted acceleration. Review distinguishes Savant’s effective speed from the speed at release, speed at the plate and elapsed flight time.
+
+The importer checks each raw fit against the reported release speed and plate location. The largest plate discrepancy in this library is 0.152 inches. The game distributes that rounding correction over the flight so each ball reaches its published location. This checks consistency with the exported model. It cannot establish the tracking system’s real-world accuracy.
+
 ## Pitch lab
 
 1. Choose your window size first. **F** toggles fullscreen. Press **K** or click the right stick.
 2. Set **Game width** to the visible width of the game in centimeters, or adjust it until the green line measures 5 cm. Set **Eyes to screen** to your viewing distance. Both start at 60 cm. Recheck the line after changing zoom, window size or display.
 3. Choose a **Statcast** delivery to face it at 1×, or choose **Use calibrated view** to keep practicing against your current pitcher. Start each pitch normally. The bumpers or **[** and **]** cycle through the eight tracked deliveries. **P** shows the selected pitch and lets you return to custom pitching. Custom and roster pitches in calibrated view have adjustable extension from 3 to 9 ft.
-4. Press **V** after the pitch. Check the release speed, speed at the plate, flight time and number of frames the game drew. Long gaps can make a correctly timed pitch look choppy. For smoother playback on a slow computer, try turning off **Show hitter and bat** in **O**.
+4. Press **V** after a pitch in any camera. Check the release speed, speed at the plate, flight time, number of frames drawn and longest interval between updates. Long gaps can make a correctly timed pitch look choppy. For smoother playback on a slow computer, try turning off **Show hitter and bat** in **O**.
 
 The calibrated camera looks out from 112 inches behind the front of the plate, 39 inches above the ground. The pitcher’s release, ball, zone and contact point share a perspective projection. A 2.9-inch baseball grows in proportion to inverse depth without a minimum size. With a 1280-pixel-wide view and equal screen width and viewing distance, the 105.5 mph pitch grows from 5.0 to 33.1 pixels across. The grid dims before release and the pitch trail starts off. Adjust both in **O**. A flat screen cannot reproduce binocular depth, a batter’s moving viewpoint, or the time between display refreshes. A narrow field of view can crop the hitter or part of the zone.
 
@@ -94,7 +116,7 @@ All three cameras use a 3D pitcher. Watch the hips open while the shoulders stay
 
 During the windup a browser worker can prepare the first part of the follow-through at 120 poses per second. The game always draws the release and the moving ball directly. If a prepared pose is unavailable, the game draws the pitcher directly as well.
 
-Custom and roster deliveries use a 360 Hz physics simulation. Ball position, apparent size and seam rotation follow the pitch clock from the fingertips to the plate. Slow motion shortens the simulated camera exposure. On slow WebGL renderers with worker support the game prepares the hitter’s stride during the windup so the pitch can update independently.
+Custom and roster deliveries use a 360 Hz physics simulation. Ball position, apparent size and seam rotation follow the pitch clock from the fingertips to the mitt. A take or miss travels 42 inches beyond the front edge of the plate before the catch sound. A ring then marks the plate crossing. The simulated shutter samples the rotating seams over six milliseconds at game speed. Slow motion shortens the exposure so the stitches become clearer. Keep **Fade guides during pitches** on for a clear view of the approaching ball. Hard mode keeps the aiming reticle visible. On slow WebGL renderers with worker support the game prepares the hitter’s stride during the windup so the pitch can update independently.
 
 The ball leaves the bat on the next live frame. The first 120 ms of a hit run at the simulated exit speed before long flights gradually speed up. Short grounders skip and roll after first touching the dirt. The ball trail follows the simulated height and distance. The camera fits the arc between contact and the catch, landing point or fence. On a caught ball, the chart shows the catch location and the projected carry to the ground. On narrow displays it pans toward the hit and returns to home plate.
 
@@ -135,5 +157,7 @@ Use Node.js 22.12 or later. Run `npm ci`, then `npm run dev` for development. Ru
 For a browser smoke test after building, run `node checks/play.mjs` with a Playwright Chromium installation, or set `CHROMIUM_PATH` to a local Chromium executable. This test uses simulated controller events on a nested project URL. Set `PAGES_URL` to the served build and run `node checks/hitter.mjs` to check 3D rendering, left and right batter placement and the Canvas fallback. Run `node checks/eyes.mjs` to check both first-person grips and the bat-only setting during a swing. Run `node checks/fouls.mjs` to verify live foul travel, the count and slow replay. Run `node checks/recognition.mjs` to check pitch comparisons, controller navigation and Blind Mix. Run `node checks/keyboard.mjs`, `node checks/profiles.mjs`, `node checks/pages.mjs` and `node checks/umpire.mjs` for keyboard play, pitcher selection, layouts, spoken calls and replay counts.
 
 Run `node checks/box.mjs` to check batter positioning and saved replays. Run `node checks/study.mjs` to exercise the delivery viewer and roster controls. Run `node checks/delivery.mjs` to compare the pitcher’s motion with and without a worker. Run `node checks/calibration.mjs` against the served build to compare canvas positions and radii with the tracking fit on the browser clock. It also checks the calibrated contact frame, recorded timings, controller input and replay persistence.
+
+Run `node checks/seasons.mjs` with `PAGES_URL` set to a served build to check offline practice, hidden pitches, single-type drills, the tunnel and exact repeats. To regenerate [the embedded season data](src/seasons.json), run `python3 scripts/savant_seasons.py --cache /tmp/batterbox-csv`. This reuses local files named `<pitcher ID>-<year>.csv` and downloads missing exports with curl. The normal build already includes the data.
 
 The build embeds font and icon license notices in the page. The stadium artwork is included in the source package.

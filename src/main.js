@@ -123,20 +123,28 @@ function showCamera(){
   const calibrated=game.settings.camera==='Calibrated'
   root.dataset.hitter=game.settings.camera==='Plate'&&game.settings.bat?game.settings.batter:''
   root.classList.toggle('calibrated',calibrated)
-  $('#lab span').textContent=calibrated?'Calibrated · '+(replay?game.playbackSpeed:settings.speed)+'×':'Pitch lab'
+  const speed=replay?game.playbackSpeed:settings.speed
+  $('#lab span').textContent=(calibrated?'Calibrated':'Pitch lab')+(calibrated||speed!==1?' · '+speed+'×':'')
 }
 function refresh(){
   const pitch=practice.pitchOptions
   const blind=practice.blind
   showCamera()
-  $('#profileName').textContent=practice.tracked?'Statcast '+pitch.hand+'HP':practice.profile?.name||'Custom '+practice.hand+'HP'
+  const season=practice.season
+  const recorded=practice.tracked||season
+  const varies=season&&!practice.fixed
+  $('#roster strong').textContent=season?'Game pitches · '+season.year:'Choose pitcher'
+  $('#profileName').textContent=season?season.name:practice.tracked?'Statcast '+pitch.hand+'HP':practice.profile?.name||'Custom '+practice.hand+'HP'
   $('#mix').setAttribute('aria-pressed',String(blind))
   $('#pitchName').textContent=blind?'Hidden pitch':pitchNames[pitch.id]
-  $('#mph').textContent=blind?'—':pitch.mph
-  $('#rpm').textContent=blind?'—':number(pitch.rpm)
-  $('#slotLabel').textContent=practice.tracked?'To plate':'Arm slot'
-  $('#armSlot').textContent=practice.tracked?Math.round(pitch.duration*1000)+' ms':pitch.armSlot+'°'
-  $('#attributes').setAttribute('aria-label',practice.tracked?'Tracked pitch details':'Adjust velocity, spin rate and arm slot')
+  const drill=varies&&!blind?season.pitches.find(group=>group.id===pitch.id):null
+  $('#mph').textContent=blind?'—':drill?drill.mph.toFixed(1):pitch.mph
+  $('#rpm').textContent=blind||varies||season&&pitch.savant.spin==null?'—':number(pitch.rpm)
+  $('#attributes small').textContent=varies&&!blind?'Median':'Release'
+  $('#slotLabel').textContent=varies?'Source':recorded?'To plate':'Arm slot'
+  $('#armSlot').textContent=varies?season.year:recorded?Math.round(pitch.duration*1000)+' ms':pitch.armSlot+'°'
+  $('#attributes').setAttribute('aria-label',recorded?'Tracked pitch details':'Adjust velocity, spin rate and arm slot')
+  $('#mix').title=season?'Hide a sequence from the season (B)':'Hide a randomized pitch sequence (B)'
   root.classList.toggle('blind',blind)
   const simple=settings.mode==='Simple'
   $('#simple').setAttribute('aria-pressed',simple)
@@ -233,10 +241,8 @@ function start(){
   game.pitch=practice.next()
   game.pitch.mode=settings.mode
   game.pitch.camera=settings.camera
-  if(settings.camera==='Calibrated'){
-    game.pitch.display={speed:settings.speed,frames:0,gapMs:0}
-    lastPitchFrame=0
-  }
+  game.pitch.display={speed:settings.speed,frames:0,gapMs:0}
+  lastPitchFrame=0
   game.result=game.swing=null
   game.t=deliveryTime(-settings.windup,settings.windup,game.pitch.motion)
   if(settings.mode==='Simple'||(lastInput==='pad'&&!pad.moving)) game.aim={x:0,y:0}
@@ -370,8 +376,8 @@ function complete(){
     <p>${timing}${detail?' · '+detail:''}</p>
     ${r.contact?`<div class="contact">${metric('Exit velo',r.exitMph+' mph')}${metric('Launch',r.launchAngle+'°')}${metric(distanceLabel(r),playDistance(r)+' ft')}</div>`:''}
     ${wall?`<p class="wall-read">${wall}</p>`:''}
-    <p class="reveal">${pitchNames[pitch.id]} · ${pitch.mph} mph · ${number(pitch.rpm)} rpm</p>
-    ${game.settings.camera==='Calibrated'||pitch.trackId?`<p class="arrival">${pitch.plateMph.toFixed(1)} mph at plate · ${Math.round(pitch.duration*1000)} ms flight</p>`:''}
+    <p class="reveal">${pitchNames[pitch.id]} · ${pitch.mph} mph · ${pitch.savant&&pitch.savant.spin==null?'Spin unavailable':number(pitch.rpm)+' rpm'}</p>
+    ${game.settings.camera==='Calibrated'||pitch.trackId||pitch.savant?`<p class="arrival">${pitch.plateMph.toFixed(1)} mph at plate · ${Math.round(pitch.duration*1000)} ms flight</p>`:''}
     <button id="review">${icon('pulse')} Flight &amp; replay ${icon('right')}</button>`
   $('#review').onclick=()=>{
     panels.index=session.records.indexOf(record)
@@ -434,7 +440,7 @@ function frame(now){
           released=true
           audio.pitch(Math.max(.01,game.pitch.duration-game.t)/game.playbackSpeed,game.pitch.mph,game.pitch.rpm)
         }
-        const end=game.connects?impactTime(game.pitch):game.pitch.duration+.035
+        const end=game.connects?impactTime(game.pitch):game.pitch.catchTime
         if(game.t>=end)atPlate(now)
       }
     }

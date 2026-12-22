@@ -39,7 +39,7 @@ function waistband(m,waist){
 // the shoe's length and the pivot in all three directions.
 const last=[
   // length, half width, upper, outsole
-  [-3,.06,.22,.58],[-2.77,1.19,-1.12,2.29],[-2.2,1.66,-1.32,2.47],
+  [-3,.006,-.72,2.08],[-2.77,1.19,-1.12,2.29],[-2.2,1.66,-1.32,2.47],
   [-1.15,1.78,-1.25,2.48],[.3,1.72,-.96,2.44],[1.5,1.72,-1.22,2.25],
   [2.6,1.73,-1.39,2.14],[3.65,1.87,-.77,2.33],[4.68,2.06,-.11,2.45],
   [5.9,2.17,.26,2.44],[7.15,2.03,.34,2.4],[8.22,1.68,.53,2.22],
@@ -47,12 +47,23 @@ const last=[
 ]
 export function solePoint(p,lead){
   const pose=cleatPose(p.pivot)
-  const yaw=lead?.27+p.stride*.34:Math.acos(pose.width)
-  const pitch=lead?p.lift*.19:pose.angle
+  const yaw=lead?p.frontYaw:Math.acos(pose.width)
+  const pitch=lead?p.frontPitch:pose.angle
   const f=forward(yaw), c=Math.cos(pitch),s=Math.sin(pitch)
   const x=add(mul(f,c),down,s),y=add(mul(down,c),f,-s),z=lateral(yaw)
   const ankle=lead?p.world.leadAnkle:p.world.trailHeel
-  return at(ankle,x,y,z)
+  const rigid=at(ankle,x,y,z)
+  if(lead||!pitch)return rigid
+  // The cleat bends across the ball of the foot. Roll the heel up with
+  // the ankle and let the front stud plate settle toward the dirt. Use the
+  // same deformation for the upper, outsole, seams and studs.
+  const flat=at(rigid(7.6,2.8,0),f,down,z)
+  return (l,h,w)=>{
+    const q=rigid(l,h,w)
+    if(l<=.5)return q
+    const t=Math.min(1,(l-.5)/6.45)
+    return lerp(q,flat(l-7.6,h-2.8,w),.72*t*t*(3-2*t))
+  }
 }
 function cleat(m,p,lead){
   const shoe=solePoint(p,lead)
@@ -80,6 +91,14 @@ function cleat(m,p,lead){
     q.tint=.92-.26*ca
     return q
   },navy,'rubber')
+  // The rounded back of the heel becomes visible as the foot turns.
+  function counter(a,v,pad=0){
+    const r=1-.15*(2*v-1)**4
+    return shoe(-2.17-(.98+pad)*Math.cos(a)*r,-1.04+2.75*v,
+      (1.77+pad)*Math.sin(a)*r)
+  }
+  m.grid(10,6,(u,v)=>counter(2.2*u-1.1,v),blue,'leather',false)
+  m.grid(10,2,(u,v)=>counter(2.2*u-1.1,.295+.205*v,.026),red,'leather',false)
   for(const sign of [-1,1]){
     // Reinforcement panel wraps heel and rises around eyelets.
     m.grid(9,4,(u,v)=>{

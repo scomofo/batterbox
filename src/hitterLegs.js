@@ -38,14 +38,14 @@ function clay(c,x,y,w,h,strength){
   c.restore()
 }
 
-function cleat(c,a,lift,stride,near){
+function cleat(c,a,p,near){
   c.save()
   c.translate(a.x,a.y)
   // As the rear heel comes up the toe points into the field. Preserve
   // a full-width heel while foreshortening the length of the outsole.
-  const heel=cleatPose(lift)
-  c.scale(a.k*(near?heel.width:.91-.23*stride),a.k)
-  c.rotate(near?heel.angle:-.08*stride)
+  const heel=cleatPose(p.pivot)
+  c.scale(a.k*(near?heel.width:Math.cos(p.frontYaw)),a.k)
+  c.rotate(near?heel.angle:p.frontPitch-.08*p.stride)
   const white=light(c,0,-1.6,0,2.7,flannel)
   draw(c,'M-2.5 2.3L-2.4 3H-1.6L-1.4 2.3M-.6 2.3L-.5 3H.1L.3 2.3M3.5 2.2L3.7 3H4.5L4.6 2.2M6.8 2L7 2.8H7.6L7.8 1.8',navy)
   draw(c,'M-2.7 -1.3Q-.6 -.2 1.8 -1.6L3.5 -1.4Q5 .1 6.9 .23Q9.4 .48 8.9 1.98Q8.1 2.76 3.6 2.56Q1.8 2 .6 2.58L-2.72 2.56Q-3.1 1.5 -2.7 -1.3Z',white,navy,.12)
@@ -75,8 +75,7 @@ function bone(c,a,b,size,fn){
 
 function trouser(c,hip,knee,ankle,near,p){
   const colors=near?flannel:shade
-  const lift=clamp(p.pivot)
-  cleat(c,ankle,lift,clamp(p.stride),near)
+  cleat(c,ankle,p,near)
   bone(c,knee,ankle,15,()=>{
     const g=light(c,-3,0,3,0,colors)
     draw(c,'M-2.68 -1.8Q-3.55 -.8 -2.92 .61L-3.17 2.1Q-3.41 4.4 -2.91 6.22L-2.57 9.7L-2.86 11.62L-2.42 12.13L-2.79 13.39L-2.37 14.11L-2.54 14.78Q-1 15.84 2.36 15.13L2.25 14.3L2.73 13.48L2.31 12.2Q2.29 11.65 2.65 11.12Q1.88 9.37 2.38 7.96Q2.94 4.8 2.77 3.85L2.64 2.9L3.05 1.5L2.78 -1.57Z',g)

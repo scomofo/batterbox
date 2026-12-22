@@ -30,8 +30,7 @@ function angleAt(keys,t,component) {
     dt*u*(1-u)*((1-u)*tangent(i)-u*tangent(i+1))
 }
 
-// The barrel and ball are much closer to the batter's eye than the
-// strike-zone guide. They share this magnification at contact.
+// The ball, barrel and strike-zone guide share one scale at contact.
 export const plateScale=view=>view.behind?view.scale:Math.min(view.h*.0205,view.w*.026)
 
 export function swingPose(view, game, now) {

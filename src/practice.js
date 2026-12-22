@@ -1,4 +1,5 @@
 import { PITCHES, makePitch } from './physics.js'
+import { seasonByKey, tunnelStarts } from './seasons.js'
 import { TRACKED } from './statcast.js'
 import { ROSTER, AA, BP_COACH } from './roster.js'
 import { boxPosition, reachCenter } from './box.js'
@@ -43,6 +44,8 @@ function location(index) {
 // the pre-pitch UI. Sliders and preview analytics always use a manual selection.
 export class Practice {
   constructor(){
+    this.season=null
+    this.fixed=null
     this.profile=null
     this.tracked=null
     this.blind=false
@@ -66,6 +69,7 @@ export class Practice {
     try{localStorage.setItem('batterbox.options',JSON.stringify(this.settings))}catch{}
   }
   useProfile(id,{blind=true}={}){
+    this.season=this.fixed=this.preview=null
     this.tracked=null
     const profile=[BP_COACH,...ROSTER,...AA].find(p=>p.id===id)??null
     this.profile=profile
@@ -77,6 +81,39 @@ export class Practice {
     this.blind=blind && !!profile && profile!==BP_COACH
     this.target=this.blind?2:0
     this.prepare()
+  }
+  useSeason(key,repeat=null){
+    const season=seasonByKey(key)
+    if(!season)return
+    this.useProfile(null)
+    this.season=season
+    this.hand=season.hand
+    this.id=repeat?.id??season.pitches[0].id
+    this.fixed=repeat
+    this.blind=!repeat
+    this.settings.speed=1
+    this.planSeason()
+  }
+  planSeason(start){
+    // The idle pitcher and menus use a public sample, never the hidden row.
+    const sample=this.fixed??this.repertoire.find(p=>p.id===this.id).sample
+    this.preview=makePitch({savant:sample})
+    this.armSlot=this.preview.armSlot
+    this.sequence=[]
+    if(!this.fixed)this.fillSeason(start)
+  }
+  fillSeason(start){
+    const rows=this.blind?this.season.rows:this.repertoire.find(g=>g.id===this.id).rows
+    const first=start??Math.floor(Math.random()*rows.length)
+    this.sequence=Array.from({length:24},(_,i)=>({savant:rows[(first+i)%rows.length]}))
+    this.nextIndex=(first+this.sequence.length)%rows.length
+  }
+  startTunnel(){
+    const starts=tunnelStarts(this.season)
+    if(!starts.length)return
+    this.fixed=null
+    this.blind=true
+    this.planSeason(starts[Math.floor(Math.random()*starts.length)])
   }
   useTrack(key,calibrate=true){
     const pitch=TRACKED.find(row=>row.key===key)
@@ -97,10 +134,19 @@ export class Practice {
     this.id=id
     this.blind=false
     this.sequence=[]
+    if(this.season){
+      this.fixed=null
+      this.planSeason()
+    }
   }
-  get repertoire(){return this.profile?.pitches??PITCHES}
-  get pitchOptions(){return this.tracked??this.options(this.id)}
+  get repertoire(){return this.season?.pitches??this.profile?.pitches??PITCHES}
+  get pitchOptions(){return this.preview??this.tracked??this.options(this.id)}
   options(id){
+    if(this.season){
+      // An unrepresented comparison pitch in the guide uses a preset.
+      const preset=PITCHES.find(p=>p.id===id)
+      return {...preset,hand:this.hand,armSlot:this.armSlot,stature:1}
+    }
     const listed=this.size==='Listed'?this.profile:null
     const fit=listed?.releaseFit
     return {...PITCHES.find(p=>p.id===id),...this.repertoire.find(p=>p.id===id),
@@ -110,6 +156,7 @@ export class Practice {
       ...this.tuning[id],armSlot:this.armSlot,hand:this.hand,stature:listed?listed.height/72:heights[this.size]}
   }
   prepare(){
+    if(this.season)return
     this.sequence=[]
     if(!this.blind)return
     const pitches=this.repertoire
@@ -123,6 +170,11 @@ export class Practice {
   toggleBlind(){
     this.tracked=null
     this.blind=!this.blind
+    if(this.season){
+      this.fixed=null
+      this.planSeason()
+      return
+    }
     if(this.blind&&this.target===0&&this.profile!==BP_COACH) this.target=2
     this.prepare()
   }
@@ -140,13 +192,16 @@ export class Practice {
     return options
   }
   next(){
-    if(this.blind&&!this.sequence.length)this.prepare()
+    if(!this.season&&this.blind&&!this.sequence.length)this.prepare()
     // Choose the hitter's position when the delivery starts. Moving
     // between pitches must not change any preselected blind pitches.
-    const options=this.tracked??(this.blind?this.sequence.shift():this.plan(this.id))
+    const options=this.fixed?{savant:this.fixed}:
+      this.tracked??(this.blind||this.season?this.sequence.shift():this.plan(this.id))
+    if(this.season&&!this.fixed&&!this.sequence.length)this.fillSeason(this.nextIndex)
     const {boxIn,boxUp,batter}=this.settings
     const pitch=makePitch({...options,boxIn,boxUp,batter})
-    pitch.profile=this.tracked?'Statcast':this.profile?.name||'Custom'
+    pitch.profile=this.season?this.season.name+' · '+this.season.year:
+      this.tracked?'Statcast':this.profile?.name||'Custom'
     return pitch
   }
 }

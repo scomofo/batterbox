@@ -36,7 +36,7 @@ export function drawHitter(c,view,game,now,bat){
   // Leave the pinned collision frame sharp for checking barrel position.
   const previous=p.tau>-.12&&p.tau<.19&&Math.abs(p.tau)>.002
     ?hitterPose({...game,t:game.t-.0034},now):null
-  if(!view.drawLoad?.(c,game,scale)&&!drawPlayer3d(c,p,scale,previous))drawCanvasHitter(c,p,bat,scale)
+  if(!view.drawLoad?.(c,game,scale,now)&&!drawPlayer3d(c,p,scale,previous))drawCanvasHitter(c,p,bat,scale)
   drawDust(c,p,scale)
   c.restore()
 }

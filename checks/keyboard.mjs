@@ -58,6 +58,12 @@ try {
   assert.equal(take.count.strikes, 1)
   assert.equal(await page.locator('#count span:nth-child(2) .on').count(), 1)
   assert.equal(await text('#swings'), '0')
+  assert.equal(take.pitch.display.speed, 1)
+  assert.ok(take.pitch.display.frames >= 24 && take.pitch.display.gapMs <= 17)
+  await open('v', 'record')
+  assert.match(await text('#panel'), /412 ms/)
+  assert.match(await text('#panel'), /pitch frames/)
+  await close()
 
   await press('d')
   assert.equal(await page.getAttribute('#hard', 'aria-pressed'), 'true')

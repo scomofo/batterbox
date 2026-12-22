@@ -1,6 +1,6 @@
 // Sculpt in the pitcher's local frame, in inches. Mirror the entire figure
 // only after building the throwing hand, the thumb and the web of the mitt.
-import {pt,add,sub,mul,cross,unit,basis,lerp,mix,stride} from './mesh.js'
+import {pt,add,sub,mul,cross,dot,unit,basis,lerp,mix,stride} from './mesh.js'
 
 const tau=2*Math.PI
 const navy='#13274a', bone='#f6edda', skin='#c78155'
@@ -11,24 +11,6 @@ const ease=n=>{
 const polar=(origin,x,y,a,rx,ry=rx)=>add(add(origin,x,rx*Math.cos(a)),y,ry*Math.sin(a))
 const frame=(o,x,y,z)=>(u,v,w)=>pt(o.x+x.x*u+y.x*v+z.x*w,o.y+x.y*u+y.y*v+z.y*w,o.z+x.z*u+y.z*v+z.z*w)
 const index=(v,rows)=>Math.round(v*(rows.length-1))
-
-// Drive pronation from the delivery clock. A fixed camera axis would
-// make the palm flip over as the pitching forearm points at the plate.
-// Rotate the reference vectors in the same plane as the pitcher's arm.
-function palmHint(t,slot){
-  const breakHands=ease((t+.34)/.164)
-  const cock=ease((t+.13)/.07)*ease((-.022-t)/.032)
-  const whip=ease((t+.009)/.036)
-  const roll=ease((t-.016)/.062)
-  const down=ease((t-.116)/.255)
-  const reset=ease((t-.368)/.312)
-  const angle=(55-slot)*Math.PI/180*ease((t+.28)/.18)*ease((.115-t)/.087)
-  const x=-.23*cock+.19*whip-1.17*roll+.74*down
-  const y=.38*cock-whip+.83*roll+.17*down
-  const z=1-whip-.74*roll-.26*down
-  const c=Math.cos(angle),s=Math.sin(angle)
-  return lerp(pt(1,0,0),pt(x*c-y*s,x*s+y*c,z),breakHands*(1-reset))
-}
 
 // Distance down the humerus and sleeve radius. The last row turns inside
 // the hem and meets the upper arm. Piping follows the same cloth ripples.
@@ -69,28 +51,65 @@ const forearm=[
   [.85,1.12,1.26,0,1],[.93,1.06,1.2,0,.93],[.975,1.03,1.2,0,1],[1.04,1,1.1,0,.94]
 ]
 
+// One surface from the sleeve to the throwing wrist. The outside rolls
+// around the elbow. On the inside, bring the two edges to the intersection
+// of the bones' offset lines and leave a small rounded crease between them.
+function bareArm(m,shoulder,elbow,wrist,upper,lower,inside,side){
+  const angle=Math.acos(Math.max(-1,Math.min(1,dot(upper,lower))))
+  const foreInside=cross(side,lower)
+  const depth=Math.min(4,1.78*Math.tan(angle/2))
+  const before=6,turns=6,after=forearm.length-3
+  const rows=before+turns+after
+  m.grid(18,rows,(u,v)=>{
+    const i=Math.round(v*rows),a=tau*u,x=Math.cos(a),y=Math.sin(a)
+    const inner=Math.max(0,x),fold=depth*inner
+    if(i<before||i>before+turns){
+      const high=i<before
+      const [t,r,s,bias,shade]=high?biceps[i]:forearm[2+i-before-turns]
+      const near=high?1-t:t
+      const taper=ease(1-near/.57)
+      const center=high?add(lerp(shoulder,elbow,t),upper,-fold*taper)
+        :add(lerp(elbow,wrist,t),lower,fold*taper)
+      const mass=1+.045*Math.sin(3*a+t*2)*ease(near/.24)
+      const q=add(add(center,high?inside:foreInside,bias+x*r*mass),side,y*s*mass)
+      q.tint=shade*(1-.12*inner*taper)
+      return q
+    }
+    const turn=(i-before)/turns,mid=Math.sin(turn*Math.PI)
+    const pivot=angle*turn
+    const normal=add(mul(inside,Math.cos(pivot)),upper,-Math.sin(pivot))
+    const ridge=mid*Math.max(0,-x)**4
+    const axis=add(mul(upper,Math.cos(pivot)),inside,Math.sin(pivot))
+    const arc=add(add(elbow,axis,.88*(turn-.5)),normal,1.78*x-.16*ridge)
+    const crease=add(add(elbow,upper,-fold),inside,1.78*inner)
+    const edge=lerp(add(crease,upper,-.44),add(crease,lower,.44),turn)
+    const q=add(lerp(arc,edge,ease(x/.2)),side,y*(1.79+.055*mid))
+    q.tint=.965-.1*ridge-inner*(.12+.12*mid)
+    return q
+  },skin,'skin')
+}
+
 function arm(m,shoulder,elbow,wrist,p,gloved){
   const upper=unit(sub(elbow,shoulder)),lower=unit(sub(wrist,elbow))
   const [inside,side]=basis(upper,lower)
   jersey(m,shoulder,upper,inside,side,p.chest,p.coach)
+  if(!gloved)return bareArm(m,shoulder,elbow,wrist,upper,lower,inside,side)
   function segment(a,b,x,rings){
     const at=(angle,i,extra=0)=>{
       const [t,r,s,bias,shade]=rings[i]
       const center=add(lerp(a,b,t),x,bias)
-      const fold=gloved?.05*Math.sin(4*angle+t*12):0
+      const fold=.05*Math.sin(4*angle+t*12)
       const p=polar(center,x,side,angle,r+fold+extra,s+fold+extra)
       p.tint=shade
       return p
     }
-    m.grid(14,rings.length-1,(u,v)=>at(tau*u,index(v,rings)),gloved?navy:skin,gloved?'cloth':'skin')
+    m.grid(14,rings.length-1,(u,v)=>at(tau*u,index(v,rings)),navy)
     return at
   }
   segment(shoulder,elbow,inside,biceps)
   const fore=segment(elbow,wrist,cross(side,lower),forearm)
-  if(gloved){
-    m.line([2,4,5,6,8,10].map(i=>fore(2.3-.04*i,i,.02)),.076,'#435578','cloth',4)
-    m.tube(lerp(elbow,wrist,.87),lerp(elbow,wrist,.902),1.31,1.29,'#bf363f','cloth',12)
-  }
+  m.line([2,4,5,6,8,10].map(i=>fore(2.3-.04*i,i,.02)),.076,'#435578','cloth',4)
+  m.tube(lerp(elbow,wrist,.87),lerp(elbow,wrist,.902),1.31,1.29,'#bf363f','cloth',12)
 }
 
 // In the unmirrored rig this is a left-hand glove. Viewed from the
@@ -410,10 +429,11 @@ export function throwingHand(m,p){
   const r=p.radius??1.45
   const along=unit(sub(ball,wrist))
   const grip=p.knuckleball||p.cutter
-  const [palm,thumb]=basis(along,grip&&p.detail?pt(0,0,1):palmHint(t,p.armSlot??55))
+  const [palm,thumb]=basis(along,p.throwPalm??pt(0,0,1))
   const at=frame(wrist,thumb,along,palm)
   const unload=ease((t+.014)/.058)
-  const relax=ease((t-.075)/.34)
+  const time=p.armTime??t
+  const relax=p.motion?ease((t-.075)/.34):.67*ease((time-.041)/.144)+.33*ease((time-.175)/.24)
   const reset=ease((t-.99)/.39)
   const open=unload*(1-.83*relax)*(1-reset)
   if(grip)return pitchGrip(m,p,at,thumb,along,open,ease(t/.041)*(1-reset))

@@ -2,7 +2,7 @@
 // simulated browser frame to the fit at that frame's wall-clock timestamp.
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
-import { makePitch } from '../src/physics.js'
+import { makePitch, MOUND_HEIGHT } from '../src/physics.js'
 import { pitchLens, projectPitch } from '../src/optics.js'
 
 const browser=await chromium.launch({
@@ -24,7 +24,7 @@ try{
     const gradient=CanvasRenderingContext2D.prototype.createRadialGradient
     CanvasRenderingContext2D.prototype.createRadialGradient=function(...args){
       const [x,y,,,,r]=args
-      if(this.canvas.id==='field'&&x===-r*.4&&y===-r*.48&&document.querySelector('#game.live')){
+      if(this.canvas.id==='field'&&x===-r*.4&&y===-r*.48){
         const m=this.getTransform()
         window.framesDrawn.push({time:performance.now(),x:m.e,y:m.f,r,contact:!!document.querySelector('#game.in-play')})
       }
@@ -74,13 +74,19 @@ try{
   await page.clock.fastForward(1000)
   await page.clock.runFor(440)
   const [record]=await records()
-  const frames=(await read()).filter(f=>f.time-release<record.pitch.duration*1000)
+  const drawn=await read()
+  const frames=drawn.filter(f=>f.time-release<record.pitch.duration*1000)
+  // The baseball keeps moving beyond the plate. The later call graphic
+  // must never draw another ball back at the crossing point.
+  const lastAt=(drawn.at(-1).time-release)/1000
+  assert.ok(lastAt>record.pitch.duration&&lastAt<record.pitch.catchTime)
+  assert.ok(record.pitch.catchTime-lastAt<=.017)
   assert.ok(frames.length>=21)
   assert.equal(record.pitch.display.frames,frames.length)
   assert.ok(record.pitch.display.gapMs<=17)
   const pitch=makePitch({trackId:'r-ff'})
   const lens=pitchLens(1280,720,await settings())
-  for(const frame of frames){
+  for(const frame of drawn){
     const expected=projectPitch(lens,pitch.position((frame.time-release)/1000))
     for(const k of ['x','y','r'])assert.ok(Math.abs(frame[k]-expected[k])<.01,JSON.stringify({k,frame,expected,release}))
   }
@@ -125,6 +131,34 @@ try{
   assert.equal((await settings()).camera,'Calibrated')
   await key('v')
   assert.match(await text('#panel'),/105.5 mph/)
+  await key('Escape')
+  // Keep the same calibrated camera and play both CSV velocity
+  // conventions. Verify the rendered ball, including the trip to the mitt.
+  const gameLens=pitchLens(1280,720,await settings(),MOUND_HEIGHT)
+  for(const season of ['randy-johnson','skenes']){
+    await key('k')
+    await activate('[data-action="seasons"]')
+    await activate(`[data-season="${season}"]`)
+    assert.equal(await text('#pitchName'),'Hidden pitch')
+    await read()
+    await key('Enter')
+    const start=await clock()+1000
+    await page.clock.fastForward(1000)
+    await page.clock.runFor(720)
+    const played=(await records()).at(-1).pitch
+    assert.equal(played.savant.season,season)
+    assert.equal(played.display.speed,1)
+    const fitted=makePitch(played)
+    const ball=await read()
+    assert.ok(ball.length>=21)
+    for(const frame of ball){
+      const t=(frame.time-start)/1000
+      assert.ok(t>=0&&t<fitted.catchTime)
+      const expected=projectPitch(gameLens,fitted.position(t))
+      for(const k of ['x','y','r'])assert.ok(Math.abs(frame[k]-expected[k])<.01,JSON.stringify({season,k,frame,expected}))
+    }
+    assert.ok(fitted.catchTime-(ball.at(-1).time-start)/1000<.017)
+  }
   assert.deepEqual(failures,[])
   console.log({frames:frames.length,flightMs:pitch.duration*1000,impact,exitMph:swing.result.exitMph})
   console.log('Calibration, tracked release, frame positions, keyboard, gamepad, contact and stored replay passed.')

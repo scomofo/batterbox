@@ -135,23 +135,6 @@ function throwingArm(m,elbow,upper,fore,side){
   }
 }
 
-// A shared orthogonal frame for both gloves stays attached to the handle.
-// In particular, it never depends on the bat's angle in the screen plane.
-// The lead palm faces down and the trail palm up at impact; rotation through
-// the follow-through happens progressively, even when the barrel faces us.
-function gripFrame(p){
-  const b=unit(sub(p.world.tip,p.world.knob))
-  const lateral=unit(pt(-b.z,0,b.x))
-  const up=cross(b,lateral)
-  const t=p.tau
-  const load=ease((t+.1)/.1)
-  const wrap=ease((t-.004)/.23)
-  const lower=ease((t-.54)/.21)
-  const returnToSet=ease((t-.78)/.26)
-  const roll=-1.08+1.3*load+2.8*wrap-.86*lower+(tau-3.24)*returnToSet
-  return {b,up,lateral,roll}
-}
-
 const fingertips=[[-1.25,.393],[-.46,.416],[.37,.436],[1.23,.427]]
 // Curved segments wrap around a 0.96 inch handle. Each fingertip ends in a
 // rounded pad. Opposite winding gives left and right hands opposing thumbs.
@@ -174,15 +157,13 @@ function fingers(m,center,b,palm,across,sign){
   })
 }
 
-function glove(m,p,lead,frame,fore){
-  const {b,up,lateral,roll}=frame
+function glove(m,p,lead,b,fore){
   const center=lead?p.world.leadHand:p.world.trailHand
   const wrist=lead?p.world.leadWrist:p.world.trailWrist
   // With the shaft upright and the glove back facing the viewer,
   // the lead (left) hand closes toward the viewer's left.
   const sense=lead?-1:1
-  const a=roll+(lead?.23:-2.14)
-  const palm=add(mul(up,Math.cos(a)),lateral,Math.sin(a))
+  const palm=lead?p.leadPalm:p.trailPalm
   const across=cross(b,palm)
   const joint=add(center,palm,.94)
   // The leather bridges from the heel of the palm to the wrist.
@@ -214,7 +195,7 @@ function glove(m,p,lead,frame,fore){
 }
 
 export function sculptArms(m,p){
-  const frame=gripFrame(p)
+  const batAxis=unit(sub(p.world.tip,p.world.knob))
   for(const lead of [true,false]){
     const w=p.world
     const shoulder=lead?w.leadShoulder:w.trailShoulder
@@ -228,6 +209,6 @@ export function sculptArms(m,p){
       knit(m,elbow,fore,side,forearm,true)
     }else throwingArm(m,elbow,upper,fore,side)
     jerseySleeve(m,shoulder,upper,inside,side,lead,w.chest)
-    glove(m,p,lead,frame,fore)
+    glove(m,p,lead,batAxis,fore)
   }
 }

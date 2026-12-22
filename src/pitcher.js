@@ -1,7 +1,7 @@
 import { releasePoint as physicalRelease, BALL_RADIUS, RUBBER_TO_FRONT, MOUND_HEIGHT } from './physics.js'
 import { Mesh,pt,add,cross } from './mesh.js'
 import { impactTime } from './box.js'
-import { delivery } from './delivery.js'
+import { armRateFor, delivery } from './delivery.js'
 import { sculptUniform } from './moundUniform.js'
 import { sculptLower } from './moundLegs.js'
 import { sculptArms } from './moundArms.js'
@@ -89,16 +89,18 @@ function clay(c,p,lens){
 // just to draw the player at rest.
 export function pitcherFrame(view,game,now,pan=0){
   const {pitch,result,coach}=game
-  const {id,hand,armSlot,stature,extension,release,releaseFit,motion}=pitch||game.pitchOptions
+  const {id,hand,armSlot,stature,extension,release,releaseFit,savant,motion,mph}=pitch||game.pitchOptions
   const start=release??{
     ...physicalRelease(hand,armSlot,stature,releaseFit),
     z:extension==null?54.5:RUBBER_TO_FRONT-extension
   }
   const origin=view.project(start,{release:start})
-  const x=view.w/2,side=hand==='L'?-1:1
-  const mound=releaseFit?MOUND_HEIGHT:0
+  const side=hand==='L'?-1:1
+  const mound=releaseFit||savant?MOUND_HEIGHT:0
   const depth=(112+12*start.z)/stature,eye=(39-mound)/stature
   const scale=stature*(view.lens?origin.r/BALL_RADIUS:view.ph/72)
+  const offset=savant?.rubber??0
+  const x=view.w/2-side*offset*scale/stature
   const rubber=origin.ground-mound*scale/stature
   const aim=pt((origin.x-x)*side/scale,(rubber-origin.y)/scale,0)
   const t=pitch?game.t:-Infinity
@@ -111,13 +113,22 @@ export function pitcherFrame(view,game,now,pan=0){
     velocity=pt((next.x-origin.x)*side*1000/scale-aim.x*vz/depth,
       (origin.y-next.y)*1000/scale+(eye-aim.y)*vz/depth,vz)
   }
-  const tracking=result?.fair&&result.distance>90?{
+  const impact=result?.fair&&result.distance>90?impactTime(pitch):null
+  const tracking=impact!=null?{
     side:result.sprayAngle<0?side:-side,
-    since:t-impactTime(pitch),
+    impact,since:t-impact,
     returning:game.resetAt!=null?t-game.resetAt:0
   }:null
+  if(tracking&&!motion&&!coach&&result.flight){
+    // The flight uses plate-relative inches in X/Y and feet in Z. The
+    // unmirrored rig looks toward +Z, with the rubber at the origin.
+    const ball=result.flight(game.flightTime??tracking.since)
+    tracking.ball=pt((side*ball.x+offset)/stature,(ball.y+30-mound)/stature,
+      (RUBBER_TO_FRONT-ball.z)*12/stature)
+  }
   const grip=id==='knuckleball'||(motion==='rivera'&&id==='cutter')?id:null
-  const p=delivery(t,{armSlot,motion,grip,idle:now/1000,coach,radius:origin.r/scale,aim,velocity,tracking})
+  const armRate=mph==null?undefined:armRateFor(mph,stature)
+  const p=delivery(t,{armSlot,motion,grip,armRate,idle:now/1000,coach,radius:origin.r/scale,aim,velocity,tracking})
   const lens={x:x-pan,y:rubber,scale,side,depth,eye,releaseZ:p.releaseZ}
   return {p,lens,aim}
 }
