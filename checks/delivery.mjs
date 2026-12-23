@@ -66,7 +66,11 @@ try{
   assert.equal(a[2].crops,0)
   assert.equal(a[4].crops,2)
   assert.equal(b[4].crops,0)
-  assert.ok(a[0].left>a[1].left+5)
+  // The lifted knee now extends as far to the glove side as the hand
+  // does at plant. Check the widening base and the drop down the slope.
+  assert.ok(a[1].right-a[1].left>a[0].right-a[0].left+10)
+  assert.ok(a[1].bottom>a[0].bottom+8)
+  assert.ok(a[1].top>a[0].top+10)
   assert.ok(a[2].top<a[4].top-10)
   for(const [i,p] of a.entries()){
     for(const key of ['left','top','right','bottom'])assert.ok(Math.abs(p[key]-b[i][key])<=3)

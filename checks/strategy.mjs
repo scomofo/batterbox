@@ -1,0 +1,86 @@
+// Exercise both paths into strategy, study-only form changes and the saved replay.
+import assert from 'node:assert/strict'
+import { chromium } from 'playwright'
+
+const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined})
+try{
+  const page=await browser.newPage({viewport:{width:1440,height:900}})
+  page.setDefaultTimeout(20000)
+  const errors=[]
+  page.on('pageerror',e=>errors.push(e.message))
+  await page.goto(process.env.PAGES_URL||'http://localhost:3000/')
+  await page.waitForSelector('#simple[aria-pressed=true]')
+  const press=key=>page.keyboard.press(key)
+  const click=selector=>page.click(selector)
+  const shot=async label=>{
+    if(process.env.STRATEGY_OUT)await page.locator('#panel').screenshot({path:process.env.STRATEGY_OUT+'/'+label+'.jpg',quality:95})
+  }
+  await press('r')
+  await click('[data-action=study]')
+  await page.selectOption('.study select','nolan-ryan')
+  await page.locator('.study input').fill('-1050')
+  const image=()=>page.locator('.study canvas').evaluate(c=>c.toDataURL())
+  const windup=await image()
+  await click('[data-form=Stretch]')
+  assert.equal(await page.textContent('.study output'),'-1050 ms')
+  assert.ok(windup!==await image())
+  await shot('study')
+  await click('.study [data-profile]')
+  await press('q')
+  assert.equal(await page.inputValue('[data-key=delivery]'),'Stretch')
+  await page.selectOption('[data-key=fatigue]','Reliever')
+  await shot('strategy')
+  await click('[data-action=matchup]')
+  assert.match(await page.textContent('#mix'),/Adaptive/)
+  assert.equal(await page.textContent('#pitchName'),'Hidden pitch')
+  await press('Enter')
+  assert.equal(await page.textContent('#mph'),'—')
+  await page.waitForSelector('#review')
+  const get=()=>page.evaluate(()=>JSON.parse(localStorage['batterbox.session.v1']).records)
+  const [{pitch}]=await get()
+  assert.equal(pitch.motion,'ryan')
+  assert.equal(pitch.delivery,'Stretch')
+  assert.equal(pitch.work.role,'Reliever')
+  assert.equal(pitch.work.number,1)
+  assert.ok(pitch.rhythm&&pitch.callPlan.spot)
+  await press('v')
+  const report=await page.textContent('.panel-body')
+  assert.ok(report.includes(pitch.callPlan.reason))
+  assert.match(report,/Reliever · Pitch 1 · 100% energy/)
+  await shot('review')
+  await click('[data-action=replay]')
+  await page.waitForSelector('#game:not(.live)')
+  assert.equal((await get()).length,1)
+  await page.evaluate(()=>{
+    const pad={connected:true,axes:[0,0,0,0],buttons:Array.from({length:17},()=>({pressed:false,value:0}))}
+    navigator.getGamepads=()=>[pad]
+    const frame=()=>new Promise(resolve=>requestAnimationFrame(resolve))
+    window.tap=async code=>{
+      pad.buttons[code].pressed=true
+      await frame()
+      pad.buttons[code].pressed=false
+      await frame()
+    }
+  })
+  const tap=code=>page.evaluate(code=>window.tap(code),code)
+  await tap(2)
+  assert.equal(await page.locator('.pad-focus').getAttribute('data-action'),'strategy')
+  await tap(0)
+  assert.equal(await page.locator('.pad-focus').getAttribute('data-action'),'matchup')
+  await tap(13)
+  await tap(14)
+  assert.equal(await page.inputValue('[data-key=delivery]'),'Windup')
+  assert.match(await page.textContent('.workload'),/1 thrown/)
+  await click('[data-action=restPitcher]')
+  assert.match(await page.textContent('.workload'),/0 thrown/)
+  await click('[data-action=fixedDrills]')
+  assert.equal(await page.getAttribute('#mix','aria-pressed'),'false')
+  await page.reload()
+  await page.waitForSelector('#simple[aria-pressed=true]')
+  await press('q')
+  assert.equal(await page.inputValue('[data-key=delivery]'),'Signature')
+  assert.equal(await page.inputValue('[data-key=fatigue]'),'Off')
+  assert.equal((await get()).length,1)
+  assert.deepEqual(errors,[])
+  console.log('Strategy, form preview, blind play, saved pitch, replay and controller checks passed.')
+}finally{await browser.close()}

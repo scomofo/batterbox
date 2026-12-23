@@ -47,6 +47,9 @@ export function studyMarkup(profile,windup){
         <button data-study="plate" aria-pressed="true">Home plate</button>
         <button data-study="side" aria-pressed="false" title="View from the throwing side">Side view</button>
       </div>
+      <div class="study-forms" role="group" aria-label="Delivery">
+        ${['Signature','Windup','Stretch'].map(form=>`<button data-study="delivery" data-form="${form}">${form}</button>`).join('')}
+      </div>
       <div class="study-buttons angles" hidden>
         <button data-study="angle" data-angle="0">Palm</button>
         <button data-study="angle" data-angle="65">Side</button>
@@ -61,7 +64,8 @@ export function studyMarkup(profile,windup){
 // A study pitch is independent of the next hidden pitch, current tuning and
 // session history. Switching pitchers preserves the time relative to release.
 export class DeliveryStudy{
-  constructor(panel,windup){
+  constructor(panel,windup,form='Signature'){
+    this.form=form
     this.panel=panel
     this.windup=windup
     this.practice=new Practice()
@@ -97,7 +101,7 @@ export class DeliveryStudy{
     const profile=profiles.find(p=>p.id===id)
     const {practice,panel}=this
     practice.useProfile(id,{blind:false})
-    this.pitch=makePitch({...practice.pitchOptions,seed:.5})
+    this.pitch=makePitch({...practice.pitchOptions,seed:.5,delivery:this.form})
     this.view.configure(practice.settings,this.pitch)
     const plant=pitcherFrame(this.view,{pitch:this.pitch,t:plantTime(this.pitch.motion)},0)
     this.stride=feet(plant.p.leadAnkle.z*this.pitch.stature)
@@ -116,7 +120,13 @@ export class DeliveryStudy{
     const {profile,panel,slider,canvas}=this
     canvas.parentElement.classList.toggle('inspect',grip)
     panel.querySelector('.study-camera').hidden=grip
-    panel.querySelector('.note').textContent=grip?this.example.cue:profile.cue
+    panel.querySelector('.study-forms').hidden=grip
+    for(const button of panel.querySelectorAll('[data-form]')){
+      button.setAttribute('aria-pressed',button.dataset.form===this.form)
+    }
+    panel.querySelector('.note').textContent=grip?this.example.cue:this.form==='Stretch'?
+      'Compare the still set and compact lift with the signature motion. The two deliveries share the same release.':
+      this.form==='Windup'?'Watch the weight move onto the back leg. Pitchers who normally start from the set have an added rocker step.':profile.cue
     panel.querySelector('.timeline').hidden=grip
     panel.querySelector('.angles').hidden=!grip
     this.toggle.textContent=grip?'Back to delivery':'View '+this.pitch.id+' grip'
@@ -161,6 +171,10 @@ export class DeliveryStudy{
   }
   click(el){
     switch(el.dataset.study){
+      case 'delivery':
+        this.form=this.pitch.delivery=el.dataset.form
+        this.setGrip(false)
+        break
       case 'plate':
       case 'side':
         this.setCamera(el.dataset.study)
@@ -214,18 +228,19 @@ export class DeliveryStudy{
       return drawPitchGrip(ctx,ms,pitch.id)
     }
     this.clock.textContent=(ms>0?'+':'')+ms+' ms'
-    const t=deliveryTime(pos/1000,this.windup,pitch.motion)
+    const t=deliveryTime(pos/1000,this.windup,pitch.motion,this.form)
+    const exposure=this.frame==null?0:.006*this.speed
     if(this.camera==='side'){
       const frame=pitcherFrame(view,{pitch,t},0)
       const {plant,leadAnkle,driveAnkle}=frame.p
       const gap=feet(Math.abs(leadAnkle.z-driveAnkle.z)*pitch.stature)
       this.info.textContent='Stride '+this.stride+(t>=plant?' · Ankle gap '+gap:'')
-      return drawStride(ctx,frame,pitch,t)
+      return drawStride(ctx,frame,pitch,t,exposure)
     }
     // Crop the same camera around the rubber. The backdrop in panels.css
     // uses the same 1960px-high field and places the rubber at y = 411.
     ctx.translate(320-view.w/2,411-view.h*.552)
     drawPitcher(ctx,view,{pitch,t},0,0)
-    if(t>=0&&t<pitch.duration)drawBaseball(ctx,view.project(pitch.position(t),pitch),pitch,t)
+    if(t>=0&&t<pitch.duration)drawBaseball(ctx,view.project(pitch.position(t),pitch),pitch,t,false,exposure)
   }
 }

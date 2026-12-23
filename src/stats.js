@@ -61,6 +61,7 @@ export class Session {
       if (Array.isArray(saved?.history)) {
         this.history = saved.history.filter(item => item?.totals && Number.isFinite(Date.parse(item.date)))
       }
+      if (saved?.rested && typeof saved.rested==='object') this.rested=saved.rested
       if (Array.isArray(saved?.records)) {
         for (const play of saved.records) {
           if (play?.pitch && typeof play.result?.outcome === 'string') this.#score(play)
@@ -71,7 +72,18 @@ export class Session {
     }
   }
 
+  workload(key) {
+    return Math.max(0,(this.thrown.get(key)??0)-(this.rested[key]??0))
+  }
+
+  rest(key) {
+    this.rested[key]=this.thrown.get(key)??0
+    this.#save()
+  }
+
   #clear() {
+    this.thrown=new Map()
+    this.rested={}
     this.records = []
     this.count = { balls: 0, strikes: 0, outs: 0, inning: 1 }
     this.totals = {
@@ -81,6 +93,10 @@ export class Session {
   }
 
   #score({ pitch, result, swing }) {
+    if(pitch.workloadKey){
+      const key=pitch.workloadKey
+      this.thrown.set(key,(this.thrown.get(key)??0)+1)
+    }
     const { call, count } = nextCount(this.count, result)
     const record = { pitch, result, swing, call, count }
     this.records.push(record)
@@ -92,7 +108,7 @@ export class Session {
   #save() {
     try {
       globalThis.localStorage?.setItem(STORAGE_KEY, JSON.stringify({
-        records: this.records, history: this.history,
+        records: this.records, history: this.history, rested: this.rested,
       }))
     } catch {
       // Keep the full session playable in memory even if storage is full.

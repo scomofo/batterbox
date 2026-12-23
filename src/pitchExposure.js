@@ -27,7 +27,7 @@ function sweepPitch(ctx,point,start,end,opacity,caught=false){
   ctx.restore()
 }
 
-export function pitchExposure(ctx,view,pitch,t,prior,rate,trail){
+export function pitchExposure(ctx,view,pitch,t,prior,rate,trail,held){
   const point=seconds=>view.project(pitch.position(seconds),pitch)
   const exposure=Math.min(t,.006*rate)
   const span=t-prior
@@ -47,5 +47,17 @@ export function pitchExposure(ctx,view,pitch,t,prior,rate,trail){
     const fast=clamp((Math.hypot(a.x-b.x,a.y-b.y)-b.r)/(a.r+b.r))
     sweepPitch(ctx,point,t-interval,t,.34*fast)
   }
-  sweepPitch(ctx,point,t-exposure,t,.42)
+  if(held&&t<.006*rate){
+    // Approximate only the short arc before release with a quadratic
+    // through three actual hand samples. All flight samples stay exact.
+    const start=t-.006*rate
+    const a=held(start),b=held(start/2),c=point(0)
+    const crossing=seconds=>{
+      if(seconds>=0)return point(seconds)
+      const u=seconds/start
+      const A=u*(2*u-1),B=4*u*(1-u),C=1-A-B
+      return {x:A*a.x+B*b.x+C*c.x,y:A*a.y+B*b.y+C*c.y,r:A*a.r+B*b.r+C*c.r}
+    }
+    sweepPitch(ctx,crossing,start,t,.42)
+  }else sweepPitch(ctx,point,t-exposure,t,.42)
 }

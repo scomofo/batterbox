@@ -1,6 +1,8 @@
 // A continuous spherical seam. The two leather panels meet along this curve,
 // whose squared radius is (a + b)². Both ends of each stitch follow the skin.
 const TAU = 2 * Math.PI
+// Time for the fingers to bring the seams up to flight speed, in seconds.
+export const SPIN_UP = .009
 export const stitches = Array.from({ length: 108 }, (_, i) => {
   const t = TAU * i / 108
   const a = .69, b = 1 - a, h = 2 * Math.sqrt(a * b)

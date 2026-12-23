@@ -2,7 +2,7 @@ import { drawHitter } from './hitter.js'
 import { projectHitter } from './hitterPose.js'
 import { BALL_RADIUS, MOUND_HEIGHT, ZONE } from './physics.js'
 import { pitchLens, projectPitch } from './optics.js'
-import { drawPitcher } from './pitcher.js'
+import { drawPitcher, pitcherFrame, moundPoint } from './pitcher.js'
 import { makeBat, renderBat } from './maple.js'
 import { drawBaseball } from './ball.js'
 import { pitchExposure } from './pitchExposure.js'
@@ -254,8 +254,15 @@ export class Scene extends PitchView {
         c.fillStyle=shadow
         c.fillRect(-1,-1,2,2)
         c.restore()
-        const exposure=Math.min(t,.006*rate)
-        pitchExposure(c,this,pitch,t,prior,rate,trail)
+        const exposure=.006*rate
+        // For the first airborne frame the shutter can open while the
+        // ball is still in the hand. Use the rig for that part of its path.
+        const held=t<exposure?seconds=>{
+          const {p,lens}=pitcherFrame(this,{pitch,t:seconds,coach:game.coach},now,pan)
+          const {x,y,k}=moundPoint(lens,p.ball)
+          return {x,y,r:p.radius*k}
+        }:null
+        pitchExposure(c,this,pitch,t,prior,rate,trail,held)
         drawBaseball(c,pt,pitch,t,false,exposure,null,!!this.lens)
       }
       if(result&&!result.contact&&prior<pitch.catchTime&&t>=pitch.catchTime){

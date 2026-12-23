@@ -41,8 +41,8 @@ function pattern(i,side,front){
   const blades=yoke(y)
   const belly=waistShape(y)
   const form=front<0?
-    blades*(.38*ridge-.24*spine)-.25*belly*spine:
-    blades*(.31*ridge-.13*spine)+.1*belly
+    blades*(.57*ridge-.31*spine)-.29*belly*spine:
+    blades*(.41*ridge-.16*spine)+.1*belly
   const tuck=smooth((y-7)/6)*(.77+.23*seam)
   const pleats=tuck?(.19*Math.sin(17*side+4*front+y*.42)+.113*Math.cos(19*front-8*side+y*.93)):0
   const gather=y-14.18-.86*side2+.21*Math.sin(8*side)
@@ -141,7 +141,11 @@ export function sculptJersey(m,p) {
       (-.48*pleat(gather*1.92)+.24*pleat((gather+.97)*2)+piece.pleats)
     // The rib cage expands and raises the fabric under the yoke,
     // reducing the depth of the folds without moving either seam.
-    const drape=((taut+crease)*(1+.37*slack-.19*inhale)+.12*slack*piece.tuck)*wrinkle
+    // A second pull runs from the shoulder blade across the flank.
+    // Preserve the broad flat center of the sewn lettering.
+    const cross=y-10.5+5.3*side2+1.38*raised-1.13*tension
+    const flank=side2*(.57*pleat(cross)-.43*pleat(1.39*(cross-1.55)))
+    const drape=((taut+crease+flank)*(1.13+.44*slack-.19*inhale)+.15*slack*piece.tuck)*wrinkle
     const lateral=(width+.12*inhale+drape+extra)*side*vertical*(1+.09*front*front)
     const across=(depth+(.16+.054*front)*inhale+drape+extra+form)*front*(1+.14*side2)
     const q=pt(axis.x+co*across-si*lateral,
@@ -150,7 +154,7 @@ export function sculptJersey(m,p) {
     // The trapezius rises into the collar on the high side of the swing.
     // Fill out the yoke here instead of leaving a valley beside the neck.
     q.y-=trap*(.33+2.9*Math.max(0,-lean*side))
-    q.tint=shade+.47*drape
+    q.tint=Math.max(.25,shade+.62*drape)
     return q
   }
 

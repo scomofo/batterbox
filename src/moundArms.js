@@ -2,6 +2,7 @@
 // only after building the throwing hand, the thumb and the web of the mitt.
 import {pt,add,sub,mul,cross,dot,unit,basis,lerp,mix,stride,bindPart,placePart} from './mesh.js'
 import { stitches } from './leather.js'
+import {armRelief,tintArm} from './sculptMuscle.js'
 
 const tau=2*Math.PI
 const navy='#13274a', bone='#f6edda', skin='#b47350'
@@ -34,10 +35,11 @@ function panel(t,r){
     const skew=.23*x+.14*Math.cos(3*a+t*.38)+.12*Math.sin(a*4-.4*t)
     const dart=t-3.06+.67*Math.sin(2*a)-.84*x
     const fold=.17*Math.sin(4*a+.34*t)+.103*Math.cos(6*a-.24*t)
-      +.44*dart*bell(dart)+.07*Math.cos(8*a+.28*t)
+      +.65*dart*bell(dart)+.07*Math.cos(8*a+.28*t)
+      -.24*bell(1.24*(dart-1.23))+.12*bell(1.14*(dart-2.19))
     const radius=r+fold*free
     return {t:t+free*skew,x:x*radius,y:y*radius,yoke,
-      tint:t>7.33?.48:t===-.73?.89:1+.42*free*fold}
+      tint:t>7.33?.48:t===-.73?.89:1+.57*free*fold}
   })
 }
 const panels=sleeve.map(([t,r])=>panel(t,r))
@@ -77,15 +79,11 @@ const profile=limbRings.map(([t,r,s],i)=>{
   const cuff=.4+.6*ease((t+6.9)/3)
   const points=ring.map(({a,x,y})=>{
     const inside=ease((x+.19)/1.14)
-    const biceps=bell((t+5.27)*.47)
+    const {shape:muscle,flex,shade,skin}=armRelief(t,x,y)
     const bone=roll*Math.max(0,-x)**6
-    const ridge=.044*bell((t-2.72)*.37)*Math.cos(3*a-.41*t+.91)
-      +.028*bell((t-4.65)*.31)*Math.cos(a*4-.31*t+1.42)
-      +.032*bell((t+2.1)*.55)*Math.sin(3*a+.76)
-    const muscle=ridge*ease(Math.abs(t)*.72)+.042*biceps*Math.cos(3*a+.84)
     const wrinkle=.051*Math.sin(4*t+3*a)*bell(.48*t)*(1-roll)
     const occlusion=.3*inside*bell(.35*t)
-    return {x,y,muscle,wrinkle,occlusion,flex:.105*biceps*inside+.074*bone,shade:cuff*(1-.057*bone)}
+    return {x,y,skin,muscle,wrinkle,occlusion,flex:flex+.083*bone,shade:cuff*shade*(1-.057*bone)}
   })
   return {t,r,s,turn,roll,taper,points,twist:ease((t-6)/6)}
 })
@@ -129,8 +127,10 @@ function arm(m,shoulder,elbow,wrist,p,gloved){
     if(!gloved)q.uv=[r*x+.29*y,t+13+.82*y]
     return q
   }
+  const base=m.count
   m.grid(segments,profile.length-1,(u,v)=>section(Math.round(u*segments),index(v,profile)),
     gloved?navy:skin,gloved?'cloth':'skin')
+  if(!gloved)tintArm(m,base,profile)
   if(gloved){
     m.line([16,18,19,20,22,24,25].map(i=>section(6,i,.018)),.056,'#465d81','cloth',4)
     m.grid(segments,1,(u,v)=>{
@@ -508,6 +508,20 @@ function fingerDetail(m,path,width,radii,hint){
   },skin,'skin')
 }
 
+// The same leather sits higher in a smaller hand. Flatten only the
+// soft surface of the pads against it. A thin allowance for compression
+// avoids a visible gap where the triangle mesh touches the ball.
+function padContact(m,start,center,radius){
+  const v=m.vertices,r=radius-.025
+  for(let i=start*stride;i<m.count*stride;i+=stride){
+    const x=v[i]-center.x,y=v[i+1]-center.y,z=v[i+2]-center.z
+    const d2=x*x+y*y+z*z
+    if(d2>=r*r||d2<1e-8)continue
+    const k=r/Math.sqrt(d2)-1
+    v[i]+=x*k;v[i+1]+=y*k;v[i+2]+=z*k
+  }
+}
+
 export function throwingHand(m,p){
   const {ball,wrist,t=-.12}=p
   const r=p.radius??1.45
@@ -526,13 +540,13 @@ export function throwingHand(m,p){
   // then extend them on the back of the ball before the palm relaxes.
   // The pressure release follows the ball clock and the final curl
   // follows the arm clock, which lags on slower pitches.
-  const clear=(1-reset)*(p.motion?ease((t+.005)/.036):ease(t/.031))
-  const spread=p.motion?0:ease((t+.018)/.021)*(1-ease((t-.003)/.032))
-  const peel=p.motion?0:ease((t+.001)/.011)*(1-ease((time-.008)/.017))
+  const clear=(1-reset)*ease(t/.031)
+  const spread=ease((t+.018)/.021)*(1-ease((t-.003)/.032))
+  const peel=ease((t+.001)/.011)*(1-ease((time-.008)/.017))
   // After the pads clear, flex the distal joints first. The middle
   // finger trails the index slightly as pressure comes off the seam.
   const curl=ease((time-.008)/.014)
-  const pressure=p.motion?0:ease((t+.38)/.03)*(1-ease((t-.012)/.02))
+  const pressure=ease((t+.38)/.03)*(1-ease((t-.012)/.02))
   // The ball occupies more of the palm on a smaller rig. Cup the palm
   // and move the thumb farther out to clear that same ball diameter.
   const extra=Math.max(0,r-1.45)
@@ -598,6 +612,8 @@ export function throwingHand(m,p){
       return point
     },skin,'skin')
   }
+  const contact=p.holdingBall?ball:p.departing
+  if(contact)padContact(m,start,contact,r)
   if(detail)softenGrip(m,start,wrist,along)
   if(!p.holdingBall)return
   if(p.cover)return heldLeather(m,p)

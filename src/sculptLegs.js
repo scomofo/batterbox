@@ -1,3 +1,4 @@
+import {kneeRelief} from './sculptMuscle.js'
 import { battingSole as sole } from './cleats.js'
 import {pt,add,cross,mul,sub,unit,lerp,basis,mix,dot,stride,bindPart} from './mesh.js'
 import {cleatPose} from './hitterPose.js'
@@ -354,11 +355,12 @@ function trouser(m,p,lead,waist){
         +.41*roll((d-21.38+.38*ca)*3.24)
     }
     const hem=clamp((d-19)/3)
-    const ripple=crease+.089*Math.cos(5*a+d*.43+sign)+.063*Math.sin(3*a-.57*d)
+    const muscle=kneeRelief(d-17.8,ca,sa,bend)
+    const ripple=muscle+crease+.089*Math.cos(5*a+d*.43+sign)+.063*Math.sin(3*a-.57*d)
       +.11*hem*Math.sin(8*a+.75*d)+.085*slack*sa*ca
     const dy=r.shear*diagonal*(1-.28*rear*bend)+.16*hem*ca
     const q=r.frame((r.w+pad+ripple)*ca,dy,(r.h+pad+ripple)*sa-.15*hem)
-    q.tint=r.tint*(1-.155*Math.max(0,-ca)**3+.65*crease-.08*hem*clamp(-ca))
+    q.tint=r.tint*(1-.155*Math.max(0,-ca)**3+.82*crease+.21*muscle-.08*hem*clamp(-ca))
     return q
   }
   function surface(a,j,pad=0){

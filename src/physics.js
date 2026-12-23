@@ -90,6 +90,16 @@ function interpolate(samples, t, dt) {
  * Pass a numeric seed to reproduce a knuckleball's seam flutter.
  */
 export function makePitch(options = {}) {
+  const pitch=buildPitch(options)
+  // Animation is independent of the trajectory. Old recordings continue
+  // to use their original windup if they lack these optional fields.
+  if(options.delivery)pitch.delivery=options.delivery
+  if(options.windup)pitch.windup=options.windup
+  if(options.rhythm)pitch.rhythm=options.rhythm
+  return pitch
+}
+
+function buildPitch(options) {
   if(options.savant)return positionBatter(savantPitch(options.savant,PITCHES),options)
   if(options.trackId){
     const tracked=trackedPitch(options.trackId,PITCHES)

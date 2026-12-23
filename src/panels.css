@@ -176,3 +176,13 @@
   .study-view { width:min(100%,53vh); justify-self:center; }
   .study-controls .note { min-height:0; }
 }
+
+.study-forms { display:flex; gap:.25rem; margin:-.72rem 0 1rem; padding:.22rem; border-radius:.7rem; background:#09101b; }
+.study-forms button { flex:1; min-height:2.1rem; font-size:.87rem; font-weight:620; border-radius:.5rem; color:var(--muted); }
+.study-forms button:hover { background:#ffffff13; }
+.study-forms button[aria-pressed=true] { color:var(--accent); background:#263447; }
+.workload { margin:1rem 0; padding:1rem; background:#1c2a3b; border:1px solid var(--line); border-radius:1rem; }
+.workload>div { display:flex; align-items:center; justify-content:space-between; }
+.workload span { font-size:.87rem; color:var(--muted); }
+.workload .energy { height:.42rem; margin:.8rem 0 .55rem; background:#0c131d; border-radius:1rem; }
+.workload i { background:var(--accent); height:100%; border-radius:inherit; }

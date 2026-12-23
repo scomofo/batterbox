@@ -130,7 +130,7 @@ function visible(x,y,z){
 const gloss=[.018,.056,.091,.54,.68,.022,.14,.026]
 function channel(value){
   // Soft shoulder keeps the creases in sunlit whites from clipping.
-  const x=Math.sqrt(value)
+  const x=Math.sqrt(Math.max(0,value))
   return 255*(x-.44*Math.max(0,x-.81))
 }
 function light(v,i,p,j,side,d,eye,detail){
@@ -167,23 +167,28 @@ function light(v,i,p,j,side,d,eye,detail){
   // Skin absorbs light at glancing angles. Suppress false specular
   // streaks in deep, shaded folds, especially between chin and collar.
   const scatter=mat===1&&!detail?.31+.69*Math.min(1,1.75*r)*(.28+.72*lit):1
+  // The bank over first base glints across the far side of the face,
+  // leather and cloth. Its reflection is broader than the key light.
+  let bank=detail?0:Math.max(0,Math.min(1,2*nz*fill-.5))
+  bank*=bank;bank*=bank;bank*=bank
+  const sheen=bank*gloss[mat]*reflect*scatter
   const spec=shine*gloss[mat]*lit*reflect*scatter
   // Thin skin around the fingers, cheeks and ears picks up warm bounce.
-  const skin=mat===1?r*(.044+.112*sun):0
+  const skin=mat===1?r*(.039+.14*sun):0
   const dirt=Math.min(1,Math.max(0,1-v[i+1]/13))
   // The setting sun grazes the third-base edge. Keep the right edge
   // blue from the lights along the upper deck. In the isolated grip
   // study both edges stay soft so the fingertips and seams remain clear.
   const amber=detail?0:rim*Math.max(0,-nx+.18*ny-.26*nz)
-  const warm=(rim*sun+.54*amber)*reflect*scatter,cool=rim*fill*reflect*scatter
+  const warm=(rim*sun+.64*amber)*reflect*scatter,cool=rim*fill*reflect*scatter
   const base=detail?.108:mat===1?.134:.059
   const roof=detail?0:sky*.051
   // Warm bounce from the dirt beneath the bill and a cooler return from
   // the bank over first base keep the profile legible as the head turns.
   const bounce=detail?0:Math.max(0,.56*nz-.65*ny-.19*nx)
-  p[j+3]=channel(r*r*(base+.2*sky-roof+.94*direct+.19*fill+1.14*sun+.06*dirt+.095*bounce)+warm*1.12+cool*.085+spec+skin)
-  p[j+4]=channel(g*g*(base+.29*sky-.5*roof+.8*direct+.27*fill+.54*sun+.048*bounce)+warm*.39+cool*.15+spec*.92+skin*.28)
-  p[j+5]=channel(b*b*(base+.434*sky+.68*direct+.42*fill+.18*sun-.07*dirt+.032*bounce)+warm*.12+cool*.27+spec*.8+skin*.05)
+  p[j+3]=channel(r*r*(base+.2*sky-roof+.94*direct+.19*fill+1.14*sun+.06*dirt+.095*bounce)+warm*1.22+cool*.087+spec+skin+.19*sheen)
+  p[j+4]=channel(g*g*(base+.29*sky-.5*roof+.8*direct+.27*fill+.54*sun+.048*bounce)+warm*.43+cool*.18+spec*.92+skin*.28+.31*sheen)
+  p[j+5]=channel(b*b*(base+.434*sky+.68*direct+.42*fill+.18*sun-.07*dirt+.032*bounce)+warm*.13+cool*.34+spec*.8+skin*.05+.59*sheen)
 }
 
 function cavity(distance,bias){

@@ -1,6 +1,6 @@
 # BatterBox
 
-**[Play BatterBox](https://scomofo.github.io/batterbox/)** · [Open Pitch lab](https://scomofo.github.io/batterbox/#pitch-lab) · [Controls](#controls) · [Game pitches](#game-pitches) · [Tracking data](#how-tracking-works) · [Build and test](#build-and-test)
+**[Play BatterBox](https://scomofo.github.io/batterbox/)** · [Open Pitch lab](https://scomofo.github.io/batterbox/#pitch-lab) · [Controls](#controls) · [Pitch strategy](#pitch-strategy) · [Game pitches](#game-pitches) · [Tracking data](#how-tracking-works) · [Build and test](#build-and-test)
 
 Practice batting in a desktop browser with a controller or keyboard. Time your swing against a BP coach, learn to pick up a slider, or face **26,248 pitches from real MLB games**. Review the ball’s path, your timing and the result of each swing. No installation or account required.
 
@@ -29,6 +29,7 @@ Connect a standard controller and press a button with the game tab active. A gre
 | Choose pitcher | D-pad ↑ | D-pad ↑ | R |
 | Pitch lab | Click right stick | R3 | K |
 | Pitch settings and drills | X | □ | P |
+| Pitch strategy | X → A | □ → ✕ | Q |
 | Toggle Blind Mix | B | ○ | B |
 | Cycle pitches with Blind Mix off | LB or RB | L1 or R1 | `[` or `]` |
 | Pitch recognition guide | D-pad ↓ | D-pad ↓ | G |
@@ -90,7 +91,22 @@ Choose a pitcher with **R** or **D-pad ↑**. Open **P** or **X / □** to chang
 | **Major leagues → Classic pitchers** | Face 13 Hall of Famers and Fernando Valenzuela. All 14 use estimated arsenals. For the seven pitchers with 2008 data, use **P → Face the 2008 season** to switch to their individual recorded pitches. |
 | **Double-A** | Face eight fictional pitchers with varying command, speed and spin. |
 
-Major league and Double-A profiles start with 24 pitches selected in advance in Blind Mix. Choose a pitch type to practice it on its own. **Mixed** location includes pitches outside the zone. To leave a recorded season and change speed or spin, use **P → Switch to adjustable custom pitches**.
+By default, major league and Double-A profiles start with 24 pitches selected in advance in Blind Mix. Choose a pitch type to practice it on its own. **Mixed** location includes pitches outside the zone. To leave a recorded season and change speed or spin, use **P → Switch to adjustable custom pitches**.
+
+## Pitch strategy
+
+For a live matchup, choose an adjustable pitcher with **R**, then press **Q → Start live matchup**. On a controller, open **X / □ → Pitch strategy**. The preset keeps your selected delivery, varies the motion, mixes locations and enables adaptive calls and fatigue. It uses starter stamina unless you selected **Reliever**. Start each pitch as usual. Press **V** afterward to see the count before the pitch, the reason for the call and the estimated energy at release.
+
+| Option | What changes |
+| --- | --- |
+| Delivery | **Signature** uses the profile’s reference motion. **Windup** adds a rocker step to deliveries that start from the set. **Stretch** starts side-on and uses a compact lift. All three meet the same stride and release for a given pitch. |
+| Natural variation | The tempo of the early move, knee lift and glove height vary independently of pitch type. The time from the button press to release stays fixed. Replay uses the original timing and motion. |
+| Pitch selection | **Blind Mix** preselects batches of 24. **Adaptive** chooses from that pitcher’s repertoire before each windup using the count, handedness, last pitch and up to 12 recent pitches faced from your batting side. A late swing favors velocity. Chases encourage more pitches off the plate. Three balls encourage a strike. |
+| Pitcher fatigue | In blind practice, **Starter** and **Reliever** gradually reduce speed, spin, lift and command. The effect starts after about 24 or 7 throws respectively. **Off** keeps the original settings. |
+
+**Mixed** lets Adaptive choose a location. Other location settings still set the intended spot. Fatigue and Double-A command can scatter the actual pitch. The energy gauge and pitch choices are training estimates. They do not represent measured stamina or a specific pitcher’s decision making.
+
+Workload counts completed simulated pitches by pitcher and throwing hand in the current session. Switching pitchers preserves those counts. **Rest pitcher** clears only the current workload. **Return to repeat practice** selects a center target, the signature motion and your chosen pitch type. Replays leave stats and workload unchanged. BP Coach, Pitch lab samples and Game pitches keep their original speeds and paths.
 
 ## Pitch recognition
 
@@ -153,6 +169,8 @@ Listen for a full crack on the barrel, a dull knock near the hands and a thinner
 
 Press **R** or **D-pad ↑** and open **Delivery study**. The first frame shows the ball at the fingertips. **Play** runs the full delivery at quarter speed. Use the speed button for half speed or real time. Pause and move the slider in 5 ms steps. **Release** jumps to zero. Change pitchers to compare poses at the same time relative to release.
 
+Switch between **Signature**, **Windup** and **Stretch** to compare the same instant. Choose **Face** to use that delivery in practice. The alternate starts are simulations, including for pitchers with footage of only one delivery.
+
 Choose **Side view** and press **Plant** to pause as the front cleat settles on the mound. The green dot marks the landing ankle and the blue dot tracks the back ankle. **Stride** measures from the rubber to the front ankle at plant. **Ankle gap** shows the changing distance between the ankles along the line toward home plate. Both measurements come from the animation. Switch to **Home plate** to see the same instant from behind the hitter.
 
 The study uses the listed height, throwing hand, default slot and first pitch in each arsenal. It follows your windup setting. It leaves the batting drill and the next hidden pitch alone until you choose **Face**. The same delivery plays in practice, with your pitch settings and camera. New saved pitches keep their delivery for replay.
@@ -161,22 +179,22 @@ Choose **Phil Niekro** and **View knuckleball grip** to inspect the curled finge
 
 Choose **Mariano Rivera** and **View cutter grip** to see the off-center finger placement from his demonstration. The far side of the ball and the finger motion at release are inferred. Both grip views preserve the delivery clock when you return.
 
-Choose **Nolan Ryan** and drag the slider to the start. From **Home plate**, watch his knees track over his cleats as he takes the sign. Switch to **Side view** to see him rock back, bring his hands behind the cap and reach low down the slope. The trailing foot rises to about belt height in the finish.
+Choose **Nolan Ryan** and drag the slider to the start. From **Home plate**, watch his knees track over his cleats as he takes the sign. Switch to **Side view** to see him rock back, bring his hands behind the cap and reach low down the slope. His trailing cleat sweeps out wide at belt height as the throwing hand rises.
 
 | Pitcher | What to watch in Delivery study |
 | --- | --- |
 | Gerrit Cole | From the belt, the glove rises to meet the lead knee. The front leg reaches out, then the trailing foot swings past it. |
 | Jacob deGrom | A pause at the waist, a compact lift and a high trailing heel after release. |
-| Paul Skenes | A high glove and toe-up lift, then a low arm slot and a hand that rebounds past the cap. |
+| Paul Skenes | The glove rises with the knee. Watch the heel swing out after the plant and the throwing hand rebound past the cap. |
 | Tarik Skubal | The lead leg extends before the knee tucks. The glove rises as the throwing hand dips behind him. |
 | Aroldis Chapman | The hips move down the mound ahead of the shoulders. The torso folds over the front leg and the back foot crosses through. |
 | Max Scherzer | His hands pass behind the cap. The lead foot swings out, tucks back, then reaches down the mound. |
-| Yusei Kikuchi | The first knee lift dips before a higher second tuck. The throwing hand springs back above the cap. |
+| Yusei Kikuchi | The knee dips between two lifts. The trailing leg sweeps to the side as the throwing hand returns through the chest. |
 | Fernando Valenzuela | Look for the upward glance under the glove, the toe-up kick across the body and the wide leg sweep after release. |
 | Phil Niekro | His throwing hand drops across his body, then swings back out toward shoulder height before he settles into a fielding stance. |
-| Greg Maddux | The lead heel sweeps across the mound. After release his hand passes just outside the knee and the lead foot hops toward the glove side. |
+| Greg Maddux | The lead heel sweeps wide and low. The hand passes outside the knee. Watch both feet settle almost together after the hop. |
 
-The 21 deliveries use a shared 3D model with poses keyed by hand from supplied footage. A pitcher uses one representative motion across his arsenal. The game adjusts the throwing arm to the release on each pitch. Depth, obscured joints, playback speed in edited clips and the return to the rubber are estimates. The 5 ms steps describe the simulation clock. The source footage has coarser frame intervals and stays outside the game.
+The 21 deliveries use a shared 3D model with poses keyed by hand from supplied footage. Each profile shares its signature delivery across the arsenal. The game adjusts the throwing arm to the release on each pitch. Depth, obscured joints, playback speed in edited clips and the return to the rubber are estimates. The 5 ms steps describe the simulation clock. The source footage has coarser frame intervals and stays outside the game.
 
 ## How tracking works
 
@@ -240,6 +258,8 @@ In **Behind home plate**, watch the front heel settle and the back cleat turn ar
 
 With standard contact, the batter’s wrist motion reflects the bat speed setting while the timing window stays the same. With **3D contact**, the plate and calibrated views draw the same bat path the simulation checks for collisions from 48 ms before swing center to 48 ms after. The load and follow-through match the position and velocity of the bat at each end of that interval.
 
+At release, the fingertips peel away from the ball. For standard grips the cover spins up over the last 9 ms in the hand. When a frame spans release, the blur follows the hand up to release and the simulated trajectory afterward. Pausing Delivery study freezes the stitches.
+
 Custom and roster pitches use a 360 Hz simulation. The ball’s position, size and seam rotation follow the pitch clock. A taken or missed pitch continues 42 inches past the front edge of the plate before the mitt sound. On supported browsers, background workers prepare parts of the hitter’s stride and the pitcher’s follow-through. Slower devices prioritize the stride, so the hitter may briefly hold still while those frames load. Once the worker catches up, it refreshes the waiting stance one frame at a time. The game draws the moving ball directly on each frame.
 
 The ball leaves the bat on the next live frame. The first 120 ms run at the simulated exit speed before long flights gradually speed up. Short grounders skip and roll after touching dirt. On a caught ball, the chart shows the catch location and projected carry to the ground.
@@ -286,6 +306,8 @@ export PAGES_URL=http://localhost:3000/
 node checks/seasons.mjs
 node checks/calibration.mjs
 node checks/spin.mjs
+node checks/study.mjs
+node checks/strategy.mjs
 ```
 
 The season check disconnects after loading to verify offline practice, blind sequences, tunnel pairs and exact repeats. The calibration check compares the rendered ball’s location and radius with the fitted path on the browser clock. It also checks contact, controller input and saved replays. The spin check compares seam blur with 90 samples of the rotating ball and checks that the seams stay aligned across contact.

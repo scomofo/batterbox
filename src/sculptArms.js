@@ -1,3 +1,4 @@
+import {armRelief,tintArm} from './sculptMuscle.js'
 import {pt,add,sub,mul,unit,cross,lerp,dot} from './mesh.js'
 
 const tau=Math.PI*2
@@ -34,12 +35,13 @@ function sleevePattern(lead){
     const wrinkle=.144*Math.sin(.45*t+5*a+shift)+.073*Math.cos(a*9-t*.8)
     const lip=.25*Math.cos(a+shift)+.15*Math.cos(2*a+t)
     const crease=t-2.8-.76*Math.sin(a*2)-.5*Math.cos(a)
-    const pinch=.29*crease/(1+crease*crease)**2
+    const pinch=.57*crease/(1+crease*crease)**2-.215/(1+1.8*(crease-1.33)**2)**2
     const radial=r+free*(wrinkle+.075*Math.sin(8*a+t*.33)+pinch)
     const p=pt(t+bias+lip*free,Math.cos(a)*radial*.99,Math.sin(a)*radial)
     // The top panel lies over the sloping shoulder, flattening into the yoke.
     const cap=ease((4.2-t)/4.9)
     p.flatten=cap*.19
+    p.tint=1+.62*free*(wrinkle+pinch)
     // Let the top of the sleeve continue across the deltoid onto the
     // yoke. A rounded cap alone forms a visible ball at the shoulder.
     const seam=ease((1.18-t)/3.86)
@@ -54,7 +56,7 @@ function sleevePattern(lead){
     const i=Math.round(v*(jerseyRings.length-1))
     const [s,r]=jerseyRings[i]
     const p=point(tau*u,s,r)
-    p.tint=i===6?.94:i>19?.48:1+.083*Math.sin(5*tau*u+s*.45)
+    p.tint=i===6?.94:i>19?.48:p.tint
     return p
   },royal)
   function band(x,y,r1,r2,color){
@@ -122,15 +124,10 @@ const profile=sections.map(([t,r,s],row)=>{
   const shadow=(.39+.61*ease((t+6.75)/3.15))*(1-.26*ease((t-7)/2.6))
   const points=around.map(({a,x,y,inner,fillet,reach})=>{
     const bone=Math.max(0,-x)**6*roll
-    const ridge=bell((t-2.72)*.37)*Math.cos(3*a-.41*t+.91)
-    const extensor=bell((t-4.65)*.31)*Math.cos(a*4-.31*t+1.42)
-    const biceps=bell((t+5.3)*.47)
-    const tendon=bell((t+2.1)*.55)*Math.sin(3*a+.76)
-    const shape=(.046*ridge+.031*extensor+.034*tendon)*ease(Math.abs(t)*.72)
-      +biceps*.046*Math.cos(3*a+.84)+.09*bone
+    const {shape,flex,shade,skin}=armRelief(t,x,y)
     const fold=.038*Math.sin(5*t+3*a)*bell(.56*t)*(1-roll)
     const radial=(r-1.72)*x+reach*k-fillet
-    return {shape,fold,radial,bone,bulge:.087*biceps*inner,dark:.32*inner*bell(t*.35)}
+    return {skin,shape:shape+.09*bone,fold,radial,bone,shade,bulge:flex,dark:.32*inner*bell(t*.35)}
   })
   return {t,r,s,turn,roll,k,shadow,points}
 })
@@ -159,7 +156,7 @@ function limb(m,elbow,upper,fore,side,lead){
     const {center,offset}=curves[index]
     const {axis,inward}=planes[row]
     const {t,r,s,turn,roll,k,shadow,points}=profile[row]
-    const {shape,fold,radial,bone,bulge,dark}=points[index]
+    const {shape,fold,radial,bone,shade,bulge,dark}=points[index]
     const growth=shape+bulge*flex+(lead?fold:0)
     // Rejoin each straight segment gradually. This keeps flexion from
     // stretching the cuff past the wrist or shortening the upper arm.
@@ -168,11 +165,13 @@ function limb(m,elbow,upper,fore,side,lead){
     let q=add(add(center,axis,along),inward,dr)
     q=add(q,side,y*s*(1+growth+.037*roll))
     q.uv=[lead?-2-index*.078:index*.436,t+turn*2.6]
-    q.tint=shadow*(.985+.7*growth-.105*bone-dark*flex)
+    q.tint=shadow*shade*(.985+.76*growth-.105*bone-dark*flex)
     return q
   }
+  const base=m.count
   m.grid(28,planes.length-1,(u,v)=>section(Math.round(u*28),Math.round(v*(planes.length-1))),
     lead?navy:'#ae6844',lead?'cloth':'skin')
+  if(!lead)tintArm(m,base,profile)
   if(lead){
     // Padded guard with two molded panels, a rolled binding, and straps
     // on each side of the hinge. Leave the elbow crease free to fold.

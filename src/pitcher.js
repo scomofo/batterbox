@@ -1,7 +1,7 @@
 import { pitchingSole as sole } from './cleats.js'
 import { releasePoint as physicalRelease, BALL_RADIUS, RUBBER_TO_FRONT, MOUND_HEIGHT } from './physics.js'
 import { Mesh,pt,add,cross,unit,sub,lerp,basis,mul,dot } from './mesh.js'
-import { rotation } from './leather.js'
+import { rotation, SPIN_UP } from './leather.js'
 import { impactTime } from './box.js'
 import { armRateFor, delivery } from './delivery.js'
 import { sculptUniform } from './moundUniform.js'
@@ -163,11 +163,11 @@ function clay(c,p,lens){
 // so both angle and angular speed meet the airborne cover at release.
 function heldCover(p,pitch,side){
   const ref=p.releaseGrip
-  const ramp=.009,u=Math.max(0,1+p.t/ramp)
+  const u=Math.max(0,1+p.t/SPIN_UP)
   const blend=u*u*(3-2*u)
   const along=unit(lerp(unit(sub(p.ball,p.wrist)),ref.along,blend))
   const [normal,thumb]=basis(along,lerp(p.throwPalm,ref.normal,blend))
-  const angle=pitch.rpm*Math.PI/60*ramp*(u*u-1)
+  const angle=pitch.rpm*Math.PI/60*SPIN_UP*(u*u-1)
   return rotation(pitch,angle).map(([x,y,z])=>{
     // The renderer mirrors the whole rig for a left-handed throw.
     const axis=pt(side*x,y,z)
@@ -181,7 +181,7 @@ function heldCover(p,pitch,side){
 // just to draw the player at rest.
 export function pitcherFrame(view,game,now,pan=0){
   const {pitch,result,coach}=game
-  const {id,hand,armSlot,stature,extension,release,releaseFit,savant,motion,mph}=pitch||game.pitchOptions
+  const {id,hand,armSlot,stature,extension,release,releaseFit,savant,motion,mph,delivery:form,rhythm}=pitch||game.pitchOptions
   const start=release??{
     ...physicalRelease(hand,armSlot,stature,releaseFit),
     z:extension==null?54.5:RUBBER_TO_FRONT-extension
@@ -226,9 +226,14 @@ export function pitcherFrame(view,game,now,pan=0){
   // stay on their original clocks. A live play has its own return.
   const walk=tracking?0:Math.max(0,t-.94)
   const pose=t-.5*(walk-.08*(1-Math.exp(-walk/.08)))
-  const p=delivery(pose,{armSlot,motion,grip,armRate,idle:now/1000,coach,radius:origin.r/scale,aim,velocity,tracking})
+  const p=delivery(pose,{armSlot,motion,form,rhythm,grip,armRate,idle:now/1000,coach,radius:origin.r/scale,aim,velocity,tracking})
   if(p.releaseGrip&&pitch?.rpm!=null)p.cover=heldCover(p,pitch,side)
-  p.handDetail=!motion&&!grip&&origin.r>=8
+  if(pitch&&t>=0&&t<.035&&!grip){
+    const pos=pitch.position(t)
+    p.departing=pt((pos.x*side+offset)/stature,(pos.y+30-mound)/stature,
+      p.releaseZ+(start.z-pos.z)*12/stature)
+  }
+  p.handDetail=!grip&&origin.r>=8
   const lens={x:x-pan,y:rubber,scale,side,depth,eye,releaseZ:p.releaseZ}
   return {p,lens,aim}
 }

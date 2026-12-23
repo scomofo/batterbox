@@ -99,13 +99,18 @@ function shirt(m,p){
       -.54*fold(1.84*(d-15.35-.9*s+.52*tension+.44*compression))
       +.116*smooth((d-7)/7)*sin(17*s-5*f+.68*d)
       +.061*sin(32*s+f*6+.29*d))
-    const ripple=wrinkles*(1+.38*compression-.22*inhale-.16*raised)
+    // A diagonal pull from the raised sleeve meets the opposing folds
+    // at the ribs. Carry it around to the back, fading near the placket.
+    const sweep=d-8.9+6.1*s*s+1.8*raised-1.67*stretch*s
+    const fan=slack*s*s*(.76*fold(sweep)-.49*fold(1.4*(sweep-1.92)))
+    const ripple=(wrinkles+fan)*(1.14+.47*compression-.22*inhale-.16*raised)
     const pec=clamp(1-((d-2.55)/3.5)**2)*f*f
+    const chest=pec*(.16+.43*clamp(1-7.4*(Math.abs(s)-.49)**2))
     const q=local(s*(w+.13*inhale+ripple+pad)*(1+.09*f*f),-3.61*vee+.11*inhale+.48*raised*slack,
-      f*(r+(.16+.06*f)*inhale+ripple+pad)*(1+.145*s*s)+1.64*vee+.26*pec)
+      f*(r+(.16+.06*f)*inhale+ripple+pad)*(1+.145*s*s)+1.64*vee+chest)
     // Cavity shade at the placket, sleeve join and waistband.
     const stitch=clamp(1-9*Math.abs(Math.abs(s)*w-.62))
-    q.tint=1+.42*ripple-.29*pull*pull-.27*smooth((d-15.62)/1.24)
+    q.tint=Math.max(.5,1+.53*ripple)-.31*pull*pull-.27*smooth((d-15.62)/1.24)
       -.27*collar*f*f-.13*stitch*clamp(f)-.11*pinch
     if(f>0){
       const glove=shadow(q,p.glove,25),chin=shadow(q,p.head,26)

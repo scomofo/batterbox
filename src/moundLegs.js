@@ -1,4 +1,5 @@
 // Pitcher model in inches. Up is positive Y and the plate is along +Z.
+import {kneeRelief} from './sculptMuscle.js'
 import { pitchingSole as sole } from './cleats.js'
 import {pt,add,sub,mul,unit,dot,cross,lerp,mix,bindPart,placePart,stride as vertexStride} from './mesh.js'
 
@@ -227,11 +228,12 @@ function leg(m,at,upAxis,side,sign,hip,knee,ankle){
         loaded*(.53*roll((d+1.73-.75*c)*2.15)
         -.48*roll((d-.8+.44*c)*2.25))
         +.39*roll((d-2.8-.5*c)*2.45)
-      const relief=pad+crease+(.4+.6*rear)*(.091*Math.cos(4*a+.63*d)
+      const muscle=kneeRelief(d,c,s,bend)
+      const relief=pad+muscle+crease+(.4+.6*rear)*(.091*Math.cos(4*a+.63*d)
         +.074*Math.sin(7*a-.52*d))+.086*hem*Math.cos(8*a+.48*d)
       const q=r.frame(c*(r.w+relief),r.slope*(s+c*.49)*(1-.28*rear*bend)+.17*hem*c,
         (r.h+relief)*s-.11*hem)
-      q.tint=r.tint*(1-.21*Math.max(0,-c)**3+.62*crease-.1*hem*clamp(-c))
+      q.tint=r.tint*(1-.21*Math.max(0,-c)**3+.79*crease+.21*muscle-.1*hem*clamp(-c))
       return q
     }
     if(j>=join)return ring(j-join+1)

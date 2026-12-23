@@ -20,12 +20,14 @@ import './panels.css'
 const names={
   seasons:['Game pitches','pulse'],lab:['Pitch lab','focus'],box:['Batter’s box','feet'],
   pitches:['Choose pitch','target'],tune:['Pitch settings','sliders'],settings:['Practice settings','settings'],
+  strategy:['Pitch strategy','pulse'],
   study:['Pitcher profiles','shirt'],roster:['Pitcher profiles','shirt'],aa:['Pitcher profiles','shirt'],controls:['Controls','gamepad'],
   stats:['Session stats','stats'],log:['Pitch history','history'],progress:['Progress','trend'],
   guide:['Pitch recognition','book'],record:['Pitch review','pulse'],new:['New session','reset'],
 }
 const action=(key,text,cls='secondary')=>`<button data-action="${key}" class="${cls}">${text}</button>`
 const link=(to,txt,i='right')=>action(to,txt+icon(i),'panel-link')
+const strategyLink=()=>link('strategy',icon('pulse')+' Pitch strategy <kbd>Q</kbd>')
 const desc=text=>`<p class="note">${text}</p>`
 const tabs=(view,items)=>`<div class="tabs">${Object.entries(items).map(([id,text])=>action(id,text,view===id?'active':'')).join('')}</div>`
 const check=on=>on?icon('check'):icon('right')
@@ -187,7 +189,8 @@ export class Panels {
       case 'pitches':content=this.pitches();break
       case 'study':content=rosterTabs(view)+studyMarkup(p.profile??MAJORS.find(r=>r.id===p.season?.key),p.settings.windup);break
       case 'roster':case 'aa':content=this.roster(view);break
-      case 'tune':content=this.tune();break
+      case 'tune':content=strategyLink()+this.tune();break
+      case 'strategy':content=this.strategy();break
       case 'settings':content=this.settings();break
       case 'guide':content=guide(p,record?.pitch.id??p.id,record);break
       case 'stats':content=this.stats();break
@@ -200,14 +203,14 @@ export class Panels {
     this.el.dataset.view=view
     this.el.innerHTML=`<div class="panel-top">${back?action(back,icon('back'),'squared'):icon(ico)}<h2 id="panelTitle">${title}</h2><button data-action="close" class="squared" aria-label="Close">${icon('x')}</button></div>
       <div class="panel-body">${content}</div>
-      ${['tune','settings'].includes(view)?'<div class="panel-bottom">'+action('close','Done','primary')+'</div>':''}`
+      ${['tune','settings','strategy'].includes(view)?'<div class="panel-bottom">'+action('close','Done','primary')+'</div>':''}`
     if(!this.el.open)this.el.showModal()
     this.el.querySelector('.panel-body').scrollTop=0
     if(view==='box'){
       this.box=new BoxPanel(this.el,p.settings,()=>{this.clear();this.refresh()},()=>this.close(),this.padMode)
       return
     }
-    if(view==='study')this.study=new DeliveryStudy(this.el,p.settings.windup)
+    if(view==='study')this.study=new DeliveryStudy(this.el,p.settings.windup,p.settings.delivery)
     if(view==='tune'&&!p.season)this.breaks()
     if(view==='lab')this.previewLens()
     if(this.pair)movePlane(this.el.querySelector('[data-key=tunnel]'),this.pair)
@@ -215,7 +218,7 @@ export class Panels {
     if(this.padMode){
       const tab=inRoster && this.el.querySelector('.tabs .active')
       const firstTrack=view==='lab'&&this.el.querySelector('[data-track]')
-      this.focus(tab||firstTrack||this.el.querySelector('.panel-body button,.panel-body input,.panel-body [tabindex]'))
+      this.focus(tab||firstTrack||this.el.querySelector('.panel-body button,.panel-body input,.panel-body select,.panel-body [tabindex]'))
     }
   }
   close(){
@@ -249,7 +252,7 @@ export class Panels {
     return seasonOffer(p)+link('tune',icon('sliders')+' Adjust pitch settings')+
       labLink()+
       toggle('blind',p.blind,icon('shuffle')+' Blind Mix')+
-      desc('Blind Mix plans 24 pitches at a time and reveals each after it reaches the plate. Choose a pitch below to repeat it.')+
+      desc(p.adaptive?'Adaptive pitching locks in a pitch before each delivery using the count and your recent swings. Choose a pitch below to repeat it.':'Blind Mix plans 24 pitches at a time and reveals each after it reaches the plate. Choose a pitch below to repeat it.')+
       (p.profile?link('roster',p.profile.name+' repertoire · Change pitcher'):'')+
       p.repertoire.map(preset=>{
         const opt=p.options(preset.id)
@@ -306,7 +309,7 @@ export class Panels {
       desc('This pitch repeats its recorded path and location. Switch to custom pitching to adjust speed, spin, location or release.')+
       labLink()+action('manual','Switch to custom pitching')+link('guide',icon('book')+' Pitch recognition tips')
     return seasonOffer(p)+`<button data-action="pitches" class="row choose"><img src="${baseball}" class="baseball" alt="">${pitchNames[opt.id]}${icon('down')}</button>`+
-      (p.blind?desc('Blind Mix is on. These are settings for a pitch in the mix. Selecting a pitch switches to repeat practice.'):'')+
+      (p.blind?desc((p.adaptive?'Adaptive pitching':'Blind Mix')+' is on. Selecting a pitch switches to repeat practice.'):'')+
       range('mph',opt.mph,'Velocity',' mph',45,105)+
       range('rpm',opt.rpm,'Spin rate',' rpm',0,4000,5)+
       range('axis',opt.axis,'Base spin axis','°',0,359)+
@@ -337,6 +340,31 @@ export class Panels {
     toggle.setAttribute('aria-pressed',String(this.p.settings.contactPhysics))
     toggle.querySelector('#contact-hint').textContent=contactHint(status)
   }
+  workload(){
+    const p=this.p,{count,energy}=p.load(this.s)
+    const active=p.settings.fatigue!=='Off'&&p.blind
+    return `<div><b>${esc(p.profile?.name??'Custom pitcher')}</b><span>${count} thrown</span></div>
+      <div class="energy" role="meter" aria-label="Estimated energy" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${energy}">
+        <i style="width:${energy}%"></i></div>
+      <div><span>${active?energy+'% energy':'Fatigue inactive'}</span><span>${p.adaptive?'Adaptive':p.blind?'Blind Mix':'Repeat practice'}</span></div>`
+  }
+  strategy(){
+    const p=this.p,s=p.settings
+    const form=select('delivery','Delivery',s.delivery,['Signature','Windup','Stretch'])+
+      desc('Signature uses the pitcher’s usual motion. Windup adds a rocker where needed. Stretch starts from a quiet set.')
+    if(!p.simulated)return form+desc('Pitch calling, variation and fatigue apply to simulated matchups. Recorded pitches and the BP coach keep their original settings.')+
+      link('roster',icon('shirt')+' Choose a pitcher')
+    return `<div class="workload" aria-live="polite">${this.workload()}</div>`+
+      action('matchup','Start live matchup','primary')+
+      desc('Turn on adaptive calls, mixed locations, natural variation and fatigue. Keep your selected delivery.')+
+      form+toggle('variation',s.variation,'Natural variation')+
+      desc('Vary the pace, knee lift and glove height a little on each delivery.')+
+      select('calling','Pitch selection',s.calling,[['Mix','Blind Mix'],['Adaptive','Adaptive']])+
+      desc('Blind Mix plans 24 pitches ahead. Adaptive uses the count, swing timing and chases. See the reason in Pitch review.')+
+      select('fatigue','Pitcher fatigue',s.fatigue,['Off','Starter','Reliever'])+
+      desc('Velocity, spin and command fade with workload. Relievers tire sooner. Calls and fatigue apply only in blind practice.')+
+      action('restPitcher','Rest pitcher · Keep session stats')+action('fixedDrills','Return to repeat practice')
+  }
   settings(){
     const s=this.p.settings
     return select('mode','Swing mode',s.mode,['Simple','Hard'])+
@@ -345,6 +373,7 @@ export class Panels {
       link('box',icon('feet')+' Batter’s box <small>'+boxSummary(s)+'</small>')+
       select('camera','Camera',s.camera,cameras)+labLink()+
       (this.p.tracked||this.p.season?'':select('hand','Pitching hand',this.p.hand,hands))+
+      strategyLink()+
       select('windup','Windup to release',s.windup,[[1,'1.0 s'],[1.6,'1.6 s'],[2,'2.0 s'],[2.5,'2.5 s']])+
       select('speed','Pitch playback speed',s.speed,[[1,'Real time'],[.75,'75%'],[.5,'50%'],[.25,'25%']])+
       range('batMph',s.batMph,'Bat speed',' mph',45,90)+
@@ -415,7 +444,7 @@ export class Panels {
   review(){
     const record=this.s.records[this.index]
     const p=makePitch(record.pitch)
-    const display=record.pitch.display
+    const {display,work,callPlan,delivery,rhythm}=record.pitch
     const r=evaluateSwing(p,record.swing)
     const prior=this.s.records[this.index-1]?.pitch
     const compare=p.savant&&prior?.savant?.season===p.savant.season
@@ -424,6 +453,9 @@ export class Panels {
     return `<h3>#${this.index+1} · ${pitchNames[p.id]} · ${p.mph} mph</h3>
       <div class="verdict">${record.call||r.outcome}</div>`+
       desc(esc(record.pitch.profile)+' · '+p.hand+'HP · '+esc(record.pitch.mode??'Hard')+' · '+timing(r)+' · '+r.description)+
+      (callPlan?desc(`Adaptive · ${callPlan.balls}–${callPlan.strikes} · ${esc(callPlan.reason)}`+(callPlan.spot?'':' · Your location setting')):'')+
+      (work?desc(`${esc(work.role)} · Pitch ${work.number} · ${work.energy}% energy`+(work.loss>0?` · −${work.loss} mph`:'')):'')+
+      (rhythm||delivery&&delivery!=='Signature'?desc(esc(delivery??'Signature')+' delivery'+(rhythm?' · Variable tempo':'')):'')+
       (record.pitch.boxIn||record.pitch.boxUp?desc('Batter’s box · '+boxSummary(record.pitch)):'')+
       (p.savant?action('repeatGame','Face this exact pitch again'):'')+
       trajectory(p,r)+
@@ -445,7 +477,7 @@ export class Panels {
   controls(){
     const combos=[
       ['Start pitch','A / ✕','Enter'],['Swing','RT / R2','Space / click'],['Simple / Hard','LT / L2','D'],['Aim (Hard)','Left stick','Mouse / arrows'],['Path (Hard)','Right stick ↕','W / S'],
-      ['Blind Mix','B / ○','B'],['Pitch settings','X / □','P'],['Session stats','Y / △','T'],['Pitch history','—','H'],['Last pitch review','—','V'],['Center aim','—','X'],
+      ['Blind Mix','B / ○','B'],['Pitch strategy','X / □ → A / ×','Q'],['Pitch settings','X / □','P'],['Session stats','Y / △','T'],['Pitch history','—','H'],['Last pitch review','—','V'],['Center aim','—','X'],
       ['Pitcher profiles','D-pad ↑','R'],['Pitch guide','D-pad ↓','G'],['Change pitch','LB / RB','[ / ]'],
       ['Batter’s box','Click left stick','J'],['Pitch lab','Click right stick','K'],
       ['Settings','Start','O'],['Controls','View','C'],['Mute / fullscreen','—','M / F'],['Navigate','D-pad','Tab / arrows'],['Select or back','A / B','Enter / Esc']]
@@ -463,10 +495,14 @@ export class Panels {
     if(!key)return
     if(this.box)return this.box.update({[key]:el.value})
     const p=this.p
-    const v=['hand','size','batter','mode','camera'].includes(key)?el.value:Number(el.value)
+    const v=['hand','size','batter','mode','camera','delivery','calling','fatigue'].includes(key)?el.value:Number(el.value)
     if(key in p.settings) p.settings[key]=v
     else if(key in p)p[key]=v
     else (p.tuning[p.id]??={})[key]=v
+    if(this.view==='strategy'&&p.simulated){
+      if(!p.blind&&(key==='calling'||key==='fatigue'&&v!=='Off'))p.toggleBlind()
+      this.el.querySelector('.workload').innerHTML=this.workload()
+    }
     if(el.type==='range'){
       el.previousElementSibling.querySelector('output').textContent=number(v)+el.dataset.unit
       el.style.setProperty('--pct',(v-el.min)*100/(el.max-el.min)+'%')
@@ -493,7 +529,20 @@ export class Panels {
     if(el.dataset.study)return this.study.click(el)
     if(el.dataset.lesson)return this.selectLesson(el.dataset.lesson)
     if(a==='guide')return this.show('guide',this.view==='record'?this.s.records[this.index]:null)
-    if(a==='startTunnel'){
+    if(a==='restPitcher'){
+      this.s.rest(p.workloadKey)
+      this.el.querySelector('.workload').innerHTML=this.workload()
+      el.textContent='Pitcher rested · Stats kept'
+    }else if(a==='matchup'||a==='fixedDrills'){
+      const live=a==='matchup'
+      p.settings.calling=live?'Adaptive':'Mix'
+      p.settings.variation=live
+      p.settings.fatigue=live?(p.settings.fatigue==='Reliever'?'Reliever':'Starter'):'Off'
+      if(!live)p.settings.delivery='Signature'
+      p.blind=live
+      p.target=live?2:0
+      p.prepare();this.clear();this.refresh();this.close()
+    }else if(a==='startTunnel'){
       p.startTunnel()
       this.clear();this.refresh();this.close()
     }else if(el.dataset.season||a==='repeatGame'){
@@ -520,6 +569,7 @@ export class Panels {
       else p.pickPitch(p.id)
       this.clear();this.refresh();this.show('tune')
     }else if(pitch||profile||a==='custom'){
+      if(profile&&this.study)p.settings.delivery=this.study.form
       if(pitch)p.pickPitch(pitch)
       else p.useProfile(profile)
       this.clear();this.refresh();this.close()

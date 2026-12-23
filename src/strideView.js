@@ -78,7 +78,7 @@ function markFeet(c,p,scale){
   }
 }
 
-export function drawStride(c,{p,lens,aim},pitch,t){
+export function drawStride(c,{p,lens,aim},pitch,t,exposure){
   const side=lens.side,x=side===1?margin:c.canvas.width-margin,scale=inch*pitch.stature
   drawSlope(c,x,side)
   c.save()
@@ -109,6 +109,6 @@ export function drawStride(c,{p,lens,aim},pitch,t){
     const z=p.releaseZ*scale+(pitch.release.z-ball.z)*foot
     if(z>c.canvas.width-margin+p.radius*scale)return
     const y=ground-aim.y*scale-(ball.y-pitch.release.y)*inch
-    drawBaseball(c,{x:x+side*z,y,r:p.radius*scale},pitch,t)
+    drawBaseball(c,{x:x+side*z,y,r:p.radius*scale},pitch,t,false,exposure,null,false,side)
   }
 }

@@ -25,8 +25,11 @@ export function sculptHead(m,p){
   for(const dir of [-1,1]){
     const eye=1.21*dir
     m.ball(at(eye,-.18,2.9-recess),.514,.45,.585,'#cdb7a1','skin',axes,16)
-    m.ball(at(eye+eyeX,-.16+eyeY,3.43-recess),.2,.206,.068,'#472a1d','skin',axes,10)
-    m.ball(at(eye+eyeX,-.16+eyeY,3.473-recess),.117,.125,.048,'#171316','gloss',axes,9)
+    const iris=(dx,dy,f)=>at(eye+eyeX+dx,-.16+eyeY+dy,f-recess)
+    m.ball(iris(0,0,3.43),.213,.217,.068,'#2d1713','skin',axes,12)
+    m.ball(iris(0,0,3.46),.18,.18,.054,'#744427','skin',axes,10)
+    m.ball(iris(0,0,3.483),.112,.116,.048,'#100d13','rubber',axes,9)
+    m.ball(iris(-.064,-.051,3.529),.033,.026,.015,'#eee6d1','skin',axes,6)
     // Thin eye black laid along the cheekbone, tapering at both ends.
     const stripe=[[.82,.36,3.48],[1.2,.433,3.408],[1.65,.46,3.267],[1.93,.397,3.1]]
     m.grid(3,2,(u,v)=>{
@@ -52,8 +55,8 @@ function buildKit(m,mirror){
     const wave=sin(44*u+3*v)+.59*cos(67*u-3*v)+.36*sin(29*u+v)
     const curl=sin(113*u+v*3)+.67*sin(87*u-v*5)+.4*cos(169*u+v*3)
     const a=angle+.017*wave*v
-    const r=1-.132*v*v-.116*v**9+(.012*wave+.004*curl)*v
-    const y=-1.52+v*(2.78+.83*rear-1.56*temple+.092*wave+.065*curl)-.24*v**9
+    const r=1-.104*v*v-.139*v**9+(.015*wave+.019*curl)*v
+    const y=-1.52+v*(2.78+.83*rear-1.56*temple+.139*wave+.103*curl)-.18*v**9
     const q=at(3.32*r*sin(a),y,3.66*r*cos(a)-.29)
     q.tint=.61+.18*curl+.52*v+.12*wave
     q.uv=[-24+3.65*u+.024*wave,2*v]

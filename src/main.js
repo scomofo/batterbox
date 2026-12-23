@@ -162,7 +162,8 @@ function refresh(){
   $('#slotLabel').textContent=varies?'Source':recorded?'To plate':'Arm slot'
   $('#armSlot').textContent=varies?season.year:recorded?Math.round(pitch.duration*1000)+' ms':pitch.armSlot+'°'
   $('#attributes').setAttribute('aria-label',recorded?'Tracked pitch details':'Adjust velocity, spin rate and arm slot')
-  $('#mix').title=season?'Hide a sequence from the season (B)':'Hide a randomized pitch sequence (B)'
+  $('#mix').firstChild.nodeValue=practice.adaptive?'Adaptive':'Blind Mix'
+  $('#mix').title=practice.adaptive?'Count and swing tendencies guide the next pitch (Q)':season?'Hide a sequence from the season (B)':'Hide a randomized pitch sequence (B)'
   root.classList.toggle('blind',blind)
   const simple=settings.mode==='Simple'
   $('#simple').setAttribute('aria-pressed',simple)
@@ -235,7 +236,7 @@ function toggleMix(){
   if(game.live)return
   practice.toggleBlind()
   clearPlay();refresh()
-  notify(practice.blind?'Blind mix on · Pitches revealed after delivery':'Blind mix off')
+  notify(practice.adaptive?'Adaptive pitching on · Read the count':practice.blind?'Blind mix on · Pitches revealed after delivery':'Blind mix off')
 }
 function switchMode(to=settings.mode==='Simple'?'Hard':'Simple'){
   if(game.live||to===settings.mode)return
@@ -261,22 +262,27 @@ function start(){
   game.settings=settings
   game.playbackSpeed=settings.speed
   banner.hidden=read.hidden=true
-  game.pitch=practice.next()
+  game.pitch=practice.next(session)
   game.pitch.mode=settings.mode
   game.pitch.camera=settings.camera
   game.pitch.display={speed:settings.speed,frames:0,gapMs:0}
   lastPitchFrame=0
   game.result=game.swing=null
-  game.t=deliveryTime(-settings.windup,settings.windup,game.pitch.motion)
+  game.t=windupTime(-pitchDelay())
   if(settings.mode==='Simple'||(lastInput==='pad'&&!pad.moving)) game.aim={x:0,y:0}
   released=false
-  releaseTime=performance.now()+settings.windup*1000
+  releaseTime=performance.now()+pitchDelay()*1000
   setPhase(true)
   $('#stopAuto').hidden=!settings.auto
 }
+function pitchDelay(){return game.pitch.windup??settings.windup}
+function windupTime(dt){
+  const {motion,delivery,rhythm}=game.pitch
+  return deliveryTime(dt,pitchDelay(),motion,delivery,rhythm)
+}
 function timeAt(now){
   const dt=(now-releaseTime)/1000
-  return dt<0?deliveryTime(dt,settings.windup,game.pitch.motion):dt*game.playbackSpeed
+  return dt<0?windupTime(dt):dt*game.playbackSpeed
 }
 function replayPitch(record,save){
   cancelAuto()
@@ -293,7 +299,7 @@ function replayPitch(record,save){
   showCamera()
   released=playedSwing=false
   banner.hidden=read.hidden=true
-  game.t=deliveryTime(-settings.windup,settings.windup,game.pitch.motion)
+  game.t=windupTime(-pitchDelay())
   setPhase(true)
   game.connects=record.result.contact
   action.disabled=true
@@ -302,7 +308,7 @@ function replayPitch(record,save){
     notify('Recording unavailable in this browser')
     $('#actionText').textContent='Replay'
   }
-  releaseTime=performance.now()+settings.windup*1000
+  releaseTime=performance.now()+pitchDelay()*1000
 }
 async function endReplay(){
   replayUntil=0
@@ -577,6 +583,7 @@ document.addEventListener('keydown',e=>{
       break
     case 'KeyM': $('#sound').click();break
     case 'KeyF': $('#fullscreen').click();break
+    case 'KeyQ': open('strategy');break
     case 'KeyP': open('tune');break
     case 'KeyC': open('controls');break
     case 'KeyH': open('log');break

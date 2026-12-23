@@ -174,7 +174,7 @@ void main(){
   float alpha=mat==3?.09:mat==4?.17:mat==6?.25:mat==1?.32:mat==2?.42:mat==0?.73:.49;
   float f0=mat==4?.36:mat==0?.014:mat==1?.019:.046;
   if(mat==1||mat==2)alpha+=grain*.1;
-  if(mat==1)alpha+=.14;
+  if(mat==1)alpha+=.074;
   float sky=clamp(.48-.67*N.y,0.,1.);
   float clay=clamp(.22+.72*N.y,0.,1.);
   vec3 ambient=vec3(.058,.064,.088)+sky*vec3(.135,.232,.409)+clay*vec3(.145,.056,.029);
@@ -182,8 +182,8 @@ void main(){
   float direct=.11+.89*visibility(N,true);
   float key=max(0.,dot(light,N)),fill=max(0.,dot(N,stands)),sun=max(0.,dot(N,sunset));
   vec3 white=vec3(1.11,.97,.90)*shadow;
-  vec3 blue=vec3(.33,.48,.8)*ao;
-  vec3 gold=vec3(1.89,.76,.28)*ao*direct;
+  vec3 blue=vec3(.31,.49,.86)*ao;
+  vec3 gold=vec3(2.16,.84,.27)*ao*direct;
   vec3 diffuse=ambient*ao+white*key+gold*sun*sun+blue*fill;
   vec3 lit=fabric*fabric*diffuse*(1.-.44*f0);
   vec3 spec=white*reflection(eye,light,N,nv,alpha,f0)+
@@ -193,7 +193,9 @@ void main(){
   // Soft light scattered by short fibres, especially at grazing angles.
   float rim=pow(1.-nv,2.);
   if(mat==0){
-    lit+=rim*ao*(.019+.008*grain)+rim*(sun*gold*.35+fill*blue*.35);
+    // Fibres return light along the silhouette. Keep the reflected
+    // bank cooler than the low sun, even on the blue away jersey.
+    lit+=rim*ao*(.014+.008*grain)+rim*(sun*gold*.48+fill*blue*.44);
   }
   if(mat==3||mat==4){
     float coat=.075+.63*rim*rim;
@@ -202,7 +204,10 @@ void main(){
   if(mat==1){
     // The red wavelengths penetrate farther, softening the terminator.
     float wrap=clamp((dot(N,sunset)+.38)/1.38,0.,1.);
-    lit+=fabric.r*ao*(vec3(.16,.041,.015)*wrap*direct+vec3(.024,.011,.006));
+    lit+=fabric.r*ao*(vec3(.18,.042,.014)*wrap*direct+vec3(.017,.009,.007));
+    // Sweaty skin picks up the row of lights along the shaded side
+    // and a narrow warm rim through the ears and arm.
+    lit+=rim*fabric.r*(gold*wrap*.27+blue*fill*.24);
     lit+=vec3(.22,.061,.028)*shadow*max(0.,.17+dot(N,light))*(1.-key)*fabric;
   }
   // Roll off the strongest lamps without clipping the white uniform.

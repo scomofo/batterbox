@@ -1,5 +1,5 @@
 import { impactTime } from './box.js'
-import { rotation, stitches } from './leather.js'
+import { rotation, stitches, SPIN_UP } from './leather.js'
 
 const TAU = 2 * Math.PI
 // Seeded leather grain rotates with the cover. Only resolve it close up.
@@ -151,6 +151,14 @@ function seams(ctx, r, basis, sweep, fourSeam, size) {
   ctx.drawImage(paint.canvas,0,0,size,size,-r,-r,2*r,2*r)
 }
 
+// In the final 9 ms the fingers bring the cover up to flight rpm.
+// Integrate the same linear spin-up used by the throwing hand, even if
+// release falls in the middle of a frame.
+export function spinExposure(t,seconds){
+  const held=Math.min(SPIN_UP,Math.max(0,seconds-t))
+  return Math.min(t,seconds)+held*(1-held/(2*SPIN_UP))
+}
+
 // Keep the leather orientation at the instant of contact. The outgoing
 // spin axis is axial, so reflecting world Z into view space reverses
 // its X and Y components. Standard hits have backspin in the launch plane.
@@ -163,15 +171,18 @@ function afterContact(basis,spray,angle,axis){
   })
 }
 
-export function drawBaseball(c, pos, pitch, t, marker = false, exposure = .001, hit = null, calibrated = false) {
+export function drawBaseball(c, pos, pitch, t, marker = false, exposure = .001, hit = null, calibrated = false, side = 0) {
   const {x, y, r} = pos
   if (!(r > 0)) return
   const speed = (hit ? hit.impact?.spinRpm??hit.spin : pitch.rpm) * TAU / 60
   const angle = speed * (hit ? pos.seconds : marker ? pitch.duration : t)
   const contact = hit && rotation(pitch, pitch.rpm * TAU / 60 * impactTime(pitch))
-  const orientation = theta => hit
+  const orient = theta => hit
     ? afterContact(contact,hit.sprayAngle*Math.PI/180,theta,hit.impact?.spinAxis)
     : rotation(pitch,theta)
+  // Match the throwing-side camera used by the rig. A backspinning
+  // four-seamer rotates in the picture plane when seen from the side.
+  const orientation = side ? theta=>orient(theta).map(([i,j,k])=>[side*k,j,-side*i]) : orient
   c.save()
   c.translate(x, y)
   c.beginPath()
@@ -201,7 +212,7 @@ export function drawBaseball(c, pos, pitch, t, marker = false, exposure = .001, 
   c.clip()
   c.lineCap = c.lineJoin = 'round'
 
-  const sweep = marker ? 0 : speed * Math.min(exposure, hit ? pos.seconds : t)
+  const sweep = marker ? 0 : speed * (hit ? Math.min(exposure,pos.seconds) : spinExposure(t,exposure))
   const alpha = c.globalAlpha
   const detail = Math.max(0, 1-Math.abs(sweep)*r/3)
   if (r >= 12 && detail) {

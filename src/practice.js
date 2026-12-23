@@ -2,11 +2,13 @@ import { PITCHES, makePitch } from './physics.js'
 import { seasonByKey, tunnelStarts } from './seasons.js'
 import { TRACKED } from './statcast.js'
 import { MAJORS, AA, BP_COACH } from './roster.js'
+import { callPitch, scouting, workload, tiredPitch } from './duel.js'
 import { boxPosition, reachCenter } from './box.js'
 
 export const defaults = {
   batter:'R', boxIn:0, boxUp:0, camera:'Plate', batMph:74, contactPhysics:false, speed:1, windup:1.6, auto:false, volume:80,
   screenWidth:60, eyeDistance:60, extension:6.4, calibratedTrail:false, fadeGuides:true,
+  delivery:'Signature', variation:false, calling:'Mix', fatigue:'Off',
   zone:true, aim:true, trail:true, bat:true, gloves:true, tips:true, vibration:true, umpire:true, mode:'Simple',
 }
 export const heights = { Short:.92, Regular:1, Tall:1.10 }
@@ -140,7 +142,16 @@ export class Practice {
     }
   }
   get repertoire(){return this.season?.pitches??this.profile?.pitches??PITCHES}
-  get pitchOptions(){return this.preview??this.tracked??this.options(this.id)}
+  get pitchOptions(){
+    const option=this.preview??this.tracked??this.options(this.id)
+    return this.settings.delivery==='Signature'?option:{...option,delivery:this.settings.delivery}
+  }
+  get simulated(){return !this.season&&!this.tracked&&this.profile!==BP_COACH}
+  get adaptive(){return this.simulated&&this.blind&&this.settings.calling==='Adaptive'}
+  get workloadKey(){return (this.profile?.id??'custom')+'-'+this.hand}
+  load(session){
+    return workload(this.settings.fatigue,session?.workload(this.workloadKey)??0)
+  }
   options(id){
     if(this.season){
       // An unrepresented comparison pitch in the guide uses a preset.
@@ -158,7 +169,7 @@ export class Practice {
   prepare(){
     if(this.season)return
     this.sequence=[]
-    if(!this.blind)return
+    if(!this.blind||this.adaptive)return
     const pitches=this.repertoire
     const total=pitches.reduce((sum,p)=>sum+(p.weight??1),0)
     for(let i=0;i<24;i++){
@@ -178,8 +189,8 @@ export class Practice {
     if(this.blind&&this.target===0&&this.profile!==BP_COACH) this.target=2
     this.prepare()
   }
-  plan(id){
-    const options={...this.options(id),target:location(this.target),seed:Math.random()}
+  plan(id,spot){
+    const options={...this.options(id),target:spot??location(this.target),seed:Math.random()}
     const scatter=this.profile?.scatter
     if(scatter){
       const drift=()=>between(scatter)+between(scatter)
@@ -191,15 +202,33 @@ export class Practice {
     }
     return options
   }
-  next(){
-    if(!this.season&&this.blind&&!this.sequence.length)this.prepare()
+  next(session){
+    const {boxIn,boxUp,batter,delivery,variation,windup,fatigue}=this.settings
+    const count=session?.count??{balls:0,strikes:0}
+    const call=this.adaptive?callPitch(this.repertoire,count,scouting(session?.records??[],batter),batter,this.hand):null
+    if(!call&&!this.season&&this.blind&&!this.sequence.length)this.prepare()
     // Choose the hitter's position when the delivery starts. Moving
     // between pitches must not change any preselected blind pitches.
-    const options=this.fixed?{savant:this.fixed}:
+    const options=call?this.plan(call.id,this.target===2?call.target:null):this.fixed?{savant:this.fixed}:
       this.tracked??(this.blind||this.season?this.sequence.shift():this.plan(this.id))
     if(this.season&&!this.fixed&&!this.sequence.length)this.fillSeason(this.nextIndex)
-    const {boxIn,boxUp,batter}=this.settings
-    const pitch=makePitch({...options,boxIn,boxUp,batter})
+    const load=this.simulated&&this.blind&&fatigue!=='Off'?this.load(session):null
+    const adjusted=load?tiredPitch(options,load):options
+    const pitch=makePitch({...adjusted,boxIn,boxUp,batter})
+    pitch.delivery=delivery
+    pitch.windup=windup
+    if(this.simulated){
+      pitch.workloadKey=this.workloadKey
+      if(call)pitch.callPlan={balls:count.balls,strikes:count.strikes,reason:call.reason,spot:this.target===2}
+      if(load)pitch.work={role:fatigue,number:load.count+1,energy:load.energy,loss:options.mph-adjusted.mph}
+      if(variation||load?.strain){
+        // Independent of pitch type and location. Save the actual offsets
+        // so even a recorded replay uses precisely the same gather.
+        const drift=()=>variation?between(1):0
+        const strain=load?.strain??0
+        pitch.rhythm={tempo:drift()*.055+.035*strain,lift:drift()*1.6-2.8*strain,hands:drift()*1.2-1.5*strain}
+      }
+    }
     pitch.profile=this.season?this.season.name+' · '+this.season.year:
       this.tracked?'Statcast':this.profile?.name||'Custom'
     return pitch

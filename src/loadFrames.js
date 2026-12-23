@@ -16,6 +16,9 @@ function needsCache(now){
     stalls=gap<=28?Math.max(0,stalls-1):stalls+Number(gap>65)
     lateFrames=Math.max(0,lateFrames+(gap>28?1:-1))
   }
+  // On a cold software renderer, waiting for five stalls can cost the
+  // entire first windup. Start the worker after two long frames.
+  if(stalls>=2)lateFrames=5
   return lateFrames>=5||slowRenderer()
 }
 function clear(){
@@ -51,15 +54,20 @@ async function init(){
     worker.postMessage({maps},maps)
     worker.onmessage=({data})=>{
       busy=false
-      if(batch===sent&&batch&&data.idleTime!=null){
+      // A pitch can be selected while the worker is still preparing the
+      // stance. Keep frames before release when the box has not changed.
+      const usable=batch&&(batch===sent||data.t<0&&sameBox(sent,batch,batch.scale))
+      if(usable&&data.idleTime!=null){
         idleFrame?.image.close()
         idleFrame=data
-      }else if(batch===sent&&batch&&data.t===ready){
+      }else if(usable&&data.t===ready){
         stance?.image.close()
         const {batter,boxIn,boxUp,scale}=batch
         stance={...data,batter,boxIn,boxUp,scale}
-      }else if(batch&&batch===sent)batch.frames.set(data.t,data)
-      else data.image.close()
+      }else if(usable){
+        batch.frames.get(data.t)?.image.close()
+        batch.frames.set(data.t,data)
+      }else data.image.close()
       next()
     }
     busy=false
@@ -87,6 +95,16 @@ function prepare(pitch,settings,scale){
     next()
     return
   }
+  // Until release the load is identical for a new pitch from this
+  // stance. Recycle only those images. The head will follow the new
+  // trajectory from the first airborne frame on.
+  const frames=new Map()
+  if(sameBox(batch,settings,scale)){
+    for(const [t,frame] of batch.frames)if(t<0){
+      frames.set(t,frame)
+      batch.frames.delete(t)
+    }
+  }
   clear()
   // Prepare the load as well as the stride so the GPU queue can drain
   // before release. Fill the largest gaps first. Cap the cache at 25 poses.
@@ -95,7 +113,7 @@ function prepare(pitch,settings,scale){
   // With very slow software WebGL, each idle draw can leave several
   // hundred milliseconds of work queued at release. Share a single
   // neutral stance across pitches until the stride starts.
-  if(stalls>=3&&!sameBox(stance,settings,scale))queue.unshift(ready)
+  if(stalls>=2&&!sameBox(stance,settings,scale))queue.unshift(ready)
   for(let n=2;n<=16;n*=2){
     for(let i=1;i<n;i+=2){
       queue.push(duration*i/n)
@@ -103,7 +121,7 @@ function prepare(pitch,settings,scale){
     }
   }
   const {batter,boxIn,boxUp}=settings
-  batch={queue,frames:new Map(),duration,pitch,batter,boxIn,boxUp,scale}
+  batch={queue:queue.filter(t=>!frames.has(t)),frames,duration,pitch,batter,boxIn,boxUp,scale}
   if(!worker){busy=true;init()}
   else next()
 }
@@ -142,8 +160,9 @@ export function drawLoad(c,game,scale,now){
   if(!matches(pitch,settings,densityLimit))return false
   // Don't compete for GPU time during delivery. Finish any remaining
   // frames on the next windup if the pitch settings stay the same.
-  if(!batch.frames.size)return false
-  if(batch.frames.size>=3||t>=-.12)batch.paused=true
+  if(!batch.frames.size||(t>=0&&!batch.frames.has(0)))return false
+  const prepared=batch.frames.has(0)&&batch.frames.has(batch.duration)&&batch.frames.has(loadStart)
+  if(prepared||t>=-.12)batch.paused=true
   let chosen
   for(const entry of batch.frames.values()){
     if(!chosen||Math.abs(entry.t-t)<Math.abs(chosen.t-t))chosen=entry
