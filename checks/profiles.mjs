@@ -1,5 +1,6 @@
 // Use the local dev server by default. Set PAGES_URL to check a published build.
 import assert from 'node:assert/strict'
+import { MODERN } from '../src/roster.js'
 import { chromium } from 'playwright'
 
 const url = process.env.PAGES_URL || 'http://localhost:3147/'
@@ -66,11 +67,18 @@ async function profiles(width, height, touch) {
     }
     for (const [tab, id, name] of [
       ['roster', 'randy-johnson', 'Randy Johnson'],
+      ['roster', 'fernando-valenzuela', 'Fernando Valenzuela'],
+      ...(touch ? [] : MODERN.map(p => ['roster', p.id, p.name])),
       ['aa', 'nico-aldana', 'Nico Aldana'],
     ]) {
       await openRoster(tab)
       await activate(`#panel [data-profile="${id}"]`)
       await checkSelection(name, true)
+      if (id === 'skubal') {
+        await page.keyboard.press('p')
+        assert.match(await page.textContent('#release-point'), /20″ right of center.*2024 Statcast median.*2,748 pitches/s)
+        await page.keyboard.press('Escape')
+      }
       if (!touch && id === 'randy-johnson') {
         await page.keyboard.press('p')
         const readout = page.locator('#release-point')

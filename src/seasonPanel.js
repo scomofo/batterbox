@@ -6,7 +6,7 @@ import './seasons.css'
 
 const palette={
   'four-seam':'#ff936d',sinker:'#ffd160',cutter:'#ed8cba',slider:'#7acbff',
-  sweeper:'#7ce4de',curveball:'#c2a4ff',changeup:'#adf35e',splitter:'#51deb1',
+  sweeper:'#7ce4de',curveball:'#c2a4ff','knuckle-curve':'#c2a4ff',changeup:'#adf35e',splitter:'#51deb1',
 }
 const codes=Object.fromEntries(PITCHES.map(p=>[p.id,p.abbr]))
 const total=SEASONS.reduce((n,s)=>n+s.rows.length,0)
@@ -49,9 +49,9 @@ export function gameLibrary(current){
     ${year===2008?'<div class="season-legend">Dots show a sample of pitch movement from the catcher’s view. The ring marks 12 inches of break relative to gravity.</div>':''}</div>`
   return `<div class="season-intro"><b>Pick a season to start Blind Mix at 1×.</b>
     Face real pitches in game order from a random starting point. Press P for a single pitch type or V to repeat a throw.</div>
-    <h3>2024 <small>Statcast</small></h3>${group(2024)}
-    <h3>2008 <small>PITCHf/x · Historical seasons</small></h3>${group(2008)}
-    <p class="note">All seasons use a generic pitcher. The 2008 data uses a fixed release depth and has no measured spin.</p>
+    ${Array.from(new Set(SEASONS.map(s=>s.year)),year=>
+      `<h3>${year} <small>${year===2008?'PITCHf/x · Historical seasons':'Statcast'}</small></h3>${group(year)}`).join('')}
+    <p class="note">Pitch paths come from tracking data. Deliveries are hand-animated from footage. The 2008 data uses a fixed release depth and has no measured spin.</p>
     <p class="note">Source · Baseball Savant, regular season. Unclassified pitches, pitchouts, intentional balls and pitches projected to hit the dirt before the catch are excluded.</p>`
 }
 

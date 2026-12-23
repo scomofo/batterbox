@@ -1,14 +1,14 @@
 import { PitchView } from './scene.js'
 import { drawPitcher, pitcherFrame } from './pitcher.js'
 import { drawBaseball } from './ball.js'
-import { ROSTER } from './roster.js'
+import { MAJORS } from './roster.js'
 import { Practice } from './practice.js'
 import { makePitch } from './physics.js'
 import { deliveryTime, plantTime } from './delivery.js'
 import { drawPitchGrip } from './gripStudy.js'
 import { drawStride } from './strideView.js'
 
-const profiles=ROSTER.filter(p=>p.motion)
+const profiles=MAJORS.filter(p=>p.motion)
 const end=1000
 function feet(value){
   const inches=Math.round(value)

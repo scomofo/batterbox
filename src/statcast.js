@@ -163,18 +163,21 @@ export function savantPitch(row,presets){
   const release={x:12*x,y:12*z-30,z:y-FRONT}
   const target={x:12*px,y:12*pz-30}
   const fit=flightFit(release,target,duration,ax,ay,az)
-  // Spin and the generic thrower's slot affect appearance only. A missing
+  // Spin and the thrower’s slot affect appearance only. A missing
   // spin observation is never used to infer movement or shown as measured.
   const slot=Math.atan2(12*z-10-46*stature,Math.max(1,Math.abs(x*12)-rubber-6*stature))
   const estimated=slot*180/Math.PI
   const base=row.slotEstimate??estimated
-  const armSlot=arm??Math.max(-30,Math.round(base+6*Math.tanh((estimated-base)/22)))
+  // Center the variation on this season's typical release. Changing
+  // the stance on the rubber should not bias every estimated slot.
+  const offset=estimated-(row.slotCenter??base)
+  const armSlot=arm??Math.max(-30,Math.round(base+6*Math.tanh(offset/22)))
   const effectiveAxis=wrap(spinAxis==null?Math.atan2(moveX,moveZ)*180/Math.PI:180-spinAxis)
   const axis=wrap((hand==='L'?-1:1)*effectiveAxis+55-armSlot)
   return {
     ...preset,...fit,hand,mph,armSlot,stature,release,target,duration,
     extension:row.extension,breakX:12*moveX,breakY:12*moveZ,
-    rpm:spin??preset.rpm,effectiveAxis,axis,savant:row,
+    rpm:spin??preset.rpm,effectiveAxis,axis,savant:row,motion:row.motion,
     seed:((row.game*13+row.ab*17+row.no*71)%997)/997,contactModel:3,
   }
 }

@@ -1,7 +1,7 @@
 import { PITCHES, makePitch } from './physics.js'
 import { seasonByKey, tunnelStarts } from './seasons.js'
 import { TRACKED } from './statcast.js'
-import { ROSTER, AA, BP_COACH } from './roster.js'
+import { MAJORS, AA, BP_COACH } from './roster.js'
 import { boxPosition, reachCenter } from './box.js'
 
 export const defaults = {
@@ -71,7 +71,7 @@ export class Practice {
   useProfile(id,{blind=true}={}){
     this.season=this.fixed=this.preview=null
     this.tracked=null
-    const profile=[BP_COACH,...ROSTER,...AA].find(p=>p.id===id)??null
+    const profile=[BP_COACH,...MAJORS,...AA].find(p=>p.id===id)??null
     this.profile=profile
     this.hand=profile?.hand||'R'
     this.armSlot=profile?.armSlot??55

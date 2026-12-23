@@ -191,7 +191,7 @@ export function pitcherFrame(view,game,now,pan=0){
   const mound=releaseFit||savant?MOUND_HEIGHT:0
   const depth=(112+12*start.z)/stature,eye=(39-mound)/stature
   const scale=stature*(view.lens?origin.r/BALL_RADIUS:view.ph/72)
-  const offset=savant?.rubber??0
+  const offset=savant?.rubber??releaseFit?.rubber??0
   const x=view.w/2-side*offset*scale/stature
   const rubber=origin.ground-mound*scale/stature
   const aim=pt((origin.x-x)*side/scale,(rubber-origin.y)/scale,0)

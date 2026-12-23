@@ -33,7 +33,7 @@ test('each pitch follows the original velocity and acceleration fit throughout f
       for(const field of ['spin','spinAxis','arm','extension','effective'])assert.equal(r[field],null)
     }else{
       modern++
-      assert.equal(s.year,2024)
+      assert.ok([2020,2021,2023,2024].includes(s.year))
       // Time at release relative to the 50 ft velocity measurement.
       start=2*(r.y-50)/(r.vy-Math.sqrt(r.vy**2+2*r.ay*(r.y-50)))
       if(r.spin!=null){
@@ -64,7 +64,7 @@ test('each pitch follows the original velocity and acceleration fit throughout f
     close(mitt.z,-3.5)
     assert.ok(mitt.y+30>1.45)
   }
-  assert.deepEqual({historical,modern,measuredSpin},{historical:12669,modern:4833,measuredSpin:4807})
+  assert.deepEqual({historical,modern,measuredSpin},{historical:12669,modern:13579,measuredSpin:13552})
 })
 
 test('the ball leaves the throwing hand at the same position and scale as the tracked release',()=>{
@@ -189,5 +189,5 @@ test('every tunnel drill preserves a real two-pitch sequence with a late split',
       count++
     }
   }
-  assert.equal(count,376)
+  assert.equal(count,656)
 })

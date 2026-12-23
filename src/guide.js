@@ -1,7 +1,7 @@
 import { makePitch, PITCHES } from './physics.js'
 import { seasonByKey } from './seasons.js'
 import { pitchNames } from './practice.js'
-import { AA, BP_COACH, ROSTER } from './roster.js'
+import { AA, BP_COACH, MAJORS } from './roster.js'
 import { LESSONS } from './tips.js'
 import { breakChart } from './breakChart.js'
 import { icon, number } from './icons.js'
@@ -32,7 +32,7 @@ function matchup(practice,id,record,compare){
   const saved=record?.pitch?.id===id ? record.pitch : null
   const season=saved?seasonByKey(saved.savant?.season):practice.season
   const sample=season?.pitches.find(p=>p.id===id)?.sample
-  const profile=saved ? [BP_COACH,...ROSTER,...AA].find(p=>p.name===saved.profile) : practice.profile
+  const profile=saved ? [BP_COACH,...MAJORS,...AA].find(p=>p.name===saved.profile) : practice.profile
   const own=practice.repertoire.some(p=>p.id===id)
   const options=saved??(sample?{savant:sample}:practice.tracked?.id===id?practice.tracked:practice.options(id))
   const primary=makePitch({...options,seed:options.seed??.5})

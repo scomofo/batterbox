@@ -1,7 +1,7 @@
 // Run against a local dev server or the single-file build served at PAGES_URL.
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
-import { ROSTER } from '../src/roster.js'
+import { MAJORS } from '../src/roster.js'
 import { plantTime } from '../src/delivery.js'
 
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined})
@@ -29,7 +29,7 @@ try {
   const sideView=page.locator('[data-study=side]')
   const plant=page.locator('[data-study=plant]')
   const face=page.locator('.study [data-profile]')
-  const options=ROSTER.filter(p=>p.motion)
+  const options=MAJORS.filter(p=>p.motion)
   assert.equal(await plate.getAttribute('aria-pressed'),'true')
   assert.equal(await select.locator('option').count(),options.length)
   const silhouettes=new Set()

@@ -15,6 +15,11 @@ import subprocess
 SOURCES = [
     ('skenes', 694973, 2024, 'Paul Skenes', 'R'),
     ('skubal', 669373, 2024, 'Tarik Skubal', 'L'),
+    ('cole', 543037, 2023, 'Gerrit Cole', 'R'),
+    ('degrom', 594798, 2021, 'Jacob deGrom', 'R'),
+    ('chapman', 547973, 2021, 'Aroldis Chapman', 'L'),
+    ('kikuchi', 579328, 2021, 'Yusei Kikuchi', 'L'),
+    ('scherzer', 453286, 2020, 'Max Scherzer', 'R'),
     ('randy-johnson', 116615, 2008, 'Randy Johnson', 'L'),
     ('pedro-martinez', 118377, 2008, 'Pedro Martínez', 'R'),
     ('greg-maddux', 118120, 2008, 'Greg Maddux', 'R'),
@@ -23,7 +28,7 @@ SOURCES = [
     ('roy-halladay', 136880, 2008, 'Roy Halladay', 'R'),
     ('trevor-hoffman', 116034, 2008, 'Trevor Hoffman', 'R'),
 ]
-TYPES = {'FF', 'SI', 'FS', 'CH', 'SL', 'CU', 'FC', 'ST'}
+TYPES = {'FF', 'SI', 'FS', 'CH', 'SL', 'CU', 'KC', 'FC', 'ST'}
 FIELDS = ('release_speed release_pos_x release_pos_y release_pos_z plate_x plate_z '
           'vx0 vy0 vz0 ax ay az pfx_x pfx_z').split()
 OPTIONAL = 'release_extension effective_speed release_spin_rate spin_axis arm_angle'.split()
@@ -71,8 +76,8 @@ def validate(numbers, reference):
 
 def build(cache, key, pitcher, year, name, hand):
     # The 2008 exports reproduce their own plate coordinates with v0 at
-    # release. The 2024 exports use y=50 as in the CSV documentation.
-    reference = '50ft' if year == 2024 else 'release'
+    # release. The Statcast exports use y=50 as in the CSV documentation.
+    reference = '50ft' if year >= 2015 else 'release'
     games, seen, skipped = {}, set(), Counter()
     for row in load(cache, pitcher, year):
         if (int(row['pitcher']), int(row['game_year']), row['p_throws'], row['game_type']) != (pitcher, year, hand, 'R'):

@@ -5,7 +5,7 @@ import { Scene } from '../src/scene.js'
 import { makePitch } from '../src/physics.js'
 import { rotation } from '../src/leather.js'
 import { defaults, Practice } from '../src/practice.js'
-import { ROSTER } from '../src/roster.js'
+import { MAJORS } from '../src/roster.js'
 import { TRACKED } from '../src/statcast.js'
 import { Mesh, length, sub, dot, unit, stride, pt } from '../src/mesh.js'
 import { pitchingGlove, throwingHand } from '../src/moundArms.js'
@@ -15,10 +15,10 @@ import { buildPitcher, pitcherFrame, moundPoint } from '../src/pitcher.js'
 const dist=(a,b)=>length(sub(a,b))
 const near=(a,b,eps=1e-6)=>assert.ok(Math.abs(a-b)<eps,a+' vs '+b)
 const view=Object.assign(Object.create(Scene.prototype),{w:1280,h:720})
-const filmed=ROSTER.filter(profile=>profile.motion)
+const filmed=MAJORS.filter(profile=>profile.motion)
 
-test('each Hall of Fame profile has its own delivery and study cue',()=>{
-  assert.equal(new Set(filmed.map(profile=>profile.motion)).size,ROSTER.length)
+test('each major league profile has its own delivery and study cue',()=>{
+  assert.equal(new Set(filmed.map(profile=>profile.motion)).size,MAJORS.length)
   for(const profile of filmed)assert.ok(profile.cue?.length,profile.name)
 })
 
@@ -48,13 +48,16 @@ for(const profile of filmed)test(profile.name+' keeps a continuous windup, relea
 
 test('the roster selects the filmed gathers, strides and follow-throughs',()=>{
   function pose(id,t){
-    const profile=ROSTER.find(row=>row.id===id)
+    const profile=MAJORS.find(row=>row.id===id)
     assert.ok(profile?.motion,id)
     return delivery(t,profile)
   }
   const pump=pose('nolan-ryan',-1.18)
   assert.ok(pump.glove.y>pump.head.y+10&&dist(pump.glove,pump.ball)<3)
-  assert.ok(pose('nolan-ryan',.49).driveAnkle.y>38)
+  // Both the Angels and Houston views show a belt-high trail foot.
+  const peak=pose('nolan-ryan',.39)
+  assert.ok(Math.abs(peak.driveAnkle.y-peak.hip.y)<2)
+  assert.ok(pose('nolan-ryan',.55).driveAnkle.y<peak.driveAnkle.y-4)
 
   const kick=pose('sandy-koufax',-.56)
   assert.ok(kick.leadAnkle.x<kick.hip.x-25&&kick.leadToe.y>0)
@@ -70,6 +73,12 @@ test('the roster selects the filmed gathers, strides and follow-throughs',()=>{
   const reach=pose('greg-maddux',-.49),field=pose('greg-maddux',.65)
   assert.ok(reach.leadToe.y>.15&&reach.leadAnkle.y<8&&reach.glove.y<reach.chest.y-10)
   assert.ok(field.leadAnkle.x-field.driveAnkle.x>30)
+  const landing=pose('greg-maddux',-.185),fold=pose('greg-maddux',.16),swing=pose('greg-maddux',.4)
+  assert.ok(landing.leadAnkle.x<landing.driveAnkle.x-5&&reach.leadAnkle.x<landing.leadAnkle.x-12)
+  assert.ok(fold.ball.x>fold.leadAnkle.x+4&&fold.ball.x<fold.leadAnkle.x+10)
+  assert.ok(Math.abs(fold.wrist.y-fold.leadKnee.y)<4&&fold.wrist.z>fold.leadKnee.z+10)
+  assert.ok(swing.driveToe.x<-.75&&swing.driveAnkle.y>swing.leadKnee.y)
+  assert.ok(field.leadAnkle.x>landing.leadAnkle.x+5&&field.leadAnkle.x<landing.leadAnkle.x+9)
 
   const glide=pose('mariano-rivera',-.37)
   assert.ok(glide.leadAnkle.x<-17&&glide.leadAnkle.y<9)
@@ -95,6 +104,18 @@ test('the roster selects the filmed gathers, strides and follow-throughs',()=>{
   assert.ok(hold.glove.y>hold.head.y&&dist(hold.glove,hold.ball)<3)
   assert.ok(pose('phil-niekro',.218).driveAnkle.y<16)
   assert.ok(pose('phil-niekro',.62).leadAnkle.x>15)
+
+  const flare=pose('phil-niekro',.45),ready=pose('phil-niekro',.725)
+  assert.ok(pose('phil-niekro',.2).wrist.y<24)
+  assert.ok(flare.wrist.x<flare.shoulder.x-22&&Math.abs(flare.wrist.y-flare.shoulder.y)<3)
+  assert.ok(ready.leadAnkle.x-ready.driveAnkle.x>=34&&ready.hip.y<29)
+
+  const look=pose('fernando-valenzuela',-.855),turn=pose('fernando-valenzuela',-.635)
+  assert.ok(look.glove.y>look.head.y+12&&look.idleLift>24)
+  assert.ok(turn.leadToe.y>.3&&turn.leadAnkle.x<turn.hip.x-26&&turn.leadKnee.y>turn.hip.y+8)
+  assert.ok(pose('fernando-valenzuela',.36).driveAnkle.x<-28)
+  const recoil=pose('fernando-valenzuela',.43)
+  assert.ok(recoil.ball.y>recoil.head.y+5)
 
   const set=pose('bruce-sutter',-1.25),drive=pose('bruce-sutter',-.285)
   assert.ok(set.glove.y>set.chest.y&&drive.hip.y<set.hip.y-10)
@@ -184,6 +205,20 @@ test('the hips bank into the stride, absorb the landing and roll over the front 
       assert.ok(Math.abs(p.hip.y-previous.hip.y)<.12,'pelvis hop at '+ms+' ms')
       assert.ok(p.hip.z>=previous.hip.z)
       previous=p
+    }
+  }
+})
+
+test('the stock delivery leads with the heel and holds the front leg through the fold',()=>{
+  for(const armSlot of [-30,0,55,90]){
+    const at=t=>delivery(t,{armSlot})
+    assert.ok(at(-.5).leadToe.y>-.42)
+    assert.ok(at(-.23).leadToe.y>.12&&at(-.175).leadToe.y>.1)
+    const bend=p=>dot(unit(sub(p.leadKnee,p.leadHip)),unit(sub(p.leadAnkle,p.leadKnee)))
+    for(let ms=70;ms<=240;ms+=5){
+      const p=at(ms/1000)
+      assert.ok(bend(p)>Math.cos(26*Math.PI/180),armSlot+'° at '+ms)
+      assert.ok(bend(p)<Math.cos(10*Math.PI/180))
     }
   }
 })
@@ -288,7 +323,19 @@ test('the feet stay staggered through the finish except for late crossover steps
       const p=delivery(t,profile)
       return p.leadAnkle.z-p.driveAnkle.z
     }
-    if(motion==='martinez'||motion==='gibson'){
+    if(['degrom','chapman','cole'].includes(motion)){
+      assert.ok(gap(.2)>20&&gap(.65)<-6,motion)
+      continue
+    }
+    if(motion==='kikuchi'){
+      assert.ok(gap(.2)>20&&gap(.5)<0&&gap(.5)>-8,motion)
+      continue
+    }
+    if(motion==='skubal'){
+      assert.ok(gap(.25)>20&&gap(.65)>5&&gap(.65)<16,motion)
+      continue
+    }
+    if(['martinez','gibson','skenes','scherzer','valenzuela'].includes(motion)){
       assert.ok(gap(.3)>15&&gap(.8)<0,motion)
       continue
     }
@@ -483,7 +530,7 @@ test('Maddux leads the return with his elbow and keeps the mitt in line with his
 test('the last in-hand position, radius and projected tangent agree with live ball flight',()=>{
   const pitches=TRACKED.map(row=>makePitch(row))
   const practice=new Practice()
-  for(const profile of ROSTER){
+  for(const profile of MAJORS){
     practice.useProfile(profile.id)
     for(const {id} of profile.pitches){
       const pitch=makePitch({...practice.options(id),extension:6.4})
@@ -516,7 +563,7 @@ test('the last in-hand position, radius and projected tangent agree with live ba
 
 test('listed heights and release estimates keep the rubber fixed and the arm in reach',()=>{
   const practice=new Practice()
-  for(const {id} of ROSTER){
+  for(const {id} of MAJORS){
     practice.useProfile(id)
     for(const camera of ['Eyes','Plate','Calibrated']){
       practice.settings.camera=camera

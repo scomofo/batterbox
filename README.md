@@ -2,7 +2,7 @@
 
 **[Play BatterBox](https://scomofo.github.io/batterbox/)** · [Open Pitch lab](https://scomofo.github.io/batterbox/#pitch-lab) · [Controls](#controls) · [Game pitches](#game-pitches) · [Tracking data](#how-tracking-works) · [Build and test](#build-and-test)
 
-Practice batting in a desktop browser with a controller or keyboard. Time your swing against a BP coach, learn to pick up a slider, or face **17,502 pitches from real MLB games**. Review the ball’s path, your timing and the result of each swing. No installation or account required.
+Practice batting in a desktop browser with a controller or keyboard. Time your swing against a BP coach, learn to pick up a slider, or face **26,248 pitches from real MLB games**. Review the ball’s path, your timing and the result of each swing. No installation or account required.
 
 [![A right-handed hitter tracks an incoming pitch from behind home plate in BatterBox](screenshots/batting.jpg)](https://scomofo.github.io/batterbox/)
 
@@ -42,12 +42,17 @@ In menus, move with the D-pad, adjust with left or right, select with **A / ✕*
 
 ## Game pitches
 
-Open [Pitch lab](https://scomofo.github.io/batterbox/#pitch-lab) by pressing **K** or clicking the right stick, then select **Game pitches**. The same tab is in **R → Game pitches**. Each season uses individual regular-season pitches from [Baseball Savant](https://baseballsavant.mlb.com/statcast_search). A generic pitcher throws them at **1×** in your current camera. For a ball scaled to your screen and viewing distance, [calibrate the camera](#pitch-lab) first.
+Open [Pitch lab](https://scomofo.github.io/batterbox/#pitch-lab) by pressing **K** or clicking the right stick, then select **Game pitches**. The same tab is in **R → Game pitches**. Each season uses individual regular-season pitches from [Baseball Savant](https://baseballsavant.mlb.com/statcast_search). Each pitcher uses his own delivery at **1×** in your current camera. The hand meets the ball at that pitch’s recorded release point. For a ball scaled to your screen and viewing distance, [calibrate the camera](#pitch-lab) first.
 
 | Season | Pitcher | Throws | Playable pitches | Tunnel pairs | Pitch types in order of use |
 | --- | --- | :---: | ---: | ---: | --- |
 | 2024 | Paul Skenes | R | 2,085 | 80 | Four-seam, splitter, curveball, sweeper, slider, changeup |
 | 2024 | Tarik Skubal | L | 2,748 | 73 | Four-seam, changeup, sinker, slider, curveball, splitter |
+| 2023 | Gerrit Cole | R | 3,097 | 112 | Four-seam, slider, knuckle curve, cutter, changeup, sinker |
+| 2021 | Jacob deGrom | R | 1,175 | 32 | Four-seam, slider, changeup, curveball |
+| 2021 | Aroldis Chapman | L | 917 | 21 | Four-seam, slider, splitter, sinker |
+| 2021 | Yusei Kikuchi | L | 2,399 | 80 | Four-seam, cutter, slider, changeup, curveball |
+| 2020 | Max Scherzer | R | 1,158 | 35 | Four-seam, slider, changeup, cutter, curveball |
 | 2008 | Randy Johnson | L | 2,514 | 47 | Four-seam, slider, sinker, splitter |
 | 2008 | Pedro Martínez | R | 1,814 | 32 | Four-seam, sinker, changeup, curveball, slider |
 | 2008 | Greg Maddux | R | 2,448 | 27 | Sinker, changeup, four-seam, cutter, curveball |
@@ -55,7 +60,7 @@ Open [Pitch lab](https://scomofo.github.io/batterbox/#pitch-lab) by pressing **K
 | 2008 | Tom Glavine | L | 1,053 | 5 | Changeup, sinker, four-seam, cutter, curveball, slider |
 | 2008 | Roy Halladay | R | 3,303 | 93 | Cutter, sinker, curveball, changeup |
 | 2008 | Trevor Hoffman | R | 570 | 18 | Four-seam, changeup, cutter, slider, curveball |
-| | **Total** | | **17,502** | **376** | |
+| | **Total** | | **26,248** | **656** | |
 
 **Read a sequence.** Choosing a season starts Blind Mix at a random point. The game hides each pitch until the play ends, follows the order of the included pitches across games and loops at season’s end. Your swings and takes determine your count.
 
@@ -81,10 +86,11 @@ Choose a pitcher with **R** or **D-pad ↑**. Open **P** or **X / □** to chang
 | --- | --- |
 | **BP Coach** | Start with a 60 mph four-seamer. Turn on Blind Mix to add a 52 mph changeup and a 54 mph curveball at the same target. |
 | **Custom pitcher** | Tune any of 17 pitches, including the knuckleball. Set velocity from 45 to 105 mph, spin from 0 to 4,000 rpm, spin axis, arm slot, throwing hand, height and target. |
-| **Hall of Fame** | Face 13 modeled arsenals. For the seven pitchers with 2008 data, use **P → Face the 2008 season** to switch to their individual recorded pitches. |
+| **Major leagues → Modern pitchers** | Face Skenes, Skubal, Cole, deGrom, Chapman, Kikuchi or Scherzer. Press **P** to fine-tune a pitch or face the recorded season. |
+| **Major leagues → Classic pitchers** | Face 13 Hall of Famers and Fernando Valenzuela. All 14 use estimated arsenals. For the seven pitchers with 2008 data, use **P → Face the 2008 season** to switch to their individual recorded pitches. |
 | **Double-A** | Face eight fictional pitchers with varying command, speed and spin. |
 
-Hall of Fame and Double-A profiles start with 24 pitches selected in advance in Blind Mix. Choose a pitch type to practice it on its own. **Mixed** location includes pitches outside the zone. To leave a recorded season and change speed or spin, use **P → Switch to adjustable custom pitches**.
+Major league and Double-A profiles start with 24 pitches selected in advance in Blind Mix. Choose a pitch type to practice it on its own. **Mixed** location includes pitches outside the zone. To leave a recorded season and change speed or spin, use **P → Switch to adjustable custom pitches**.
 
 ## Pitch recognition
 
@@ -155,7 +161,22 @@ Choose **Phil Niekro** and **View knuckleball grip** to inspect the curled finge
 
 Choose **Mariano Rivera** and **View cutter grip** to see the off-center finger placement from his demonstration. The far side of the ball and the finger motion at release are inferred. Both grip views preserve the delivery clock when you return.
 
-Each motion in the study was keyed by hand from supplied game footage. For example, watch the overhead pump in Ryan’s Houston windup, the wide release and low back foot in Johnson’s delivery, and the much earlier return to a fielding stance in Rivera’s stretch. The simulator uses a common 3D player model. Depth, obscured joints, portions before a broadcast cut and the return to the rubber are estimates. The original video is outside the game. The 5 ms steps describe the simulation clock. The source videos have coarser frame intervals.
+Choose **Nolan Ryan** and drag the slider to the start. From **Home plate**, watch his knees track over his cleats as he takes the sign. Switch to **Side view** to see him rock back, bring his hands behind the cap and reach low down the slope. The trailing foot rises to about belt height in the finish.
+
+| Pitcher | What to watch in Delivery study |
+| --- | --- |
+| Gerrit Cole | From the belt, the glove rises to meet the lead knee. The front leg reaches out, then the trailing foot swings past it. |
+| Jacob deGrom | A pause at the waist, a compact lift and a high trailing heel after release. |
+| Paul Skenes | A high glove and toe-up lift, then a low arm slot and a hand that rebounds past the cap. |
+| Tarik Skubal | The lead leg extends before the knee tucks. The glove rises as the throwing hand dips behind him. |
+| Aroldis Chapman | The hips move down the mound ahead of the shoulders. The torso folds over the front leg and the back foot crosses through. |
+| Max Scherzer | His hands pass behind the cap. The lead foot swings out, tucks back, then reaches down the mound. |
+| Yusei Kikuchi | The first knee lift dips before a higher second tuck. The throwing hand springs back above the cap. |
+| Fernando Valenzuela | Look for the upward glance under the glove, the toe-up kick across the body and the wide leg sweep after release. |
+| Phil Niekro | His throwing hand drops across his body, then swings back out toward shoulder height before he settles into a fielding stance. |
+| Greg Maddux | The lead heel sweeps across the mound. After release his hand passes just outside the knee and the lead foot hops toward the glove side. |
+
+The 21 deliveries use a shared 3D model with poses keyed by hand from supplied footage. A pitcher uses one representative motion across his arsenal. The game adjusts the throwing arm to the release on each pitch. Depth, obscured joints, playback speed in edited clips and the return to the rubber are estimates. The 5 ms steps describe the simulation clock. The source footage has coarser frame intervals and stays outside the game.
 
 ## How tracking works
 
@@ -163,14 +184,20 @@ Each **Game pitches** throw follows an individual trajectory fitted to MLB track
 
 | Source | Pitches | How the simulator uses the measurements |
 | --- | ---: | --- |
-| 2024 Statcast | 4,833 | Velocity is referenced to 50 ft from the back point of home plate, as described in the [Savant CSV documentation](https://baseballsavant.mlb.com/csv-docs). Review shows spin, extension, effective speed and arm angle when available. |
+| 2020, 2021, 2023 and 2024 Statcast | 13,579 | Velocity is referenced to 50 ft from the back point of home plate, as described in the [Savant CSV documentation](https://baseballsavant.mlb.com/csv-docs). Review shows spin, extension, effective speed and arm angle when available. |
 | 2008 PITCHf/x | 12,669 | The exported velocities reproduce the plate locations when applied at the supplied release plane, 54.5 ft from the back point. These records assume 6 ft of extension. Spin and arm angle are unmeasured. |
 
 The [CSV importer](scripts/savant_seasons.py) checks release speed and plate location against each velocity and acceleration fit. The largest discrepancy at the plate before correction is 0.152 inches. The simulator distributes that correction over the flight so the ball reaches the published location. This checks agreement with MLB’s model. The tracking system’s real-world measurement error is unknown.
 
-When spin is missing, a preset supplies the seam animation and sound. When arm angle is missing, the model estimates a typical slot from that season’s median release coordinates and lets it vary by up to 6° per pitch. The hand still meets the ball at the recorded release coordinates. Neither estimate changes the fitted flight.
+When spin is missing, a preset supplies the seam animation and sound. When arm angle is missing, the model starts at the profile’s estimated slot and varies it by up to 6° using the release coordinates. The hand still meets the ball at the recorded release coordinates. Neither estimate changes the fitted flight.
 
 The game extends the fitted path from the front of the plate to the mitt. It excludes incomplete or unclassified records, pitchouts, intentional balls and throws that would hit the ground before the catch. The call, swing and fielding result come from the simulator.
+
+## Modern practice profiles
+
+The seven modern profiles use each playable season’s pitch counts as Blind Mix weights. Speeds, spin rates, arm slots and horizontal and vertical releases are rounded medians. The release point is shared across pitch types. Spin axis and efficiency approximate the median movement in the adjustable physics model. A rare pitch can have very little data, such as Cole’s two playable sinkers. Choose **R → Game pitches** for the original pitch-by-pitch tracking fits, including release depth.
+
+The model uses one estimated starting position on the rubber for each modern pitcher. It places the throwing shoulder so the arm angle at the default release approximates the season median. The pitcher starts from the same spot for every pitch in the season. Savant supplies the ball’s release coordinates. Foot placement and the path of the arm between key poses are inferred.
 
 ## Hall of Fame releases
 
@@ -195,7 +222,7 @@ Hoffman’s [2008 game log](https://statsapi.mlb.com/api/v1/people/116034/stats?
 
 The MLB game feeds used for these profile estimates provide coordinates at 50 ft from the back point of home plate. The [calculation script](scripts/release_estimates.py) excludes incomplete tracks, intentional balls and pitchouts, then projects each fit backward to 54.1 ft using an assumed 6.4 ft extension. The table gives the medians of the projected coordinates. These estimates describe where the ball starts. They cannot establish a pitcher's body motion or actual extension. Run `python3 scripts/release_estimates.py` with internet access to reproduce the table. The game uses bundled values and plays offline.
 
-Each adjustable profile uses the same origin for every pitch in its mix. Adjusting extension changes depth while keeping the lateral offset and height fixed. Moving the slot slider blends the estimate into the generic arm model. Choosing **Short**, **Regular** or **Tall** switches to the height and slot model. Choose **Restore pitch defaults** to return to the listed height, hand and original slot. The six pitchers who predate tracking use the height and slot model throughout.
+Each adjustable profile uses the same origin for every pitch in its mix. Adjusting extension changes depth while keeping the lateral offset and height fixed. Moving the slot slider blends the estimate into the generic arm model. Choosing **Short**, **Regular** or **Tall** switches to the height and slot model. Choose **Restore pitch defaults** to return to the listed height, hand and original slot. The other seven classic pitchers use the height and slot model throughout. Valenzuela’s screwball speed, spin, slot and frequency are estimates.
 
 </details>
 
@@ -203,7 +230,7 @@ Each adjustable profile uses the same origin for every pitch in its mix. Adjusti
 
 All three cameras use a 3D pitcher. The hips start down the slope while the shoulders stay closed. Watch the front knee bend on landing, then brace as the chest comes forward and the back knee folds. The simulator estimates joint motion from the delivery style and matches the ball to the throwing hand at release. **Behind home plate** uses WebGL 2 for the hitter and falls back to a 2D view of the same pose when necessary.
 
-Between pitches, the hitter glances down at the plate, shifts weight and resets the hands. The **Custom pitcher** and **BP Coach** lean in for a sign and check the grip inside the glove. The players blink at different times and their jerseys rise and fall as they breathe. These gestures settle before the pitch reaches the hitting zone and give no clue to the next pitch in Blind Mix.
+Between pitches, the hitter glances down at the plate, shifts weight and resets the hands. The **Custom pitcher** and **BP Coach** lean in for a sign and check the grip inside the glove. During the stride, the lead heel reaches down the slope, the hips open ahead of the chest and the front knee braces through the follow-through. The players blink at different times and their jerseys rise and fall as they breathe. These gestures settle before the pitch reaches the hitting zone and give no clue to the next pitch in Blind Mix.
 
 To compare deliveries, try a 95 mph **Custom pitcher** and the 60 mph **BP Coach**. The coach takes a shorter stride and keeps the rear cleat closer to the dirt. On softer throws the arm takes longer to finish across the body. The windup setting stretches the early gather and keeps the final 320 ms of these deliveries at the same pace.
 
@@ -245,7 +272,7 @@ Open [localhost:3000](http://localhost:3000/). Stop the development server befor
 
 | Command | Result |
 | --- | --- |
-| `npm test` | Run the unit tests, including flight and release alignment checks for all 17,502 game pitches. |
+| `npm test` | Run the unit tests, including flight and release alignment checks for all 26,248 game pitches. |
 | `npm run build` | Build the standalone game in `dist/index.html`. |
 | `npm run preview` | Serve the production build on port 3000. |
 | `npm run pages` | Build and copy the standalone file to `docs/index.html`. |

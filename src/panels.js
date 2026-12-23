@@ -5,7 +5,7 @@ import { gameLibrary, gameLink, gameDrills } from './seasonPanel.js'
 import { seasonByKey } from './seasons.js'
 import { TRACKED } from './statcast.js'
 import { pitchLens, projectPitch } from './optics.js'
-import { ROSTER, AA, BP_COACH } from './roster.js'
+import { CLASSIC, MODERN, MAJORS, AA, BP_COACH } from './roster.js'
 import { pitchCue } from './tips.js'
 import { guide, lesson } from './guide.js'
 import { pitchPair, tunnelMarkup, movePlane } from './tunnel.js'
@@ -73,12 +73,13 @@ const heightOptions=profile=>[
   ...(profile?.height?[['Listed','Listed · '+feet(profile.height)]]:[]),
   ...Object.keys(heights),
 ]
+const fitLabel=fit=>fit.year?fit.year+' Statcast median':'2008 PITCHf/x estimate'
 function releaseReadout(p,profile){
   const {x,y}=p.release
   const height=y+ZONE_HEIGHT
   const fit=p.releaseFit
   const source=fit&&fit.slot===p.armSlot?
-    `2008 PITCHf/x estimate · ${number(fit.count)} pitches${p.hand!==profile.hand?' · Mirrored':''}`:
+    `${fitLabel(fit)} · ${number(fit.count)} pitches${p.hand!==profile.hand?' · Mirrored':''}`:
     fit?'Modeled for your arm slot':'Modeled from height and arm slot'
   // Front elevation from behind home plate. The zone and release share
   // one scale, so the dot shows lateral offset and height without depth.
@@ -115,7 +116,7 @@ function gameDetails(p){
       desc('Effective speed is Savant’s extension-adjusted value. At 1×, playback follows the fitted travel time. A dash means no measurement.'))
 }
 const timing=r=>r.swung?(r.timingMs===0?'On time':Math.abs(r.timingMs)+' ms '+(r.timingMs>0?'late':'early')):'Take'
-const rosterTabs=view=>tabs(view,{roster:'Hall of Fame',aa:'Double-A',study:'Delivery study',seasons:'Game pitches'})
+const rosterTabs=view=>tabs(view,{roster:'Major leagues',aa:'Double-A',study:'Delivery study',seasons:'Game pitches'})
 const statTabs=view=>tabs(view,{stats:'Session',log:'Pitch history',progress:'Progress'})
 export class Panels {
   constructor(practice,session,refresh,clear,setVolume){
@@ -184,7 +185,7 @@ export class Panels {
       case 'seasons':content=rosterTabs(view)+gameLibrary(p.season);break
       case 'box':content=boxMarkup(select('batter','Batting side',p.settings.batter,hands,'<kbd class="box-pad">Y / △</kbd>'));break
       case 'pitches':content=this.pitches();break
-      case 'study':content=rosterTabs(view)+studyMarkup(p.profile,p.settings.windup);break
+      case 'study':content=rosterTabs(view)+studyMarkup(p.profile??MAJORS.find(r=>r.id===p.season?.key),p.settings.windup);break
       case 'roster':case 'aa':content=this.roster(view);break
       case 'tune':content=this.tune();break
       case 'settings':content=this.settings();break
@@ -223,7 +224,11 @@ export class Panels {
   }
   roster(view){
     const isAA=view==='aa'
-    const roster=isAA?AA:ROSTER
+    const cards=roster=>'<div class="pitcher-list">'+roster.map(p=>`<button class="profile ${p.id===this.p.profile?.id?'chosen':''}" data-profile="${p.id}" aria-pressed="${p===this.p.profile}">
+        <span class="code">${p.hand}HP</span><div><b>${p.name}</b><small>${p.height?feet(p.height):profileSize(p)} · ${p.armSlot}° slot</small>
+        ${p.height?`<span class="profile-source">Release · ${p.releaseFit?fitLabel(p.releaseFit):'Height and slot model'}</span>`:''}
+        ${desc(p.note)}<span class="arsenal">${p.pitches.map(s=>`<em>${pitchNames[s.id]} · ${s.mph}</em>`).join('')}</span></div>
+        ${check(p.id===this.p.profile?.id)}</button>`).join('')+'</div>'
     const coach=this.p.profile===BP_COACH
     const custom=!this.p.profile&&!this.p.tracked&&!this.p.season
     return `<div class="practice-pitchers">
@@ -233,12 +238,10 @@ export class Panels {
       ${action('custom',icon('sliders')+'<span>Custom pitcher<small>All '+PITCHES.length+' pitches</small></span>'+check(custom),'row custom'+(custom?' chosen':''))}
       </div>`+
       rosterTabs(view)+
-      desc(isAA?'These fictional Double-A pitchers vary in command, speed and spin. Each starts in Blind Mix.':'Use Delivery study to compare motions based on game footage. Arm slots and pitch mixes are estimates. All profiles start in Blind Mix.')+
-      '<div class="pitcher-list">'+roster.map(p=>`<button class="profile ${p.id===this.p.profile?.id?'chosen':''}" data-profile="${p.id}" aria-pressed="${p===this.p.profile}">
-        <span class="code">${p.hand}HP</span><div><b>${p.name}</b><small>${p.height?feet(p.height):profileSize(p)} · ${p.armSlot}° slot</small>
-        ${p.height?`<span class="profile-source">Release · ${p.releaseFit?'2008 PITCHf/x estimate':'Height and slot model'}</span>`:''}
-        ${desc(p.note)}<span class="arsenal">${p.pitches.map(s=>`<em>${pitchNames[s.id]} · ${s.mph}</em>`).join('')}</span></div>
-        ${check(p.id===this.p.profile?.id)}</button>`).join('')+'</div>'
+      (isAA?desc('These fictional Double-A pitchers vary in command, speed and spin. Each starts in Blind Mix.')+cards(AA):
+        desc('Each pitcher starts in Blind Mix. Use Delivery study for a closer look at the windup, stride and release.')+
+        '<h3>Modern pitchers <small>Statcast medians and pitch mixes</small></h3>'+cards(MODERN)+
+        '<h3>Classic pitchers <small>Estimated arsenals</small></h3>'+cards(CLASSIC))
   }
   pitches(){
     const p=this.p

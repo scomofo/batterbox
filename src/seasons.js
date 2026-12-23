@@ -2,9 +2,10 @@
 // decoded row, so neither the workers nor a replay depend on a table index.
 import { makePitch, evaluateSwing } from './physics.js'
 import { atDepth } from './tunnel.js'
+import { MAJORS } from './roster.js'
 import sources from './seasons.json' with {type:'json'}
 
-const types={FF:'four-seam',SI:'sinker',FC:'cutter',SL:'slider',CU:'curveball',CH:'changeup',FS:'splitter',ST:'sweeper'}
+const types={FF:'four-seam',SI:'sinker',FC:'cutter',SL:'slider',CU:'curveball',KC:'knuckle-curve',CH:'changeup',FS:'splitter',ST:'sweeper'}
 
 // Column order is defined in scripts/savant_seasons.py. Positions are feet
 // in Savant coordinates. The optional suffix is absent in the older data.
@@ -19,7 +20,8 @@ function decode(source,date,game,row){
 export const SEASONS=sources.map(source=>{
   const {key,name,year,hand,games,pitcher}=source
   const rows=games.flatMap(([date,game,pitches])=>pitches.map(row=>decode(source,date,game,row)))
-  // One generic build and starting point per season, independent of the
+  const profile=MAJORS.find(p=>p.id===key)
+  // One build and starting point per season, independent of the
   // upcoming throw. Allow up to 12 inches of lateral travel on the rubber.
   // A unit rig can reach roughly 70 inches above the mound in this pose.
   let reach=0,wide=0
@@ -28,11 +30,13 @@ export const SEASONS=sources.map(source=>{
     reach=Math.max(reach,Math.hypot(Math.max(0,lateral-12),12*z-10))
     wide=Math.max(wide,lateral)
   }
-  const stature=Math.max(.96,Math.ceil(reach/70*72)/72)
-  const rubber=Math.min(12,Math.max(0,Math.round(wide-28*stature)))
+  const stature=Math.max(profile?profile.height/72:.96,Math.ceil(reach/70*72)/72)
+  // The widest throw can be a tracking outlier. Keep the same start
+  // as adjustable practice when the motion has a fitted stance.
+  const rubber=profile?.releaseFit?.rubber??Math.min(12,Math.max(0,Math.round(wide-28*stature)))
   const byType=new Map()
   for(const pitch of rows){
-    Object.assign(pitch,{stature,rubber})
+    Object.assign(pitch,{stature,rubber,motion:profile?.motion})
     if(!byType.has(pitch.id))byType.set(pitch.id,[])
     byType.get(pitch.id).push(pitch)
   }
@@ -45,7 +49,10 @@ export const SEASONS=sources.map(source=>{
   }
   const slot=Math.atan2(12*median('z')-10-46*stature,
     Math.max(1,Math.abs(12*median('x'))-rubber-6*stature))*180/Math.PI
-  for(const row of rows)if(row.arm==null)row.slotEstimate=Math.round(slot)
+  for(const row of rows)if(row.arm==null){
+    row.slotEstimate=profile?.armSlot??Math.round(slot)
+    row.slotCenter=slot
+  }
   const pitches=Array.from(byType,([id,group])=>{
     const sorted=group.slice().sort((a,b)=>a.mph-b.mph)
     const middle=Math.floor(sorted.length/2)

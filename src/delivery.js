@@ -7,6 +7,14 @@ import {pitcherRoutine} from './prePitch.js'
 import {releasePoint} from './physics.js'
 import {johnson} from './johnson.js'
 import {martinez} from './martinez.js'
+import {skubal} from './skubal.js'
+import {skenes} from './skenes.js'
+import {degrom} from './degrom.js'
+import {chapman} from './chapman.js'
+import {scherzer} from './scherzer.js'
+import {kikuchi} from './kikuchi.js'
+import {valenzuela} from './valenzuela.js'
+import {cole} from './cole.js'
 import {ryan} from './ryan.js'
 import {rivera} from './rivera.js'
 import {koufax} from './koufax.js'
@@ -60,10 +68,12 @@ const body=[
   [-.05, -4.1,24.9,40.2,   1, 28, 10, 12],
   [-.022,  -4,27,   42,   -9,  9, 22, 15],
   [0,      -4,28.7,44,   -15, -7, 31, 16],
-  [.035,   -3,29.5,47,   -24,-32, 46, 17],
-  [.09,    -1,31, 51,    -37,-56, 59, 18],
-  [.17,     2,32,53.5,    -52,-71, 67, 16],
-  [.24,     3,33,53.5,    -55,-67, 64, 13],
+  // Stay over a braced front knee as the back foot swings free.
+  // The pelvis rises through the fold, then settles into the recovery.
+  [.035,   -3,30.2,47,   -24,-32, 46, 17],
+  [.09,    -1,32.15,51,   -37,-56, 59, 18],
+  [.17,     2,33.6,53.5, -52,-71, 67, 16],
+  [.24,     3,33.6,53.5, -55,-67, 64, 13],
   [.35,     4,33, 53,    -43,-48, 51,  9],
   [.48,     2,32, 53,    -24,-24, 33,  6],
   [.62,    -2,30.6,52,     0, -6,17,  3],
@@ -86,12 +96,12 @@ const stride=[
   [-1,     6, 3,  6, 10, 0],
   [-.86,   6, 3,  6, 10, 0],
   [-.72,  -1,10, 14,-41,36],
-  [-.59,  -7,25, 15,-81,66],
-  [-.5,   -9,29, 15,-88,71],
-  [-.4,   -8,24, 17,-78,60],
-  [-.32,  -6,13,26.5,-55,48],
-  [-.23,   1,6.8,45.8,-39,28],
-  [-.175,  4, 1,56.5,-14, 5],
+  [-.59,  -7,25, 15,-81,32],
+  [-.5,   -9,29, 15,-88,15],
+  [-.4,   -8,24, 17,-78,10],
+  [-.32,  -6,13,26.5,-55, 0],
+  [-.23,   1,6.8,45.8,-39,-10],
+  [-.175,  4, 1,56.5,-14,-9],
   [-.142,  5,-1.27, 61, -5,-4],
   [-.124,  5,-1.27, 61, -5, 0],
   [.95,      5,-1.27,61, -5, 0],
@@ -214,7 +224,8 @@ function trunk(t,slot,coach,idle,play,style,shift=0){
   // The free hip rises with the stride knee. Let it settle as the
   // front leg takes the load and the trailing hip passes over it.
   const [liftStart,top,straighten,drop]=style.kneeLift
-  const lift=ramp(t,liftStart,top)*ramp(t,straighten,drop)
+  const lifting=ramp(t,liftStart,top)
+  const lift=lifting*ramp(t,straighten,drop)
   const absorb=ramp(t,plant-.115,plant-.01)*ramp(t,-.024,plant+.018)
   const bank=effort*(13*lift-6*absorb-12*kick*ramp(t,0,.115))
   const axis=pt(cos(pelvis)*cos(bank),sin(bank),sin(pelvis)*cos(bank))
@@ -229,6 +240,12 @@ function trunk(t,slot,coach,idle,play,style,shift=0){
     hip.y=mix(hip.y,hy,blend)
     hip.z=mix(hip.z,hz,blend)
   }
+  // At the rubber the pitcher bends from the waist to see the sign.
+  // Keep some flex in the knees, then load the back leg as the front
+  // foot leaves. Use the same support on the last step back to the set.
+  const stance=1-lifting*ramp(t,1.5,1.29)
+  const standingHeight=3+Math.sqrt(reachSquared(16))
+  hip.y+=stance*.76*(standingHeight-y)
   lead.y+=4.5*coil
   lead.x-=1.4*coil
   if(coach){
@@ -249,10 +266,13 @@ function trunk(t,slot,coach,idle,play,style,shift=0){
   const scrape=ramp(t,plant-.17,plant-.05)*ramp(t,.066,-.014)
   for(const [ankle,dip] of [[lead,pitch],[drive,roll]]){
     const s=sin(dip),c=cos(dip)
-    const clearance=Math.max(sole.tip*s+sole.tipDepth*c,sole.front*s+sole.frontDepth*c,3)
+    const clearance=Math.max(sole.tip*s+sole.tipDepth*c,sole.front*s+sole.frontDepth*c,sole.ball*s+3*c,3)
     const floor=clearance-.07*ankle.z
     ankle.y=Math.max(ankle.y,floor)
-    if(ankle===drive)ankle.y=mix(ankle.y,floor,scrape)
+    // The pivot rolls across the spikes during the rocker step. Seat
+    // the other cleat on the slope too, without pinning a rising foot.
+    if(ankle===drive)ankle.y=mix(ankle.y,floor,Math.max(scrape,1-lifting))
+    else ankle.y=mix(ankle.y,floor,stance*ramp(ankle.y-floor,2.4,1))
   }
 
   if(play){
@@ -314,21 +334,28 @@ function trunk(t,slot,coach,idle,play,style,shift=0){
   driveHip.y=hip.y-riseOfHip
   leadHip.y=hip.y+riseOfHip
   const brace=ramp(t,-.44,-.14)*ramp(t,.95,.68)
-  const drivePole=pt(-1+.86*brace,-1.62*kick,.29+.85*ramp(t,-.19,.05)*ramp(t,1.5,1.2)-.77*kick)
-  const leadPole=pt(.32-1.42*lift-.25*brace, .27*lift,1-.72*lift)
-  // Keep the knees tracking over the toes. At the rubber the back foot
-  // turns across the ridge, but the knee stays under the hip.
+  // As the hips start downhill, the shin tracks over the instep before
+  // turning toward the plate. Let each pitcher's descent set the timing.
+  const descent=ramp(t,top,plant)*ramp(t,0,plant)
+  const drivePole=pt(-1+.86*brace+.34*descent,-1.62*kick,
+    .29+.62*descent+.85*ramp(t,-.19,.05)*ramp(t,1.5,1.2)-.77*kick)
+  // Coordinate the lifted thigh and glove arm on a tight high kick.
+  const [kneeUp,kneeForward,elbowLift,chin]=style.gather?channels(style.gather,t):[0,0,0,0]
+  const leadPole=pt(.32-1.42*lift-.25*brace,.27*lift+kneeUp,1-.72*lift+kneeForward)
   if(style===standard||tracks){
     const walk=tracks?ramp(t,.8,.96):ramp(t,.56,.82)
     const aligned=walk*ramp(t,1.48,1.29)
     drivePole.x=mix(drivePole.x,-.19,aligned)
     drivePole.z=mix(drivePole.z,1,aligned)
     leadPole.x=mix(leadPole.x,.06,aligned)
-    const standing=tracks?0:ready
-    drivePole.x=mix(drivePole.x,-.63,standing)
-    drivePole.z=mix(drivePole.z,.86,standing)
-    leadPole.x=mix(leadPole.x,.14,standing)
   }
+  // A windup can start square to the plate or with both spikes across
+  // the rubber. Aim each knee along its own shoe while taking the sign
+  // and through the pivot. Blend out before the free leg turns over.
+  drivePole.x=mix(drivePole.x,sin(twist),stance)
+  drivePole.z=mix(drivePole.z,cos(twist),stance)
+  leadPole.x=mix(leadPole.x,sin(yaw),stance)
+  leadPole.z=mix(leadPole.z,cos(yaw),stance)
   // The knee follows its own turning cleat, even when the torso has
   // already opened toward the outfield.
   const turnKnee=(pole,u)=>play?yawed(pole,.25*open+.75*play.side*61*u):pole
@@ -351,7 +378,7 @@ function trunk(t,slot,coach,idle,play,style,shift=0){
   return {t,coach,plant,play,hip,driveHip,leadHip,driveKnee,leadKnee,driveAnkle:drive,leadAnkle:lead,
     driveToe:b.toe,driveRight:b.right,leadToe:a.toe,leadRight:a.right,
     chest,head,shoulder,gloveShoulder,spine,shoulders,breath,coil,
-    blink:routine?.blink??0,idleYaw:routine?.yaw??0,idleLift:routine?.lift??0,
+    blink:routine?.blink??0,idleYaw:routine?.yaw??0,idleLift:routine?.lift??chin,elbowLift,
     gripCheck:routine?.glove??0,sign,rock}
 }
 
@@ -424,7 +451,7 @@ const circle=[
 const standard={body,stride,push,fielding,circle,split:[-.38,-.30],
   kneeLift:[-.82,-.6,-.18,-.43],kick:[-.05,.16,.61,.25],realtime:.32}
 const motions=new Map(Object.entries({
-  ryan,martinez,maddux,rivera,johnson,koufax,glavine,halladay,niekro,gibson,sutter,hubbell,hoffman
+  skubal,skenes,cole,degrom,chapman,kikuchi,scherzer,valenzuela,ryan,martinez,maddux,rivera,johnson,koufax,glavine,halladay,niekro,gibson,sutter,hubbell,hoffman
 }))
 
 // The shared four-step return in the older clips has the same footfall
@@ -486,8 +513,7 @@ export function deliveryTime(dt,windup,motion){
 const upper=13.8,lower=12.6,palm=4.5
 
 // Carry a perpendicular vector through the shortest rotation from one
-// unit direction to another. The glove stays in front or to the side
-// of the chest, so the two axes never face opposite directions.
+// unit direction to another. The reference must not oppose the target.
 function transport(v,from,to){
   return add(v,add(from,to),-dot(v,to)/(1+dot(from,to)))
 }
@@ -501,12 +527,55 @@ function gloveReach(distance){
   return distance
 }
 
+// Broadcast keys locate the pocket relative to the plate. During a deep
+// turn that point can fall behind the ribs. Keep both hands over the
+// front of the jersey until they part, preserving the pump up the spine.
+function gatherPocket(p,{split:[split,free],pullover},target){
+  const weight=1-ramp(p.t,split,free+.095)*ramp(p.t,1.5,1.3)
+  if(!weight)return target
+  const front=cross(p.shoulders,p.spine)
+  const across=dot(target,p.shoulders),ahead=dot(target,front),height=dot(target,p.spine)
+  // Make room for a high kick. As the knee comes up, the mitt rides
+  // above it and the glove elbow opens around the outside of the leg.
+  const knee=sub(p.leadKnee,p.chest)
+  const lift=ramp(dot(knee,p.spine),-14,-7)*ramp(across,-1,7)
+  const outside=lift*ramp(dot(knee,p.shoulders),8,12)
+  p.elbowLift+=24*lift*weight
+  const rise=5*lift*ramp(height,4,-1)
+  // Once the hands clear the brim they can come back over the head.
+  const high=ramp(height,9,19)
+  const side=shorter(across,9+3*high+5*outside,6)-across
+  // A full pullover is keyed around the crown and behind the neck.
+  // Release the jersey constraint during this part of the overhead arc.
+  p.pullover=pullover?ramp(p.t,pullover[0],pullover[1])*ramp(p.t,pullover[3],pullover[2]):0
+  const depth=-shorter(-ahead,-11.5+5*high-3*lift*(1-high),5)-ahead
+  return add(add(add(target,p.shoulders,side*weight),front,depth*weight*(1-p.pullover)),p.spine,rise*weight)
+}
+
+// Behind the cap the forearms point back toward the neck. Carry
+// the elbows up and apart from a vertical reference so that the
+// bend plane stays well-defined as the hands pass behind the head.
+function armPole(p,rest,axis,side){
+  const front=cross(p.shoulders,p.spine)
+  const normal=transport(rest,front,axis)
+  if(!p.pullover)return normal
+  const raised=add(mul(p.shoulders,side*.9),front,.62)
+  return lerp(normal,transport(raised,p.spine,axis),p.pullover)
+}
+
+// The trailing elbow hangs below and just outside its shoulder. Carry
+// that bend plane up with the arms on an overhead windup.
+function gatherPole(p,inside){
+  const rest=add(mul(p.shoulders,-.53),p.spine,-.85)
+  return armPole(p,rest,unit(sub(inside,p.shoulder)),-1)
+}
+
 function field(p,style){
   const {t,gloveShoulder:shoulder,shoulders,spine}=p
   const [x,y,z,u,v,w]=channels(style.fielding,t)
-  const target=pt(x-.75*p.gripCheck-.62*p.rock,
+  const target=gatherPocket(p,style,pt(x-.75*p.gripCheck-.62*p.rock,
     y+p.breath*.6+3*p.coil+2.6*p.gripCheck-1.8*p.sign+.71*p.rock,
-    z-1.52*p.gripCheck-.83*p.sign)
+    z-1.52*p.gripCheck-.83*p.sign))
   if(p.play){
     target.y+=p.play.body*7+p.play.settle
     target.z+=p.play.body*6
@@ -527,9 +596,9 @@ function field(p,style){
   // Lead with the elbow as the hands part. Carry the bend plane with
   // the chest through the turn and clear the ribs during the tuck.
   const lead=ramp(t,Math.max(style.split[0],-.46),-.204)*ramp(t,-.01,-.156)
-  const angle=34+43*lead+(p.coach?17:11)*ramp(t,-.055,.106)*ramp(t,.68,.39)
+  const angle=34+p.elbowLift+43*lead+(p.coach?17:11)*ramp(t,-.055,.106)*ramp(t,.68,.39)
   const rest=add(mul(shoulders,sin(angle)),spine,-cos(angle))
-  const pole=transport(rest,front,axis)
+  const pole=armPole(p,rest,axis,1)
 
   // The keys give the pocket and a preferred finger direction. Bend
   // the wrist off the elbow-pocket line by at most 2.3 inches. Shorten
@@ -750,11 +819,15 @@ function throwingArm(p,slot,release,velocity,style){
   // Keep the ball behind the mitt in the set and leg lift. Rotate both
   // bones toward the arm circle as the hands separate behind the hip.
   const [split,free]=style.split
-  const joined=1-ramp(t,split,free)*ramp(t,1.5,1.12)
+  const leaving=ramp(t,split,free)
+  const joined=1-leaving*ramp(t,1.5,1.12)
   p.holdingBall=t>=split+.03&&t<0
   if(joined>0){
-    const inside=add(p.glove,p.gloveBack,-2)
-    const tucked=hinge(shoulder,inside,pt(-.83,-1,-.23),upper,lower+palm)
+    // Draw the grip up to six inches out of the pocket before the
+    // throwing hand swings away. On the return the hands simply meet.
+    const draw=6*4*leaving*(1-leaving)
+    const inside=add(p.glove,p.gloveBack,-2-draw)
+    const tucked=hinge(shoulder,inside,gatherPole(p,inside),upper,lower+palm)
     elbow=add(shoulder,unit(lerp(sub(elbow,shoulder),sub(tucked,shoulder),joined)),upper)
     end=add(elbow,unit(lerp(b,unit(sub(inside,tucked)),joined)),lower+palm)
   }

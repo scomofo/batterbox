@@ -98,6 +98,16 @@ try {
   await scrub.press('Home')
   assert.equal(await text('[data-current]'),'0')
   await press('Escape')
+  for (const id of ['skubal','cole','degrom','chapman','kikuchi','scherzer']) {
+    await season(id)
+    const pitch = await take(true)
+    assert.equal(pitch.savant.season, id)
+    assert.equal(pitch.motion, id)
+    await press('r')
+    await choose('[data-action="study"]')
+    assert.equal(await page.inputValue('.study select'), id)
+    await press('Escape')
+  }
   await season('skenes')
   const modern = await take(true)
   assert.equal(modern.savant.season, 'skenes')
