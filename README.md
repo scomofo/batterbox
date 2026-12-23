@@ -95,7 +95,7 @@ By default, major league and Double-A profiles start with 24 pitches selected in
 
 ## Pitch strategy
 
-For a live matchup, choose an adjustable pitcher with **R**, then press **Q → Start live matchup**. On a controller, open **X / □ → Pitch strategy**. The preset keeps your selected delivery, varies the motion, mixes locations and enables adaptive calls and fatigue. It uses starter stamina unless you selected **Reliever**. Start each pitch as usual. Press **V** afterward to see the count before the pitch, the reason for the call and the estimated energy at release.
+For a live matchup, choose an adjustable pitcher with **R**, then press **Q → Start live matchup**. On a controller, open **X / □ → Pitch strategy**. The preset keeps your chosen delivery and contact settings, varies the motion, mixes locations and enables adaptive calls and fatigue. It uses starter stamina unless you selected **Reliever**. Start each pitch as usual. Press **V** afterward to see the count before the pitch, the reason for the call and the estimated energy at release.
 
 | Option | What changes |
 | --- | --- |
@@ -130,7 +130,9 @@ Change cameras in **O → Camera**. Replays remember the original camera and use
 
 ### Try 3D contact
 
-Open **Practice settings** with **O**, **Menu** or **Options** and turn on **3D contact**. This experimental setting works with both swing modes. Standard contact stays available for a more forgiving timing window.
+Turn on **3D contact** in **Pitch strategy** (**Q**) before starting a live matchup. With a controller, press **X → A** or **□ → ✕**, then move down once from **Start live matchup**. You can also change it in **Practice settings** (**O**, **Menu** or **Options**). Both menus share the same saved preference.
+
+This experimental setting checks whether the moving bat actually touches the ball. It works with Simple and Hard swings. Standard contact is the default and allows more timing error. If the browser cannot load 3D contact, the switch explains why Standard is active.
 
 Start with a centered fastball in **Simple**. Take a cut, then press **V**. The dot on the bat shows where the ball first touched the wood. Review also shows the distance from the knob, the speed of the bat at that point and the ball’s estimated spin after contact. The bat speed setting refers to a point six inches from the end, so the handle travels slower and the tip can travel faster.
 
@@ -142,6 +144,10 @@ Switch to **Hard** and try aiming an inch higher, then an inch lower. Aim and sw
 2. Set **Game width** to the visible width of the game in centimeters, or adjust it until the green line measures 5 cm. Set **Eyes to screen** to your viewing distance. Both start at 60 cm. Recheck the line after changing zoom, window size or display.
 3. Choose **Use calibrated view** to keep your current pitcher at 1×. To repeat a specific delivery, select one of the eight **Statcast pitches**. Cycle through these with the bumpers or `[` and `]`. **P** shows the selected pitch and lets you return to custom pitching. Custom and roster pitches in calibrated view have adjustable extension from 3 to 9 ft.
 4. Press **V** after a pitch in any camera. Check the release speed, speed at the plate, flight time, number of frames drawn and longest interval between updates. Long gaps can make a correctly timed pitch look choppy. For smoother playback on a slow computer, try turning off **Show hitter and bat** in **O**.
+
+If the browser skips the entire flight, the game repeats the same pitch from the windup. The count, stats, workload and hidden selection stay intact. A second skip pauses auto pitching. Press **A**, **✕** or **Enter** to retry when ready. Switching between Simple and Hard keeps the pitch. Resting the pitcher or choosing a different drill clears the pending throw.
+
+Pitch review lists skipped attempts separately. A frame at release alone does not count as flight. A pitch with at least one ball frame between release and the plate or earlier contact still counts, even on a choppy screen. Frame counts measure the game's drawing calls. They cannot measure monitor or controller latency.
 
 The calibrated camera looks out from 112 inches behind the front of the plate, 39 inches above the ground. The pitcher’s release, ball, zone and contact point share a perspective projection. A 2.9-inch baseball grows in proportion to inverse depth without a minimum size. With a 1280-pixel-wide view and equal screen width and viewing distance, the 105.5 mph pitch grows from 5.0 to 33.1 pixels across. The grid dims before release and the pitch trail starts off. Adjust both in **O**. A flat screen cannot reproduce binocular depth, a batter’s moving viewpoint, or the time between display refreshes. A narrow field of view can crop the hitter or part of the zone.
 
@@ -258,7 +264,7 @@ In **Behind home plate**, watch the front heel settle and the back cleat turn ar
 
 With standard contact, the batter’s wrist motion reflects the bat speed setting while the timing window stays the same. With **3D contact**, the plate and calibrated views draw the same bat path the simulation checks for collisions from 48 ms before swing center to 48 ms after. The load and follow-through match the position and velocity of the bat at each end of that interval.
 
-At release, the fingertips peel away from the ball. For standard grips the cover spins up over the last 9 ms in the hand. When a frame spans release, the blur follows the hand up to release and the simulated trajectory afterward. Pausing Delivery study freezes the stitches.
+At release, the fingertips peel away from the ball. For standard grips the cover spins up and the ball rolls along the finger pads over the last 9 ms in the hand. This small estimated movement lets the ball reach its modeled launch speed in the side view while keeping the release point fixed. When a frame spans release, the blur follows the hand up to release and the simulated trajectory afterward. Pausing Delivery study freezes the stitches.
 
 Custom and roster pitches use a 360 Hz simulation. The ball’s position, size and seam rotation follow the pitch clock. A taken or missed pitch continues 42 inches past the front edge of the plate before the mitt sound. On supported browsers, background workers prepare parts of the hitter’s stride and the pitcher’s follow-through. Slower devices prioritize the stride, so the hitter may briefly hold still while those frames load. Once the worker catches up, it refreshes the waiting stance one frame at a time. The game draws the moving ball directly on each frame.
 
@@ -313,6 +319,10 @@ node checks/strategy.mjs
 The season check disconnects after loading to verify offline practice, blind sequences, tunnel pairs and exact repeats. The calibration check compares the rendered ball’s location and radius with the fitted path on the browser clock. It also checks contact, controller input and saved replays. The spin check compares seam blur with 90 samples of the rotating ball and checks that the seams stay aligned across contact.
 
 After building, run `node checks/contact.mjs` to test the 3D contact switch, a timed swing, review, replay, a Hard-mode miss and gamepad steering with networking disabled.
+
+Run `node checks/skipped.mjs` after a build to force two missed 105.5 mph deliveries with two strikes, swing with a simulated controller, and check pitch order, workload and replay. Run `node checks/warmup.mjs` to check the hitter cache with a controlled worker. Use `node checks/cadence.mjs` to compare the first two pitches at real speed with the 1.6-second and 1-second windups.
+
+For a hardware check, open **Pitch lab** with the right stick, select the **105.5 mph** four-seamer at **1×** and take the first pitch. Open **Pitch review** to check the 357 ms flight time, frame count and longest gap. Repeat with **RT** or **R2** to check swing response. The automated tests simulate button presses.
 
 The other [browser checks](checks/) cover keyboard and controller play, camera views, batter positioning, pitcher selection, delivery study, pitch recognition, fouls, replay and umpire calls. Run `node checks/play.mjs` after building to test a nested project URL. Run `node checks/pages.mjs` with `PAGES_URL` set to the published site after deployment.
 

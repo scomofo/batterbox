@@ -104,8 +104,12 @@ try{
   await key('j')
   await pad(10)
   assert.ok(!await panel.isVisible())
-  await advance(1500)
+  // Show the pitch in flight. Skipping from the windup straight to the
+  // catch now voids the delivery and is covered by checks/skipped.mjs.
+  await advance(1060)
+  await advance(440)
   const [take]=await records()
+  assert.ok(take.pitch.display.frames>0)
   assert.equal(take.result.outcome,'Called strike')
   assert.deepEqual(stance(take.pitch),['L',1,8])
   const {time,z}=take.pitch.contactPoint

@@ -1,5 +1,6 @@
 import { drawLoad } from './loadFrames.js'
 import { drawFollow } from './followFrames.js'
+import { PitchTiming } from './pitchTiming.js'
 import { deliveryTime } from './delivery.js'
 import './style.css'
 import { Scene } from './scene.js'
@@ -37,7 +38,8 @@ const panels=new Panels(practice,session,refresh,clearPlay,setVolume)
 panels.replay=replayPitch
 panels.canRecord=()=>recorder.supported
 let replay=null, replayUntil=0, playedSwing=false
-let impactAt,flightStarted,landedAt,lastPitchFrame
+let impactAt,flightStarted,landedAt
+let pitchTiming,pendingPitch=null
 let autoTimer, noticeTimer, releaseTime, released=false, lastVolume=80
 let keys=new Set()
 let lastInput=window.matchMedia?.('(pointer: coarse)').matches?'touch':'keyboard'
@@ -187,10 +189,11 @@ function setPhase(live) {
     impactAt=flightStarted=landedAt=null
   }
   hints()
-  $('#actionText').textContent=live?'Swing':session.totals.pitches?'Next Pitch':'Start Pitch'
+  $('#actionText').textContent=live?'Swing':pendingPitch?'Retry Pitch':session.totals.pitches?'Next Pitch':'Start Pitch'
   action.disabled=false
 }
-function clearPlay(){
+function clearPlay({keepRetry=false}={}){
+  if(!keepRetry)pendingPitch=null
   cancelAuto()
   replay=null
   game.settings=settings
@@ -242,7 +245,7 @@ function switchMode(to=settings.mode==='Simple'?'Hard':'Simple'){
   if(game.live||to===settings.mode)return
   settings.mode=to
   game.path=0
-  clearPlay()
+  clearPlay({keepRetry:true})
   refresh()
   notify(to==='Simple'?'Auto aim · Time your swing':lastInput==='pad'?'Left stick to aim · Right stick for path':lastInput==='touch'?'Drag to aim':'Arrows to aim · W / S for path · X to center')
 }
@@ -257,23 +260,45 @@ function start(){
   if(settings.volume>0&&audio.context?.state==='suspended'&&lastInput==='pad'){
     notify('Click the field once to enable audio')
   }
+  const pitch=pendingPitch??practice.next(session)
+  beginDelivery(pitch,pendingPitch?.display.retries??0)
+}
+function beginDelivery(pitch,retries){
   cancelAuto()
-  replay=null
+  pendingPitch=replay=null
   game.settings=settings
   game.playbackSpeed=settings.speed
   banner.hidden=read.hidden=true
-  game.pitch=practice.next(session)
-  game.pitch.mode=settings.mode
-  game.pitch.camera=settings.camera
-  game.pitch.display={speed:settings.speed,frames:0,gapMs:0}
-  lastPitchFrame=0
-  game.result=game.swing=null
+  game.pitch=pitch
+  pitch.mode=settings.mode
+  pitch.camera=settings.camera
+  pitchTiming=new PitchTiming(pitch,settings.speed,retries)
+  pitch.display=pitchTiming.display
+  game.result=game.swing=game.record=null
   game.t=windupTime(-pitchDelay())
   if(settings.mode==='Simple'||(lastInput==='pad'&&!pad.moving)) game.aim={x:0,y:0}
   released=false
   releaseTime=performance.now()+pitchDelay()*1000
   setPhase(true)
   $('#stopAuto').hidden=!settings.auto
+}
+// Keep the selected throw, including the exact tracked row, fatigue,
+// rhythm and seed. Never pull a second pitch from practice for a retry.
+function missedDelivery(){
+  const pitch=game.pitch
+  audio.stopPitch()
+  const tries=++pitch.display.retries
+  if(tries===1){
+    beginDelivery(pitch,tries)
+    notify('Flight skipped · Retrying the same pitch',pitchDelay()*1000-100)
+  }else{
+    // A machine that repeatedly misses the entire flight needs time
+    // to recover. Suspend auto pitching until an explicit retry.
+    pendingPitch=pitch
+    clearPlay({keepRetry:true})
+    banner.innerHTML='<strong>Pitch paused</strong><p>Flight skipped · Count unchanged</p><p>Retry when ready.</p>'
+    banner.hidden=false
+  }
 }
 function pitchDelay(){return game.pitch.windup??settings.windup}
 function windupTime(dt){
@@ -457,16 +482,6 @@ function frame(now){
         else game.t=impactTime(game.pitch)+(now-flightStarted)/1000
       }else game.t=timeAt(now)
       if(game.live&&!game.result){
-        // Count actual animation callbacks in the release-to-plate interval.
-        // Include gaps at both boundaries, even if a slow frame skips a pitch.
-        const {display,duration}=game.pitch
-        if(display&&!replay&&game.t>=0&&lastPitchFrame<duration){
-          const sample=Math.min(game.t,duration)
-          const gap=(sample-lastPitchFrame)*1000/display.speed
-          display.gapMs=Math.max(display.gapMs,Math.round(gap))
-          if(game.t<duration)display.frames++
-          lastPitchFrame=sample
-        }
         // Commit the path as the bat enters the hitting zone. Later
         // inputs cannot turn an already passed ball into contact.
         const cut=game.swing
@@ -478,12 +493,16 @@ function frame(now){
           playedSwing=true
           audio.swing()
         }
-        if(game.t>=0&&!released) {
-          released=true
-          audio.pitch(Math.max(.01,game.pitch.duration-game.t)/game.playbackSpeed,game.pitch.mph,game.pitch.rpm)
-        }
         const end=game.connects?(cut.impact?.time??impactTime(game.pitch)):game.pitch.catchTime
-        if(game.t>=end)atPlate(now)
+        if(!replay&&pitchTiming.missed(game.t,end)){
+          missedDelivery()
+        }else{
+          if(game.t>=0&&!released) {
+            released=true
+            audio.pitch(Math.max(.01,game.pitch.duration-game.t)/game.playbackSpeed,game.pitch.mph,game.pitch.rpm)
+          }
+          if(game.t>=end)atPlate(now)
+        }
       }
     }
   }
@@ -492,7 +511,10 @@ function frame(now){
     // previous result is on screen or the player uses the eye camera.
     scene.render({settings:{...settings,previewWidth:scene.park.clientWidth,camera:'Plate',bat:true,aim:false},
       pitchOptions:game.pitchOptions,coach:game.coach,aim:{x:0,y:0},path:0,t:-1},now)
-  }else if(!activePanel()||scene.resized)scene.render(game,now)
+  }else if(!activePanel()||scene.resized){
+    const drewPitch=scene.render(game,now)
+    if(drewPitch&&game.live&&!replay)pitchTiming.drawn(game.t)
+  }
   if(recorder.active)recorder.frame(game,{showScore:game.resolved,impact:game.result?.contact&&game.flightTime===0,pan:scene.pan/scene.w})
   if(replay&&replayUntil&&now>=replayUntil)endReplay()
   requestAnimationFrame(frame)
@@ -612,7 +634,10 @@ document.addEventListener('visibilitychange',()=>{
         session.add(game.pitch,game.result,game.swing)
         score()
       }
-      clearPlay()
+      // Resume an interrupted take from the same windup, with fresh
+      // swing input. Already committed contact stays on the scorecard.
+      if(!replay&&!game.result)pendingPitch=game.pitch
+      clearPlay({keepRetry:true})
     }
   }else setVolume()
 })

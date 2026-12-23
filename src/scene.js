@@ -232,7 +232,7 @@ export class Scene extends PitchView {
     const hitter=this.behind&&settings.bat&&this.bat
     const beyondHitter=hitter&&follow&&!contact&&result.flight(game.flightTime).z>1.5+this.contactZ
     if(hitter&&!beyondHitter)drawHitter(c,this,game,now,this.bat)
-    let hitBall
+    let hitBall,drewPitch=false
     const prior=pitch===this.previousPitch?this.previousTime:-1
     this.previousPitch=pitch
     this.previousTime=t
@@ -259,11 +259,12 @@ export class Scene extends PitchView {
         // ball is still in the hand. Use the rig for that part of its path.
         const held=t<exposure?seconds=>{
           const {p,lens}=pitcherFrame(this,{pitch,t:seconds,coach:game.coach},now,pan)
-          const {x,y,k}=moundPoint(lens,p.ball)
+          const {x,y,k}=moundPoint(lens,p.heldCenter??p.ball)
           return {x,y,r:p.radius*k}
         }:null
         pitchExposure(c,this,pitch,t,prior,rate,trail,held)
         drawBaseball(c,pt,pitch,t,false,exposure,null,!!this.lens)
+        drewPitch=true
       }
       if(result&&!result.contact&&prior<pitch.catchTime&&t>=pitch.catchTime){
         pitchExposure(c,this,pitch,t,prior,rate,false)
@@ -325,5 +326,6 @@ export class Scene extends PitchView {
     if(beyondHitter)drawHitter(c,this,game,now,this.bat)
     if(follow)drawFlightChart(c,this,game)
     if(settings.previewWidth)c.restore()
+    return drewPitch
   }
 }

@@ -32,13 +32,17 @@ const desc=text=>`<p class="note">${text}</p>`
 const tabs=(view,items)=>`<div class="tabs">${Object.entries(items).map(([id,text])=>action(id,text,view===id?'active':'')).join('')}</div>`
 const check=on=>on?icon('check'):icon('right')
 const toggle=(k,v,label)=>`<button data-toggle="${k}" class="row" aria-pressed="${v}">${label}<span class="switch"></span></button>`
-const contactHint=status=>status==='unavailable'?'3D contact is unavailable in this browser. Standard contact is active.':
-  status==='loading'?'Loading 3D contact…':'The ball must touch the moving bat. Open Pitch review to see where it hit and how fast the bat was moving.'
+function contactHint(status,enabled){
+  if(status==='unavailable')return '3D contact is unavailable in this browser. Standard contact is active.'
+  if(!enabled)return 'Standard contact allows more timing error. Turn on 3D for realistic hits and misses.'
+  if(status==='loading')return 'Loading 3D contact…'
+  return 'The ball must touch the moving bat. Pitch review shows the impact point and bat speed.'
+}
 function contactToggle(enabled,status){
   return `<button data-toggle="contactPhysics" class="row contact-option" aria-pressed="${enabled}"
     aria-disabled="${status==='unavailable'}" aria-labelledby="contact-label" aria-describedby="contact-hint">
     <span><span id="contact-label">3D contact</span><small>Experimental</small>
-    <span role="status" id="contact-hint">${contactHint(status)}</span></span><span class="switch"></span></button>`
+    <span role="status" id="contact-hint">${contactHint(status,enabled)}</span></span><span class="switch"></span></button>`
 }
 function impactDetail(impact){
   if(!Number.isFinite(impact?.along)||!Number.isFinite(impact.batSpeed))return ''
@@ -338,7 +342,7 @@ export class Panels {
     if(!toggle)return
     toggle.setAttribute('aria-disabled',String(status==='unavailable'))
     toggle.setAttribute('aria-pressed',String(this.p.settings.contactPhysics))
-    toggle.querySelector('#contact-hint').textContent=contactHint(status)
+    toggle.querySelector('#contact-hint').textContent=contactHint(status,this.p.settings.contactPhysics)
   }
   workload(){
     const p=this.p,{count,energy}=p.load(this.s)
@@ -350,13 +354,14 @@ export class Panels {
   }
   strategy(){
     const p=this.p,s=p.settings
-    const form=select('delivery','Delivery',s.delivery,['Signature','Windup','Stretch'])+
+    const form=contactToggle(s.contactPhysics,this.contactStatus)+
+      select('delivery','Delivery',s.delivery,['Signature','Windup','Stretch'])+
       desc('Signature uses the pitcher’s usual motion. Windup adds a rocker where needed. Stretch starts from a quiet set.')
     if(!p.simulated)return form+desc('Pitch calling, variation and fatigue apply to simulated matchups. Recorded pitches and the BP coach keep their original settings.')+
       link('roster',icon('shirt')+' Choose a pitcher')
     return `<div class="workload" aria-live="polite">${this.workload()}</div>`+
       action('matchup','Start live matchup','primary')+
-      desc('Turn on adaptive calls, mixed locations, natural variation and fatigue. Keep your selected delivery.')+
+      desc('Play with adaptive calls, mixed locations, natural variation and fatigue. Keep your contact and delivery settings.')+
       form+toggle('variation',s.variation,'Natural variation')+
       desc('Vary the pace, knee lift and glove height a little on each delivery.')+
       select('calling','Pitch selection',s.calling,[['Mix','Blind Mix'],['Adaptive','Adaptive']])+
@@ -463,6 +468,7 @@ export class Panels {
       (r.contact?statGrid([['Exit velo',r.exitMph+' mph'],['Launch',r.launchAngle+'°'],[distanceLabel(r),playDistance(r)+' ft'],['Spray',esc(sprayLabel(r.sprayAngle))]]):'')+
       impactDetail(record.result.impact??r.impact)+
       flightStats(p)+
+      (display?.retries>0?desc(`${Number(display.retries)} skipped attempt${display.retries===1?'':'s'} · Only this delivery counted.`):'')+
       (display?desc(`At ${Number(display.speed)}× the game drew ${Number(display.frames)} pitch frames. Longest gap was ${Number(display.gapMs)} ms.`+
         (display.gapMs>40?' For smoother flight, turn off the hitter in Practice settings.':'')):'')+
       (p.trackId?desc(`The fitted path covers ${p.release.z.toFixed(2)} ft from release to the front of the plate. MLB lists ${Math.round(p.plateTime*1000)} ms, apparently using a fixed starting distance. Arm slot is estimated.`):'')+
@@ -510,8 +516,9 @@ export class Panels {
     if(this.view==='tune')this.breaks()
     if(this.view==='lab')this.previewLens()
     if(!['volume','batMph','speed','windup'].includes(key)){
-      if(!['screenWidth','eyeDistance','batter'].includes(key))p.prepare()
-      this.clear()
+      const keepRetry=['screenWidth','eyeDistance','mode'].includes(key)
+      if(!keepRetry&&key!=='batter')p.prepare()
+      this.clear({keepRetry})
     }
     this.refresh()
   }
@@ -531,6 +538,7 @@ export class Panels {
     if(a==='guide')return this.show('guide',this.view==='record'?this.s.records[this.index]:null)
     if(a==='restPitcher'){
       this.s.rest(p.workloadKey)
+      this.clear() // A pending throw may still contain the old fatigue and command.
       this.el.querySelector('.workload').innerHTML=this.workload()
       el.textContent='Pitcher rested · Stats kept'
     }else if(a==='matchup'||a==='fixedDrills'){
@@ -552,7 +560,8 @@ export class Panels {
     }else if(toggle){
       if(toggle==='blind'){p.toggleBlind();this.clear();this.close()}
       else p.settings[toggle]=!p.settings[toggle]
-      el.setAttribute('aria-pressed',String(p.settings[toggle]??p.blind))
+      if(toggle==='contactPhysics')this.setContactStatus(this.contactStatus)
+      else el.setAttribute('aria-pressed',String(p.settings[toggle]??p.blind))
       this.refresh()
     }else if(track||a==='calibrate'){
       if(track)p.useTrack(track)

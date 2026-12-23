@@ -773,7 +773,11 @@ function whip(p,slot,release,velocity,style,stop){
   const limit=185+140*ramp(release.off.z,17,27)
   const rate=p.t?radial/p.t:0
   const extend=clamp(rate,-limit,limit)*p.t
-  const step=add(travel,ray,(extend-radial)/Math.max(.12,dot(ray,axis)))
+  const clipped=(extend-radial)/Math.max(.12,dot(ray,axis))
+  const step=add(travel,ray,clipped)
+  // The leather can finish rolling along the finger pads even when
+  // the rigid arm cannot supply the last of the launch velocity.
+  if(!returning&&velocity.ray&&!p.grip)p.gripLag=clipped
   const lead=(1-u)*(1-u)*factor,tail=stop*u*u*(u-1)
   // Interpolate angles along the great circle between poses. A straight
   // chord would pass too close to the shoulder, causing the elbow and

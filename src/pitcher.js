@@ -227,7 +227,19 @@ export function pitcherFrame(view,game,now,pan=0){
   const walk=tracking?0:Math.max(0,t-.94)
   const pose=t-.5*(walk-.08*(1-Math.exp(-walk/.08)))
   const p=delivery(pose,{armSlot,motion,form,rhythm,grip,armRate,idle:now/1000,coach,radius:origin.r/scale,aim,velocity,tracking})
-  if(p.releaseGrip&&pitch?.rpm!=null)p.cover=heldCover(p,pitch,side)
+  if(p.releaseGrip&&pitch?.rpm!=null){
+    p.cover=heldCover(p,pitch,side)
+    if(p.gripLag&&t>-SPIN_UP){
+      // During seam spin-up let the ball settle up to 0.4 in deeper
+      // into the grip. tanh has unit slope at release, restoring the
+      // launch tangent without lengthening the arm or shifting the
+      // plate view. Recompute the sight line at the moving hand.
+      const u=1+t/SPIN_UP
+      const roll=-.4*Math.tanh(p.gripLag/.4)*u*u*(3-2*u)
+      const q=p.ball,d=depth+p.releaseZ-q.z
+      p.heldCenter=add(q,pt(-q.x/d,(eye-q.y)/d,1),roll)
+    }
+  }
   if(pitch&&t>=0&&t<.035&&!grip){
     const pos=pitch.position(t)
     p.departing=pt((pos.x*side+offset)/stature,(pos.y+30-mound)/stature,

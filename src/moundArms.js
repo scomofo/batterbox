@@ -471,7 +471,7 @@ function gripLeather(m,at,r,detailed,cutter){
 
 // Use the same continuous 108-stitch pattern as the airborne ball.
 // At playing distance a single narrow join resolves the visible seam.
-function heldLeather(m,{ball,cover,handDetail:threads,radius:r}){
+function heldLeather(m,ball,{cover,handDetail:threads,radius:r}){
   const [a,b,c]=cover
   const at=([x,y,z])=>add(add(add(ball,a,x*r),b,y*r),c,z*r)
   m.ball(ball,r,r,r,'#fffefa','ink',null,threads?40:16)
@@ -612,11 +612,11 @@ export function throwingHand(m,p){
       return point
     },skin,'skin')
   }
-  const contact=p.holdingBall?ball:p.departing
+  const contact=p.holdingBall?(p.heldCenter??ball):p.departing
   if(contact)padContact(m,start,contact,r)
   if(detail)softenGrip(m,start,wrist,along)
   if(!p.holdingBall)return
-  if(p.cover)return heldLeather(m,p)
+  if(p.cover)return heldLeather(m,contact,p)
   m.ball(ball,r,r,r,'#fffefa','ink',null,16)
   for(const side of [-1,1]){
     const seam=[]

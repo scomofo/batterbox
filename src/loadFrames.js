@@ -1,5 +1,5 @@
 import LoadWorker from './load.worker.js?worker&inline'
-import { playerMaps, slowRenderer } from './player3d.js'
+import { drawStance, playerMaps, slowRenderer } from './player3d.js'
 import { makePitch } from './physics.js'
 import { impactTime } from './box.js'
 
@@ -44,9 +44,17 @@ function request(t,idleTime){
 }
 function next(){
   if(!batch?.queue.length||batch.paused||busy||disabled)return
-  request(batch.queue.shift())
+  // An in-flight pose can finish after a change of pitch. Its new
+  // owner may already have queued a replacement. Skip that duplicate.
+  while(batch.queue.length){
+    const t=batch.queue.shift()
+    if(t===ready?sameBox(stance,batch,batch.scale):batch.frames.has(t))continue
+    request(t)
+    return
+  }
 }
 async function init(){
+  busy=true
   try{
     worker=new LoadWorker()
     worker.onerror=event=>{event.preventDefault();stop()}
@@ -106,23 +114,26 @@ function prepare(pitch,settings,scale){
     }
   }
   clear()
-  // Prepare the load as well as the stride so the GPU queue can drain
-  // before release. Fill the largest gaps first. Cap the cache at 25 poses.
+  // Cover the load with three reusable poses first. The largest gap
+  // from the start of the load to release is 150 ms, so the closest
+  // sample stays inside the 80 ms tolerance even during a cold start.
   const duration=impactTime(pitch)
-  const queue=[0,duration,loadStart]
+  const queue=[loadStart,0,-.25,duration,-.1,duration/2]
   // With very slow software WebGL, each idle draw can leave several
   // hundred milliseconds of work queued at release. Share a single
   // neutral stance across pitches until the stride starts.
-  if(stalls>=2&&!sameBox(stance,settings,scale))queue.unshift(ready)
-  for(let n=2;n<=16;n*=2){
+  if(!sameBox(stance,settings,scale))queue.unshift(ready)
+  // Refine to the same 50 ms load grid and 16 stride intervals.
+  const detail=[-.35,-.15,-.3,-.2,-.05]
+  for(let n=4;n<=16;n*=2){
     for(let i=1;i<n;i+=2){
       queue.push(duration*i/n)
-      if(n<=8)queue.push(loadStart*i/n)
+      if(detail.length)queue.push(detail.shift())
     }
   }
   const {batter,boxIn,boxUp}=settings
-  batch={queue:queue.filter(t=>!frames.has(t)),frames,duration,pitch,batter,boxIn,boxUp,scale}
-  if(!worker){busy=true;init()}
+  batch={queue,frames,duration,pitch,batter,boxIn,boxUp,scale}
+  if(!worker)init()
   else next()
 }
 
@@ -132,14 +143,21 @@ function composite(c,{image,frame:{x0,y0,w,h,density}}){
 }
 
 export function drawLoad(c,game,scale,now){
-  if(!needsCache(now)||disabled||!globalThis.OffscreenCanvas)return false
+  if(disabled||!globalThis.OffscreenCanvas||!globalThis.Worker)return false
+  if(!needsCache(now)){
+    // Compile worker shaders after the first long frame. Only use the
+    // prepared poses if the renderer continues to miss deadlines.
+    if(stalls===1&&!worker&&(!game.pitch||game.t<ready))init()
+    return false
+  }
   const {pitch,t,swing,result,settings}=game
-  const densityLimit=Math.min(8,scale)
+  // Small camera and viewport changes can share the same pose textures.
+  const densityLimit=Math.min(8,Math.ceil(scale))
   if(!pitch){
     // Warm up the worker and shaders while waiting for the first input.
     // Use only the visible manual settings, never consume a hidden pitch.
     if(!sameBox(batch,settings,densityLimit))prepare(makePitch({...game.pitchOptions,seed:.5}),settings,densityLimit)
-    if(!sameBox(stance,settings,densityLimit))return false
+    if(!sameBox(stance,settings,densityLimit))return drawStance(c,settings)
     // When a slow GPU has finished preparing the stride, let the worker
     // refresh one idle image. Never queue a backlog behind a live pitch.
     if(!busy&&(!idleFrame||now-idleFrame.idleTime>=40))request(-1,now)
@@ -155,20 +173,30 @@ export function drawLoad(c,game,scale,now){
       }
       return composite(c,stance)
     }
-    return false
+    return drawStance(c,settings)
   }
-  if(!matches(pitch,settings,densityLimit))return false
+  // A short windup can reach the load before the second slow frame.
+  // Pause the previous job and hold only a matching neutral stance.
+  // A previous pitch's tracking poses would follow the wrong ball.
+  if(!matches(pitch,settings,densityLimit)){
+    if(batch)batch.paused=true
+    return sameBox(stance,settings,densityLimit)?composite(c,stance):drawStance(c,settings)
+  }
   // Don't compete for GPU time during delivery. Finish any remaining
   // frames on the next windup if the pitch settings stay the same.
-  if(!batch.frames.size||(t>=0&&!batch.frames.has(0)))return false
-  const prepared=batch.frames.has(0)&&batch.frames.has(batch.duration)&&batch.frames.has(loadStart)
-  if(prepared||t>=-.12)batch.paused=true
+  // Allow a longer drain on short windups when the renderer has
+  // only managed the two endpoints of the stride.
+  const endpoints=batch.frames.has(0)&&batch.frames.has(batch.duration)
+  if(t>=-.12||endpoints&&(batch.frames.has(batch.duration/2)||t>=-.25))batch.paused=true
+  // Never start a fresh full-resolution render for a missing cached
+  // load pose on the release frame. A swing still renders live above.
   let chosen
   for(const entry of batch.frames.values()){
+    // If intermediate poses are still missing, hold the nearest earlier
+    // pose instead of jumping forward to the raised knee and back.
+    if(t<-.12&&entry.t>t+.08)continue
     if(!chosen||Math.abs(entry.t-t)<Math.abs(chosen.t-t))chosen=entry
   }
-  // During warm-up avoid snapping directly from the stance to the
-  // raised knee if the worker hasn't supplied intermediate poses yet.
-  if(t<-.12&&Math.abs(chosen.t-t)>.08)return false
-  return composite(c,chosen)
+  if(chosen)return composite(c,chosen)
+  return sameBox(stance,settings,densityLimit)?composite(c,stance):drawStance(c,settings)
 }

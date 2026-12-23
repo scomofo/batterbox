@@ -136,7 +136,16 @@ export function makeRenderer(gl,maps=playerMaps()){
     c.drawImage(gl.canvas,0,gl.canvas.height-h,w,h,x0/density,y0/density,w/density,h/density)
     return true
   }
-  return (c,p,scale,previous)=>{
+  // The main WebGL canvas preserves its last draw. While a slow worker
+  // starts, reuse only a planted stance from the same batter's box.
+  // The destination context already applies the current camera scale.
+  draw.stance=(c,{batter,boxIn,boxUp})=>{
+    if(!last||gl.isContextLost())return false
+    const p=last.pose
+    return p.tau===-.12&&!p.lift&&!p.stride&&p.mirror===(batter==='L')&&
+      p.boxIn===boxIn&&p.boxUp===boxUp&&composite(c,last)
+  }
+  function draw(c,p,scale,previous){
     if(gl.isContextLost())return false
     // While holding the finish, reuse the layer until the head turns
     // enough to move the tip of the visor by about half a pixel.
@@ -207,6 +216,11 @@ export function makeRenderer(gl,maps=playerMaps()){
     if(slowFrames<6)slowFrames=Math.max(0,slowFrames+(performance.now()-start>30?1:-1))
     return true
   }
+  return draw
+}
+
+export function drawStance(c,settings){
+  return render?.stance(c,settings)??false
 }
 
 // WebGL is an enhancement. When it is unavailable or the browser reclaims
