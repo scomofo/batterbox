@@ -21,7 +21,8 @@ test('a grazing swing can deflect to the side and behind home without crossing b
       const p=r.flight(1/120)
       const speed=Math.hypot(p.x/12,p.z,p.y/12)*120/1.46666667
       close(speed,r.exitMph,.3)
-      close(Math.atan2(p.x/12,p.z)*180/Math.PI,r.sprayAngle)
+      // Even the first 1/120 s of the flight includes sidespin.
+      close(Math.atan2(p.x/12,p.z)*180/Math.PI,r.sprayAngle,.02)
     }
   }
 })
@@ -50,7 +51,8 @@ test('back fouls grow toward both cameras, pass the lens once and never reappear
   }
 })
 
-test('low fouls skip, continue outside the painted line and preserve first-contact carry',()=>{
+test('saved model 3 chops skip and preserve their original line and carry',()=>{
+  const pitch=makePitch({seed:.3,contactModel:3})
   for(const batter of ['L','R']){
     for(const ms of [-60,-65]){
       const r=hit(pitch,ms,batter)
@@ -85,9 +87,9 @@ test('old near-vertical fouls keep their original carry but visibly climb over h
   assert.deepEqual(hit(makePitch(saved),88).flight(1),r.flight(1))
 })
 
-test('new contact preserves fair outcomes, the foul boundary and replay across all pitch types',()=>{
+test('model 3 preserves model 2 fair outcomes, the foul boundary and replay across all pitch types',()=>{
   for(const {id} of PITCHES){
-    const p=makePitch({id,seed:.7})
+    const p=makePitch({id,seed:.7,contactModel:3})
     const previous=makePitch({...p,contactModel:2})
     const saved=makePitch(JSON.parse(JSON.stringify(p)))
     for(const ms of [-85,-65,-48,-24,0,15,42,64,77,85]){

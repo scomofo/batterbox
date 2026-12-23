@@ -1,6 +1,6 @@
-import { contactInset } from './contactInset.js'
+import { contactInset, traceField } from './contactInset.js'
 import { plateScale } from './swing.js'
-import { groundSpeed } from './physics.js'
+import { FRONT, groundSpeed } from './aero.js'
 import { impactTime } from './box.js'
 
 // Samples from the same physics integration are used for the sky, inset and
@@ -11,6 +11,7 @@ export const caught=r=>r.wallTime==null && (r.outcome==='Flyout'||r.outcome==='L
 // flight ends at the fielder's glove, on the descending side of the arc.
 const catches=new WeakMap()
 export function flightEnd(r){
+  if(r.catchTime!=null)return r.catchTime
   if(offWall(r))return r.wallTime
   if(!caught(r))return r.flightTime
   if(catches.has(r))return catches.get(r)
@@ -63,6 +64,26 @@ export function sprayLabel(angle){
   }
   return Number(degrees.toFixed(1))+'° '+side
 }
+// New calls use the two lines that meet at the *back* point of home.
+// Older recordings measured both directions from the contact itself.
+export function fieldOffset(result,p,origin){
+  return result.fieldAngle==null
+    ? {across:(p.x-origin.x)/12,forward:p.z-origin.z}
+    : {across:p.x/12,forward:p.z+FRONT}
+}
+export function directionLabel(result){
+  const {sprayAngle:start,fieldAngle:end}=result
+  if(end==null)return sprayLabel(start)
+  const turn=Math.abs(((end-start+540)%360)-180)
+  if(turn<1&&((Math.abs(start)<=45)===result.fair))return sprayLabel(start)
+  function short(angle){
+    const a=Math.abs(angle)
+    if(a<.05)return '0°'
+    const value=Math.abs(a-45)<.05&&a!==45?(a>45?'>45':'<45'):Number(a.toFixed(1))
+    return value+'°'+(angle<0?'L':'R')
+  }
+  return short(start)+' → '+short(end)
+}
 const clamp=(x,hi=1)=>Math.min(hi,Math.max(0,x))
 const lerp=(x,y,k)=>x+(y-x)*k
 
@@ -70,8 +91,10 @@ const lerp=(x,y,k)=>x+(y-x)*k
 // Project nearby deflections by signed depth. Only use the wider field
 // framing for forward drives, where the entire path is in front of us.
 const fields=[new WeakMap(),new WeakMap()]
-export const grounder=r=>r.launchAngle<10&&r.distance<160&&!caught(r)
+export const grounder=r=>!!r.roll||r.launchAngle<10&&r.distance<160&&!caught(r)
 const smooth=t=>clamp(t)**2*(3-2*clamp(t))
+// Half-width of the painted fair wedge as a fraction of the panorama.
+const chalkAtHome=.5-(.987-.563)/1.055, chalkSlope=.482/1.055
 function flightFrame(result,behind){
   const cache=fields[behind?1:0]
   if(cache.has(result))return cache.get(result)
@@ -81,15 +104,15 @@ function flightFrame(result,behind){
   const finishZ=finish.z-start.z
   const range=Math.max(.0001,distance(finish))
   const degrees=Math.abs(result.sprayAngle)
-  const angle=result.sprayAngle*Math.PI/180
-  const wallDepth=(result.wallDistance??330)*Math.cos(angle)
+  const angle=(result.rollAngle??result.sprayAngle)*Math.PI/180
+  const wallDepth=(result.wallDistance??330)*Math.cos((result.fieldAngle??result.sprayAngle)*Math.PI/180)
   const camera=(behind?112/12:4.5)+start.z
-  const startFt=(start.y+30)/12, endFt=(finish.y+30)/12
+  const startFt=Math.max(.01,(start.y+30)/12), endFt=(finish.y+30)/12
   const low=grounder(result)
   const close=low?1:smooth((degrees-48)/30)
   const direct=low?1:smooth((degrees-70)/16)
   const depth=lerp(8,camera,close)
-  const fieldScale=(1+depth/Math.max(wallDepth,200))/(Math.max(0,finishZ)+depth)
+  let fieldScale=(1+depth/Math.max(wallDepth,200))/(Math.max(0,finishZ)+depth)
   // The same perspective drives the ball, its shadow and the pan. The
   // normalization cancels out for a side shot, even at exactly 90°.
   function lens(u,z){
@@ -99,12 +122,32 @@ function flightFrame(result,behind){
   }
   // Fit a forward arc using the simulated height above its chord.
   // A pop-up over the plate needs a different scale from a distant fly.
-  let peak=0
-  if(direct<1)for(let i=1;i<40;i++){
+  let peak=0,spread=0
+  if(direct<1)for(let i=1;i<=40;i++){
     const p=result.flight(i*end/40)
     const u=distance(p)/range
-    peak=Math.max(peak,((p.y+30)/12-lerp(startFt,endFt,u))*lens(u,p.z-start.z))
+    const perspective=lens(u,p.z-start.z)
+    peak=Math.max(peak,((p.y+30)/12-lerp(startFt,endFt,u))*perspective)
+    spread=Math.max(spread,Math.abs(p.x-start.x)/12*perspective)
   }
+  // A slice may be widest before landing. Fit the whole arc once, with
+  // one scale for both field axes, so the camera never abruptly pans
+  // or straightens out the bend as the ball approaches a line.
+  let fit=fieldScale
+  if(result.roll&&degrees<70){
+    // Keep a bounding ball in view through the decision at first or third.
+    const last=result.roll(result.rollTime??.46)
+    const z=last.z-start.z
+    const side=Math.abs(last.x/12)
+    if(z>0&&side>0){
+      const width=.47*(last.z+FRONT)/side
+      const limit=Math.max(.39,(width-chalkAtHome)/chalkSlope)
+      fit=Math.min(fieldScale,limit/(z*lens(1,z)))
+    }
+  }else if(result.fieldAngle!=null&&!low&&spread>0){
+    fit=Math.min(fieldScale,.44/(.566*spread))
+  }
+  fieldScale=lerp(fit,fieldScale,smooth((degrees-55)/15))
   const dt=Math.min(.012,end)
   const fallSpeed=low?(result.flight(end-dt).y-finish.y)/(12*dt):0
   const frame={range,fieldScale,startFt,endFt,peak,lens,start,finishZ,close,direct,low,camera,
@@ -115,16 +158,19 @@ function flightFrame(result,behind){
 
 export function flightPoint(view, pitch, result, t){
   const end=flightEnd(result)
-  const p=result.flight(Math.min(t,end))
   const {w,h,scale,center}=view
   const {range,fieldScale,startFt,endFt,peak,lens,start:origin,finishZ,close,direct,low,camera,
     across,along,rebound}=flightFrame(result,view.behind)
   // Keep moving after a chop. Carry still ends at the first bounce.
-  const roll=low?clamp(t-end,.46):0
-  const run=roll?roll*(groundSpeed(result.exitMph,result.launchAngle)-3*roll):0
-  const high=roll?roll*Math.max(0,rebound-16.087*roll):Math.max(0,(p.y+30)/12)
+  const roll=low?clamp(t-end,result.rollTime??.46):0
+  const p=roll&&result.roll?result.roll(roll):result.flight(Math.min(t,end))
+  const run=roll&&!result.roll?roll*(groundSpeed(result.exitMph,result.launchAngle)-3*roll):0
+  const high=run?roll*Math.max(0,rebound-16.087*roll):Math.max(0,(p.y+30)/12)
   const sideways=(p.x-origin.x)/12+run*across
   const z=p.z-origin.z+run*along
+  const field=fieldOffset(result,p,origin)
+  field.across+=run*across
+  field.forward+=run*along
   const d=Math.hypot(sideways,z)
   const u=d/range
   const plate=h*(w/h<.95?.893:.987)
@@ -143,9 +189,12 @@ export function flightPoint(view, pitch, result, t){
   // border at (0,405) on the 1280×720 park. Blend from the contact lens
   // to that line by the time a roller leaves the box. The shadow and
   // the ball share this correction on both sides of the diamond.
-  const track=low?smooth(depth/.39):0
-  const halfWidth=.5-(.987-.482*depth-.563)/1.055
-  const lateral=sideways*factor*lerp(.566,halfWidth/Math.max(depth,.001),track)
+  const track=result.fieldAngle!=null
+    ? smooth(depth/(low?.39:.8))*smooth(field.forward/6)
+    : low?smooth(depth/.39):0
+  const halfWidth=chalkAtHome+chalkSlope*depth
+  const chalk=field.across*halfWidth/Math.max(field.forward,.001)
+  const lateral=lerp(sideways*factor*.566,chalk,track)
   const follow=low?1:clamp(end/1.2)
   const pan=(span-w)*Math.max(-.5,Math.min(.5,lateral))*follow
   const startX=impact?impact.x-center.x:scale*origin.x
@@ -172,7 +221,7 @@ export function flightPoint(view, pitch, result, t){
   }
   // Fade the physical contact-plane shadow into the park's painted dirt.
   const shadow=view.lens?lerp(impact?.ground??center.y+30*scale,ground,smooth(d/8)):ground
-  return {x,y,r,d,high,ground:shadow,pan,seconds:Math.min(t,end)+roll,behindCamera:z<=-.92*camera}
+  return {x,y,r,d,high,...field,ground:shadow,pan,seconds:Math.min(t,end)+roll,behindCamera:z<=-.92*camera}
 }
 
 function displayTime(game){
@@ -238,11 +287,8 @@ function tracer(c,point,elapsed,trail,fair){
 
 // A fixed overhead diamond keeps the foul lines and landing direction
 // visible when a pulled or sliced ball leaves the batter's field of view.
-function overhead(c,result,d){
-  const angle=result.sprayAngle*Math.PI/180
+function overhead(c,result,points){
   const color=result.fair?'#c0fa37':'#ffbd62'
-  const r=Math.min(57,Math.max(7,61*d/Math.max(150,result.distance)))
-  const x=Math.sin(angle)*r, y=-Math.cos(angle)*r
   c.save()
   c.translate(427,99)
   c.lineWidth=1.25
@@ -256,13 +302,10 @@ function overhead(c,result,d){
   for(const [bx,by] of [[-14,-14],[0,-28],[14,-14],[0,0]]){
     c.fillStyle='#fff';c.fillRect(bx-1.5,by-1.5,3,3)
   }
-  c.lineWidth=2.3;c.strokeStyle=color
-  c.beginPath();c.moveTo(0,0);c.lineTo(x,y);c.stroke()
-  c.beginPath();c.arc(x,y,3.5,0,Math.PI*2)
-  c.fillStyle='#fff';c.fill()
+  traceField(c,points,57/Math.max(150,result.distance+4),color)
   c.textAlign='center';c.fillStyle=color
   c.font='700 12px Inter, sans-serif'
-  c.fillText(sprayLabel(result.sprayAngle),0,20)
+  c.fillText(directionLabel(result),0,20,130)
   c.restore()
 }
 
@@ -277,12 +320,14 @@ function inset(c,view,result,elapsed,point,opacity,settings){
   const left=beside?(settings.batter==='L'?margin:w-width-margin):(w-width)*.5
   const top=beside?h-margin-127*k:h*(w/h<.95?.65:.735)
   const end=flightEnd(result)
-  const showWall=result.fair&&result.distance>result.wallDistance*.66
-  const span=Math.max(60,result.distance,showWall?result.wallDistance+20:0)
+  const wall=result.wallCarry??result.wallDistance
+  const showWall=result.fair&&wall!=null&&result.distance>wall*.66
+  const span=Math.max(60,result.distance,showWall?wall+20:0)
   const peak=Math.max(15, ...Array.from({length:17},(_,j)=>point(end*j/16).high))
   const x=d=>20+321*d/span
   const y=height=>102-62*height/peak
-  const current=point(elapsed)
+  const points=Array.from({length:61},(_,i)=>point(elapsed*i/60))
+  const current=points.at(-1)
   c.save()
   c.translate(left,top)
   c.scale(k,k)
@@ -307,12 +352,12 @@ function inset(c,view,result,elapsed,point,opacity,settings){
   c.fillStyle='#fff2'
   c.fillRect(20,101,321,1.5)
   c.fillRect(358,37,1,80)
-  overhead(c,result,current.d)
+  overhead(c,result,points)
   c.font='600 11px Inter, sans-serif'
   c.textAlign='left';c.fillStyle='#bfc6d4'
   c.fillText('Home',20,118)
   if(showWall){
-    const at=x(result.wallDistance)
+    const at=x(wall)
     c.strokeStyle='#ffd06c96';c.setLineDash([3,4])
     c.beginPath();c.moveTo(at,38);c.lineTo(at,102);c.stroke()
     c.setLineDash([])
@@ -325,10 +370,7 @@ function inset(c,view,result,elapsed,point,opacity,settings){
     c.fillText(span+' ft',341,118)
   }
   c.beginPath()
-  for(let i=0;i<=60;i++){
-    const p=point(elapsed*i/60)
-    c.lineTo(x(p.d),y(p.high))
-  }
+  for(const p of points)c.lineTo(x(p.d),y(p.high))
   c.strokeStyle=result.fair?'#c0fa37':'#ffbd62';c.lineWidth=2.25;c.stroke()
   c.beginPath();c.arc(x(current.d),y(current.high),4.75,0,Math.PI*2)
   c.fillStyle='#ffffff';c.fill()
@@ -396,8 +438,9 @@ export function drawFlightChart(c,view,game){
   const end=flightEnd(result)
   if(!result.fair||grounder(result)){
     const opacity=clamp((elapsed-.16)/.13)
-    if(opacity>0)contactInset(c,view,result,displayTime(game),point,
-      end+(grounder(result)?.46:0),opacity,sprayLabel(result.sprayAngle))
+    const stop=end+(grounder(result)?(result.rollTime??.46):0)
+    if(opacity>0)contactInset(c,view,result,Math.min(stop,displayTime(game)),point,
+      stop,opacity,directionLabel(result))
     return
   }
   const t=clamp(flightTime,end)

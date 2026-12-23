@@ -93,6 +93,8 @@ Choose a pitcher with **R** or **D-pad ↑**. Open **P** or **X / □** to chang
 
 By default, major league and Double-A profiles start with 24 pitches selected in advance in Blind Mix. Choose a pitch type to practice it on its own. **Mixed** location includes pitches outside the zone. To leave a recorded season and change speed or spin, use **P → Switch to adjustable custom pitches**.
 
+**P → Release extension** sets how far in front of the rubber the pitcher lets go, from 3 to 9 ft. More extension gives you less time to react at the same release speed. The browser saves the adjustment separately for each pitcher across all three cameras. **Reset extension** restores that pitcher’s default without changing speed or spin. Recorded pitches keep their original paths.
+
 ## Pitch strategy
 
 For a live matchup, choose an adjustable pitcher with **R**, then press **Q → Start live matchup**. On a controller, open **X / □ → Pitch strategy**. The preset keeps your chosen delivery and contact settings, varies the motion, mixes locations and enables adaptive calls and fatigue. It uses starter stamina unless you selected **Reliever**. Start each pitch as usual. Press **V** afterward to see the count before the pitch, the reason for the call and the estimated energy at release.
@@ -126,7 +128,7 @@ Stepping closer improves outside reach but can jam you on an inside pitch. Movin
 - **Batter’s eyes** puts the bat and hands in the foreground. Turn off **Gloves in first person** for the bat alone.
 - **Calibrated** uses your display size and viewing distance to scale the ball. Follow the [Pitch lab setup](#pitch-lab) before judging perceived speed.
 
-Change cameras in **O → Camera**. Replays remember the original camera and use your current display measurements.
+Change cameras in **O → Camera**. The pitch keeps the same release, movement and flight time in every view. Switching views preserves the next hidden pitch and any pending retry. Replays use the original camera with your current display measurements.
 
 ### Try 3D contact
 
@@ -142,7 +144,7 @@ Switch to **Hard** and try aiming an inch higher, then an inch lower. Aim and sw
 
 1. Choose your window size first. **F** toggles fullscreen. Press **K** or click the right stick.
 2. Set **Game width** to the visible width of the game in centimeters, or adjust it until the green line measures 5 cm. Set **Eyes to screen** to your viewing distance. Both start at 60 cm. Recheck the line after changing zoom, window size or display.
-3. Choose **Use calibrated view** to keep your current pitcher at 1×. To repeat a specific delivery, select one of the eight **Statcast pitches**. Cycle through these with the bumpers or `[` and `]`. **P** shows the selected pitch and lets you return to custom pitching. Custom and roster pitches in calibrated view have adjustable extension from 3 to 9 ft.
+3. Choose **Use calibrated view** to keep your current pitcher at 1×. To repeat a specific delivery, select one of the eight **Statcast pitches**. Cycle through these with the bumpers or `[` and `]`. **P** shows the selected pitch and lets you return to custom pitching.
 4. Press **V** after a pitch in any camera. Check the release speed, speed at the plate, flight time, number of frames drawn and longest interval between updates. Long gaps can make a correctly timed pitch look choppy. For smoother playback on a slow computer, try turning off **Show hitter and bat** in **O**.
 
 If the browser skips the entire flight, the game repeats the same pitch from the windup. The count, stats, workload and hidden selection stay intact. A second skip pauses auto pitching. Press **A**, **✕** or **Enter** to retry when ready. Switching between Simple and Hard keeps the pitch. Resting the pitcher or choosing a different drill clears the pending throw.
@@ -159,7 +161,9 @@ The [eight Pitch lab examples](src/statcast.js) come from the [MLB game feed for
 - **T → Session** shows your count, swings, hits, walks, strikeouts, home runs, batting average and best exit velocity. Contact percentage includes fouls.
 - **T → Progress** charts your last 20 swings. Dots above the line are late, dots below are early and green dots indicate contact.
 
-In **Flight & replay**, the overhead diamond shows where the ball went relative to both foul lines. Foul replays slow the first 150 ms after contact to quarter speed. Replays use the original pitch, swing and scoring model, so watching one leaves your count and stats unchanged.
+In **Flight & replay**, **Off bat** gives the initial direction. Follow the curve on the overhead diamond to see where the ball went relative to the foul lines. For bends of at least 0.1 ft, review shows how far left or right the ball drifted from that line by the catch, fence crossing or first bounce. It excludes ground travel.
+
+Foul replays slow the first 150 ms after contact to quarter speed. Replays reconstruct the play from the saved pitch, swing and contact model. Plays saved with earlier contact models keep their original release distances and straight spray paths. To see a hook or slice, take a new swing. Watching a replay leaves your count and stats unchanged.
 
 **Save clips before starting a new session.** In browsers with canvas recording, choose **Record replay & save video**. The export includes game audio when enabled and never records your microphone, camera or desktop.
 
@@ -219,7 +223,9 @@ The game extends the fitted path from the front of the plate to the mitt. It exc
 
 ## Modern practice profiles
 
-The seven modern profiles use each playable season’s pitch counts as Blind Mix weights. Speeds, spin rates, arm slots and horizontal and vertical releases are rounded medians. The release point is shared across pitch types. Spin axis and efficiency approximate the median movement in the adjustable physics model. A rare pitch can have very little data, such as Cole’s two playable sinkers. Choose **R → Game pitches** for the original pitch-by-pitch tracking fits, including release depth.
+The seven modern profiles use each playable season’s pitch counts as Blind Mix weights. Speeds, spin rates, arm slots and horizontal and vertical releases are rounded medians. The release point is shared across pitch types. Extension uses 60.5 ft minus the season median of Savant’s `release_pos_y`, which has finer precision than `release_extension`. For example, Chapman’s 917 playable 2021 pitches give 7.20 ft of extension. His adjustable 98 mph four-seamer takes about 379 ms to reach the center of the plate’s front edge in every view.
+
+Spin axis and efficiency approximate the median movement in the adjustable physics model. A rare pitch can have very little data, such as Cole’s two playable sinkers. Choose **R → Game pitches** for the original pitch-by-pitch tracking fits, including release depth.
 
 The model uses one estimated starting position on the rubber for each modern pitcher. It places the throwing shoulder so the arm angle at the default release approximates the season median. The pitcher starts from the same spot for every pitch in the season. Savant supplies the ball’s release coordinates. Foot placement and the path of the arm between key poses are inferred.
 
@@ -246,7 +252,7 @@ Hoffman’s [2008 game log](https://statsapi.mlb.com/api/v1/people/116034/stats?
 
 The MLB game feeds used for these profile estimates provide coordinates at 50 ft from the back point of home plate. The [calculation script](scripts/release_estimates.py) excludes incomplete tracks, intentional balls and pitchouts, then projects each fit backward to 54.1 ft using an assumed 6.4 ft extension. The table gives the medians of the projected coordinates. These estimates describe where the ball starts. They cannot establish a pitcher's body motion or actual extension. Run `python3 scripts/release_estimates.py` with internet access to reproduce the table. The game uses bundled values and plays offline.
 
-Each adjustable profile uses the same origin for every pitch in its mix. Adjusting extension changes depth while keeping the lateral offset and height fixed. Moving the slot slider blends the estimate into the generic arm model. Choosing **Short**, **Regular** or **Tall** switches to the height and slot model. Choose **Restore pitch defaults** to return to the listed height, hand and original slot. The other seven classic pitchers use the height and slot model throughout. Valenzuela’s screwball speed, spin, slot and frequency are estimates.
+Each adjustable profile uses the same origin for every pitch in its mix. Adjusting extension changes depth while keeping the lateral offset and height fixed. Moving the slot slider blends the estimate into the generic arm model. Choosing **Short**, **Regular** or **Tall** switches to the height and slot model. Choose **Restore pitch defaults** to return to the listed height, hand, original slot and default extension. The other seven classic pitchers use the height and slot model throughout. Valenzuela’s screwball speed, spin, slot and frequency are estimates.
 
 </details>
 
@@ -270,15 +276,18 @@ Custom and roster pitches use a 360 Hz simulation. The ball’s position, size a
 
 The ball leaves the bat on the next live frame. The first 120 ms run at the simulated exit speed before long flights gradually speed up. Short grounders skip and roll after touching dirt. On a caught ball, the chart shows the catch location and projected carry to the ground.
 
+**Hooks and slices** can carry a ball across the chalk. A fly ball that starts fair can curl foul before landing. The ruling uses the ball’s position at a catch, fence crossing or landing. For short grounders, the game follows the bounce and roll until the ball passes first or third base or stops short. The lines start at the back tip of home plate, and a ball touching the line is fair.
+
 **Foul balls** can skip down the line, pop up, deflect sideways or travel back toward the camera. On low shots, follow the shadow to judge whether the ball is inside the chalk. The corner chart tracks the bounce and the direction of travel even after a ball leaves the picture. A foul's projected carry is measured to first ground contact in open space. The simulation does not model a catcher, net or seating collisions.
 
 ## Simulation assumptions
 
-- Gravity, drag, spin-induced lift and low-spin flutter determine the simulated pitch path. Custom and roster pitches travel 54.5 ft in the standard cameras. Calibrated simulation uses 60.5 ft minus 17 inches of plate depth and the selected extension. Game pitches use the recorded release depth, which puts the 2008 release plane 53.08 ft from the front of the plate. The 17 × 24 inch zone is centered 30 inches above the ground.
+- Gravity, drag, spin-induced lift and low-spin flutter determine the simulated pitch path. Flight distance to the front of the plate is 60.5 ft minus 17 inches of plate depth and the selected extension. The default estimate for Custom, BP Coach, Double-A and classic pitchers is 54.5 ft of travel. Game pitches use the recorded release depth, which puts the 2008 release plane 53.08 ft from the front of the plate. The 17 × 24 inch zone is centered 30 inches above the ground.
 - The pitcher model supports selectable size, throwing hand and arm slot. The eight fictional Double-A profiles add command and spin variability.
 - In flight, the renderer averages the movement of 108 stitches over a 6 ms exposure at full speed. Slow motion shortens that exposure. At contact, the seams keep their orientation as the ball starts spinning around its new axis. The exact grip and seam positions are estimates.
 - With 3D contact enabled, [Jolt Physics](https://github.com/jrouwe/JoltPhysics) sweeps a regulation-size ball against the tapered 33-inch bat. The game samples the moving bat every 0.3125 ms near possible contact, independently of display refresh. Pitch trajectories and plate calls use the same code in both modes.
-- The contact response estimates the rebound and spin from the two surface velocities, the contact normal and the impact location. It assumes a 32 oz maple bat with energy loss away from the sweet spot. The hollow end is treated as closed. Carry uses the lift component of spin in the launch plane and omits lateral drift after contact. The plate camera follows the simulated bat. The close-up view uses its own grip animation aligned to the impact.
+- The contact response estimates the rebound and spin from the two surface velocities, the contact normal and the impact location. It assumes a 32 oz maple bat with energy loss away from the sweet spot. The hollow end is treated as closed. The plate camera follows the simulated bat. The close-up view uses its own grip animation aligned to the impact.
+- The [batted-ball model](src/battedFlight.js) updates gravity, drag and spin forces 120 times per second. **3D contact** uses the spin axis and rate from the simulated collision. Standard contact estimates spin from the launch angle, direction and quality of contact. In Game pitches and Pitch lab samples, MLB tracking describes the incoming pitch. The game simulates your hit.
 - Contact and fielding outcomes are estimates based on timing, barrel placement, bat speed, attack angle, pitch velocity, projected flight and generic defenders. An uncaught drive in the gap can earn a triple if an estimated runner beats the outfield relay to third. The foul lines at 45° either side of center are fair.
 - The park has 330–398 ft fences. A home run requires the entire ball to cross above the 8 ft fence in fair territory. Carry measures projected distance to first ground contact. Drives that strike the wall show distance to the fence instead. Baserunners and team scoring are outside this batting drill.
 - The swing takes 120 ms in simulation time. At half speed that gives you 240 ms of real time. Long flights are compressed in live play. Replays slow down the incoming pitch, hold the impact briefly and show the full flight. Fence clearance is shown at the crossing.
@@ -318,7 +327,14 @@ node checks/strategy.mjs
 
 The season check disconnects after loading to verify offline practice, blind sequences, tunnel pairs and exact repeats. The calibration check compares the rendered ball’s location and radius with the fitted path on the browser clock. It also checks contact, controller input and saved replays. The spin check compares seam blur with 90 samples of the rotating ball and checks that the seams stay aligned across contact.
 
-After building, run `node checks/contact.mjs` to test the 3D contact switch, a timed swing, review, replay, a Hard-mode miss and gamepad steering with networking disabled.
+These checks run against the standalone build with networking disabled. The camera check repeats one simulated controller swing against Chapman in every view. The curve check follows a hook and a slice across opposite foul lines and compares live calls, review charts and replays. The contact check covers the 3D switch, a timed swing, a Hard-mode miss and gamepad steering.
+
+```sh
+npm run build
+node checks/viewtiming.mjs
+node checks/curved.mjs
+node checks/contact.mjs
+```
 
 Run `node checks/skipped.mjs` after a build to force two missed 105.5 mph deliveries with two strikes, swing with a simulated controller, and check pitch order, workload and replay. Run `node checks/warmup.mjs` to check the hitter cache with a controlled worker. Use `node checks/cadence.mjs` to compare the first two pitches at real speed with the 1.6-second and 1-second windups.
 

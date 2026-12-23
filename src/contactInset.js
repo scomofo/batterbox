@@ -1,17 +1,31 @@
+// Both live diamonds follow the same time samples as their height chart.
+// Forward runs toward center field, so it points up on the canvas.
+export function traceField(c,points,scale,color){
+  c.beginPath()
+  for(const p of points)c.lineTo(p.across*scale,-p.forward*scale)
+  c.lineWidth=2.3;c.strokeStyle=color;c.stroke()
+  const end=points.at(-1)
+  c.beginPath();c.arc(end.across*scale,-end.forward*scale,3.5,0,Math.PI*2)
+  c.fillStyle='#fff';c.fill()
+}
+
 // Keep the dirt around the plate unobstructed. This view continues to
 // follow a foul after it passes out of the fixed home-plate camera.
 export function contactInset(c,view,result,seconds,point,end,opacity,label){
   const {w,h}=view
-  const {sprayAngle:angle,fair}=result
+  const {fieldAngle:angle=result.sprayAngle,fair}=result
   const color=fair?'#c0fa37':'#ffc16d'
   const heading=fair?'GROUND BALL':Math.abs(angle)>90?'FOUL BEHIND HOME':
     angle<0?'FOUL · THIRD-BASE SIDE':'FOUL · FIRST-BASE SIDE'
   const width=Math.min(w*.8,Math.max(326,Math.min(435,h*.505)))
   const k=width/360
   const margin=Math.min(w,h)*.033
-  const current=point(seconds)
-  const range=Math.max(1,point(end).d)
-  const peak=Math.max(1,...Array.from({length:17},(_,i)=>point(i*end/16).high))
+  const points=Array.from({length:51},(_,i)=>point(i*seconds/50))
+  const current=points.at(-1)
+  const bounds=Array.from({length:17},(_,i)=>point(i*end/16))
+  const range=Math.max(1,...bounds.map(p=>p.d))
+  const radius=Math.max(1,...bounds.map(p=>Math.hypot(p.across,p.forward)))
+  const peak=Math.max(1,...bounds.map(p=>p.high))
   const scale=Math.min(204/range,47/peak)
   const x=d=>19+d*scale
   const y=height=>78-height*scale
@@ -33,10 +47,7 @@ export function contactInset(c,view,result,seconds,point,end,opacity,label){
   c.lineCap='round'
   c.lineJoin='round'
   c.beginPath()
-  for(let i=0;i<=50;i++){
-    const p=point(i*seconds/50)
-    c.lineTo(x(p.d),y(p.high))
-  }
+  for(const p of points)c.lineTo(x(p.d),y(p.high))
   c.strokeStyle=color;c.lineWidth=2.3;c.stroke()
   function marker(x,y){
     c.fillStyle='#fff'
@@ -57,12 +68,8 @@ export function contactInset(c,view,result,seconds,point,end,opacity,label){
   c.beginPath();c.moveTo(-12,-12);c.lineTo(0,-24);c.lineTo(12,-12);c.stroke()
   c.fillStyle='#fff'
   for(const [x,y] of [[-12,-12],[0,-24],[12,-12],[0,0]])c.fillRect(x-1.7,y-1.7,3.4,3.4)
-  const radius=34*current.d/range
-  const dx=Math.sin(angle*Math.PI/180)*radius,dy=-Math.cos(angle*Math.PI/180)*radius
-  c.beginPath();c.moveTo(0,0);c.lineTo(dx,dy)
-  c.strokeStyle=color;c.lineWidth=2.2;c.stroke()
-  marker(dx,dy)
+  traceField(c,points,34/radius,color)
   c.fillStyle=color;c.textAlign='center'
-  c.fillText(label,0,52)
+  c.fillText(label,0,52,108)
   c.restore()
 }

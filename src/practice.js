@@ -1,4 +1,4 @@
-import { PITCHES, makePitch } from './physics.js'
+import { PITCHES, RUBBER_TO_FRONT, makePitch } from './physics.js'
 import { seasonByKey, tunnelStarts } from './seasons.js'
 import { TRACKED } from './statcast.js'
 import { MAJORS, AA, BP_COACH } from './roster.js'
@@ -7,7 +7,7 @@ import { boxPosition, reachCenter } from './box.js'
 
 export const defaults = {
   batter:'R', boxIn:0, boxUp:0, camera:'Plate', batMph:74, contactPhysics:false, speed:1, windup:1.6, auto:false, volume:80,
-  screenWidth:60, eyeDistance:60, extension:6.4, calibratedTrail:false, fadeGuides:true,
+  screenWidth:60, eyeDistance:60, calibratedTrail:false, fadeGuides:true,
   delivery:'Signature', variation:false, calling:'Mix', fatigue:'Off',
   zone:true, aim:true, trail:true, bat:true, gloves:true, tips:true, vibration:true, umpire:true, mode:'Simple',
 }
@@ -59,16 +59,33 @@ export class Practice {
     this.tuning={}
     this.sequence=[]
     this.settings={...defaults}
+    this.extensions={}
     try {
       const saved=JSON.parse(localStorage.getItem('batterbox.options')||'{}')
       for (const key of Object.keys(defaults)){
         if (typeof saved[key]===typeof defaults[key]) this.settings[key]=saved[key]
       }
+      // Earlier versions always saved a 6.4 ft camera default. Preserve
+      // deliberate adjustments on Custom without overriding measured arms.
+      if(!saved.extensions&&saved.extension!==6.4)this.extension=saved.extension
+      for(const key of ['custom',BP_COACH.id,...MAJORS.map(p=>p.id),...AA.map(p=>p.id)]){
+        const v=saved.extensions?.[key]
+        if(Number.isFinite(v)&&v>=3&&v<=9)this.extensions[key]=v
+      }
     } catch {}
     Object.assign(this.settings,boxPosition(this.settings))
   }
   save(){
-    try{localStorage.setItem('batterbox.options',JSON.stringify(this.settings))}catch{}
+    try{localStorage.setItem('batterbox.options',JSON.stringify({...this.settings,extensions:this.extensions}))}catch{}
+  }
+  // Release depth belongs to the pitcher, independent of the camera.
+  // Keep the original 54.5 ft flight for unmeasured practice pitchers.
+  get defaultExtension(){return this.profile?.releaseFit?.extension??RUBBER_TO_FRONT-54.5}
+  get extension(){return this.extensions[this.profile?.id??'custom']??this.defaultExtension}
+  set extension(v){
+    const key=this.profile?.id??'custom'
+    if(v===this.defaultExtension)delete this.extensions[key]
+    else if(Number.isFinite(v)&&v>=3&&v<=9)this.extensions[key]=v
   }
   useProfile(id,{blind=true}={}){
     this.season=this.fixed=this.preview=null
@@ -162,7 +179,7 @@ export class Practice {
     const fit=listed?.releaseFit
     return {...PITCHES.find(p=>p.id===id),...this.repertoire.find(p=>p.id===id),
       ...(this.profile?.motion?{motion:this.profile.motion}:{}),
-      ...(this.settings.camera==='Calibrated'?{extension:this.settings.extension}:{}),
+      extension:this.extension,
       ...(fit?{releaseFit:{...fit,slot:this.profile.armSlot}}:{}),
       ...this.tuning[id],armSlot:this.armSlot,hand:this.hand,stature:listed?listed.height/72:heights[this.size]}
   }

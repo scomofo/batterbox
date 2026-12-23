@@ -142,15 +142,16 @@ test('Simple can drive a fastball out with timing, Hard can lift it with aim or 
     assert.ok(r.wallTime > 0 && r.wallTime < r.flightTime)
     assert.ok(r.heightAtWall - 1.45 / 12 > r.wallHeight)
     const atWall = r.flight(r.wallTime)
-    near(Math.hypot(atWall.x / 12, atWall.z), r.wallDistance)
+    near(Math.hypot(atWall.x / 12, atWall.z + 17 / 12), r.wallDistance)
+    near(Math.hypot(atWall.x / 12, atWall.z), r.wallCarry)
     near((atWall.y + 30) / 12, r.heightAtWall)
   }
 })
 
 test('exact wall crossing separates a grazing ball from one narrowly clearing the top', () => {
   const p = makePitch()
-  const grazing = evaluateSwing(p, { time: p.duration + .00866 })
-  const over = evaluateSwing(p, { time: p.duration + .00870 })
+  const grazing = evaluateSwing(p, { time: p.duration + .00811 })
+  const over = evaluateSwing(p, { time: p.duration + .00812 })
   assert.equal(grazing.wallHeight, 8)
   assert.ok(grazing.heightAtWall > 8 && grazing.heightAtWall < 8 + 1.45 / 12)
   assert.ok(grazing.distance > grazing.wallDistance)
@@ -165,16 +166,17 @@ test('exact wall crossing separates a grazing ball from one narrowly clearing th
 
 test('rounded carry at the fence is not evidence that the ball reached it', () => {
   const p = makePitch()
-  const short = evaluateSwing(p, { time: p.duration, attack: 13.4 })
-  assert.equal(short.distance, short.wallDistance)
-  assert.ok(short.flight(short.flightTime).z < short.wallDistance)
+  const short = evaluateSwing(p, { time: p.duration, attack: 13.22 })
+  const range = short.flight(short.flightTime).z + 17 / 12
+  assert.equal(Math.round(range), short.wallDistance)
+  assert.ok(range < short.wallDistance)
   assert.equal(short.wallTime, null)
   assert.equal(short.heightAtWall, null)
   assert.equal(short.clearsWall, false)
 })
 
-test('a ball over the foul pole is fair, an equally deep ball just wide is foul', () => {
-  const p = makePitch({ target: { x: 15, y: 0 } })
+test('in model 3 a ball over the foul pole is fair, an equally deep ball just wide is foul', () => {
+  const p = makePitch({ contactModel: 3, target: { x: 15, y: 0 } })
   const drive = ms => evaluateSwing(p, {
     time: p.duration + ms / 1000, x: 14, attack: 6, batMph: 90,
   })
@@ -202,7 +204,7 @@ test('a grounder between second and third and a ball down the left line are fair
   const line = evaluateSwing(p, { time: p.duration - .060 })
   assert.equal(line.sprayAngle, -45)
   assert.ok(line.fair)
-  const outside = evaluateSwing(p, { time: p.duration - .06001 })
+  const outside = evaluateSwing(p, { time: p.duration - .061 })
   assert.ok(outside.sprayAngle < -45)
   assert.equal(outside.outcome, 'Foul ball')
 })
@@ -226,15 +228,15 @@ test('center field drives up to 13 degrees either side cannot earn triples', () 
 
 test('reaching third depends on pursuit and relay time, even at identical spray angles', () => {
   const p = makePitch()
-  const gap = (batMph, batter) => evaluateSwing(p, { time: p.duration + .023, y: .5, batMph, batter })
-  const right = gap(68, 'R'), left = gap(68, 'L')
+  const gap = (batMph, batter) => evaluateSwing(p, { time: p.duration + .01825, y: 0, batMph, batter })
+  const right = gap(65, 'R'), left = gap(65, 'L')
   assert.ok(right.distance > 350 && right.wallTime === null)
   assert.equal(right.outcome, 'Triple')
   assert.equal(right.bases, 3)
   near(right.sprayAngle, -left.sprayAngle)
   assert.equal(right.distance, left.distance)
   assert.equal(left.outcome, 'Double')
-  const deeper = gap(72, 'R')
+  const deeper = gap(69, 'R')
   assert.equal(deeper.sprayAngle, right.sprayAngle)
   assert.ok(deeper.distance > right.distance)
   assert.equal(deeper.outcome, 'Double')

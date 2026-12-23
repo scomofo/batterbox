@@ -409,7 +409,7 @@ function advanceFlight(now){
     if(caught(r))audio.fieldCatch(r)
     else if(grounder(r)&&r.distance<35)audio.dirtBounce(r)
   }
-  if(elapsed-landedAt<(offWall(r)?.65:r.distance>=35?.32:.46))return
+  if(elapsed-landedAt<(r.rollTime??(offWall(r)?.65:r.distance>=35?.32:.46)))return
   flightStarted=now-elapsed*1000
   game.resetAt=game.t
   complete()

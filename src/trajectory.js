@@ -1,4 +1,4 @@
-import { caught, flightEnd, playDistance, sprayLabel } from './flight.js'
+import { caught, directionLabel, fieldOffset, flightEnd, playDistance } from './flight.js'
 import { ZONE } from './physics.js'
 
 const lime = '#c0fa37', amber = '#ffbd62', muted = '#b7c2d0', bg = '#101822'
@@ -25,9 +25,11 @@ function location(target, inZone) {
   </g>${text(426, 153, inZone ? 'In zone' : 'Out of zone')}`
 }
 
-function spray(angle, carry) {
+function spray(angle, points, motion, id, label) {
   const theta = angle * Math.PI / 180
-  const scale = Math.min(.206, 62 / Math.abs(Math.sin(theta) * carry), 91 / carry)
+  const scale = Math.min(.206, ...points.map(p => Math.min(62 / Math.abs(p.across), (p.forward<0?8:91) / Math.abs(p.forward))))
+  const path = points.map(p => [round(p.across * scale), round(-p.forward * scale)])
+  const [x, y] = path.at(-1)
   const dx = Math.sin(theta), dy = -Math.cos(theta)
   return `<g transform="translate(426 130)">
     <path d="M0 0L-50 -50Q-37 -82 0 -82T50 -50Z" fill="#c0fa370f" stroke="#b7c2d096" stroke-width="1.5"/>
@@ -35,16 +37,17 @@ function spray(angle, carry) {
     <path d="M0 -28L14 -14L0 0L-14 -14Z" fill="${bg}" stroke="#b7c2d096"/>
     <path d="M-2 -28h4M-16 -14h4M12 -14h4" stroke="#fff" stroke-width="3"/>
     <path d="M0 0L${round(dx * 59)} ${round(dy * 59)}" stroke="${lime}" stroke-dasharray="3 4" stroke-opacity=".6"/>
-    <path d="M0 0L${round(dx * carry * scale)} ${round(dy * carry * scale)}" stroke="${lime}" stroke-width="2.4"/>
-    ${dot(round(dx * carry * scale), round(dy * carry * scale))}
-  </g>${text(426, 153, sprayLabel(angle).replace('<', '&lt;'))}`
+    <path d="M${path.map(p => p.join(' ')).join(' ')}" fill="none" stroke="${lime}" stroke-width="2.4"/>
+    ${dot(x, y)}
+    ${motion ? marker(id, path) : ''}
+  </g>${text(426, 153, label)}`
 }
 
 // The side plot measures carry. Use the entire compass for foul direction
 // so a short deflection is legible and a ball behind home stays in view.
 // Both markers advance from the same time samples, even as the ball slows.
-function foulSpray(angle, points, motion, id) {
-  const scale = 46 / Math.max(.001, ...points.map(p => p.distance))
+function foulSpray(points, motion, id, label) {
+  const scale = 46 / Math.max(.001, ...points.map(p => Math.hypot(p.across, p.forward)))
   const path = points.map(p => [round(p.across * scale), round(-p.forward * scale)])
   const [x, y] = path.at(-1)
   return `<g transform="translate(426 84)">
@@ -58,7 +61,7 @@ function foulSpray(angle, points, motion, id) {
     <path d="M-3 -3h6v4L0 4L-3 1Z" fill="#fff"/>
     ${dot(x, y, amber)}
     ${motion ? marker(id, path) : ''}
-  </g>${text(426, 153, sprayLabel(angle).replace('<', '&lt;'), 'middle', amber, 700)}`
+  </g>${text(426, 153, label, 'middle', amber, 700)}`
 }
 
 function marker(id, path) {
@@ -72,7 +75,9 @@ function marker(id, path) {
 // listeners when a different record replaces this chart.
 function inspect(points, seconds, color) {
   const stops = points.filter((_, i) => i % 8 === 0)
-  return stops.map(({ x, y, height, distance }, i) => {
+    .map((p, i, a) => ({...p, time: seconds * i / (a.length - 1)}))
+    .sort((a,b) => a.x - b.x)
+  return stops.map(({ x, y, height, distance, time }, i) => {
     const left = i ? (x + stops[i - 1].x) / 2 : x - 10
     const right = i === stops.length - 1 ? x + 10 : (x + stops[i + 1].x) / 2
     return `<g opacity="0">
@@ -82,7 +87,7 @@ function inspect(points, seconds, color) {
         <path d="M${x} ${y}V130" stroke="#fff" stroke-dasharray="3 3" opacity=".7"/>
         ${dot(x, y, '#fff')}
         <rect x="8" y="5" width="334" height="25" rx="5" fill="#223042"/>
-        ${text(17, 23, (seconds * i / (stops.length - 1)).toFixed(2) + ' s', 'start', color, 700)}
+        ${text(17, 23, time.toFixed(2) + ' s', 'start', color, 700)}
         ${text(165, 23, round(distance) + ' ft out', 'middle', 'white')}
         ${text(332, 23, round(height) + ' ft high', 'end', 'white')}
       </g>
@@ -96,22 +101,23 @@ export function trajectory(pitch, result) {
   const foul = hit && !result.fair
   const color = foul ? amber : lime
   const isCatch = caught(result)
-  const duration = foul ? result.flightTime : hit ? flightEnd(result) : pitch.duration
+  const airborne = hit ? flightEnd(result) : pitch.duration
+  const rolling = !!result.roll
+  const duration = airborne + (rolling ? result.rollTime ?? .46 : 0)
   const sample = hit ? result.flight : pitch.position
   const origin = hit ? sample(0) : pitch.target
+  const label = hit ? directionLabel(result).replaceAll('<', '&lt;') : ''
   const points = Array.from({ length: 81 }, (_, i) => {
-    const { x, y, z } = sample(duration * (i / 80))
-    // A side view follows the spray direction, so even a foul gets true carry.
-    const across = (x - origin.x) / 12
-    const forward = hit ? z - origin.z : z
-    const distance = hit ? Math.hypot(across, forward) : pitch.release.z - z
-    return { distance, height: (y + 30) / 12, across, forward }
+    const t = duration * (i / 80)
+    const p = rolling && t > airborne ? result.roll(t - airborne) : sample(t)
+    const distance = hit ? Math.hypot((p.x - origin.x) / 12, p.z - origin.z) : pitch.release.z - p.z
+    return { distance, height: (p.y + 30) / 12, ...hit && fieldOffset(result, p, origin) }
   })
   const end = points[points.length-1]
   const peak = points.reduce((best, p) => p.height > best.height ? p : best)
-  const wall = result.wallDistance
-  const showWall = result.fair && end.distance >= wall - 20
-  const range = Math.max(.001, end.distance, showWall ? wall : 0, isCatch ? playDistance(result) : 0)
+  const wall = result.wallCarry ?? result.wallDistance
+  const showWall = result.fair && wall != null && end.distance >= wall - 20
+  const range = Math.max(.001, ...points.map(p => p.distance), showWall ? wall : 0, isCatch ? playDistance(result) : 0)
   // Fitting every arc to the full graph makes a near-vertical foul pop
   // look like a long fly. Use equal scales for fouls, with just enough
   // space for the samples on a steep pop or a low liner.
@@ -127,14 +133,17 @@ export function trajectory(pitch, result) {
   const ticks = [18, 96.5, 175, 253.5, 332]
   const path = points.map(p => p.x + ' ' + p.y).join(' ')
   const apex = (peak.height >= 10 ? Math.round(peak.height) : round(peak.height)) + ' ft'
-  const carry = (isCatch || (hit && result.distance >= 10) ? playDistance(result) : round(end.distance)) + ' ft'
+  const bounce = rolling ? sample(airborne) : null
+  const carry = (isCatch || (hit && result.distance >= 10) ? playDistance(result)
+    : rolling ? round(Math.hypot((bounce.x - origin.x) / 12, bounce.z - origin.z)) : round(end.distance)) + ' ft'
   const projected = isCatch || foul
   const heading = isCatch ? 'Caught at ' + round(end.distance) + ' ft  ·  ' + round(end.height) + ' ft high'
     : foul ? (end.forward < 0 ? 'Foul behind home' : end.across < 0 ? 'Foul · third-base side' : 'Foul · first-base side')
-    : hit ? 'Ball flight' : 'Pitch flight'
+    : rolling ? 'Ground ball' : hit ? 'Ball flight' : 'Pitch flight'
   const time = !hit&&pitch.extension!=null ? Math.round(duration*1000)+' ms' : duration.toFixed(2)+' s'
   const description = isCatch
     ? `Fielder catches a ball with a projected carry of ${carry} in ${time}, ${round(end.distance)} ft from home and ${round(end.height)} ft high`
+    : rolling ? `${heading} bounced at ${carry}, traveled ${round(end.distance)} ft in ${time}`
     : foul ? `${heading} with a projected carry of ${carry} in ${time}`
     : `${heading} of ${carry} in ${time}`
   // SMIL parses hyphens in event references as negative time offsets.
@@ -144,7 +153,7 @@ export function trajectory(pitch, result) {
 
   return `<svg id="${id}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 166"
     style="display:block;width:100%;height:auto;font:14px Inter,sans-serif;letter-spacing:0;text-transform:none;font-variant-numeric:tabular-nums"
-    role="img" aria-label="${description}, peak height ${apex}${foul ? ', ' + sprayLabel(result.sprayAngle) : ''}">
+    role="img" aria-label="${description}, peak height ${apex}${hit ? ', ' + label : ''}">
     <defs>
       <linearGradient id="${id}-fade" x1="0" y1="0" x2="0" y2="1">
         <stop stop-color="${color}" stop-opacity=".2"/><stop offset="1" stop-color="${color}" stop-opacity=".02"/>
@@ -158,22 +167,22 @@ export function trajectory(pitch, result) {
       <path d="M259 17a6 6 0 1 0 1.5-4M260 9v5h5" fill="none" stroke="${muted}" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6"/>
     </g>` : ''}
     <g pointer-events="none">${text(334, 23, time, 'end')}</g>
-    ${text(426, 23, hit ? 'Spray angle' : 'At the plate', 'middle', '#fff', 700)}
+    ${text(426, 23, label.includes('→') ? 'Spray → field' : hit ? 'Spray angle' : 'At the plate', 'middle', '#fff', 700)}
     <path stroke="#ffffff1c" stroke-dasharray="3 4" d="${ticks.map(x => 'M' + x + ' 58V130').join(' ')} M18 60H332 M18 83H332 M18 106H332"/>
     <path d="M18 130H332" stroke="#ffffff4f"/>
     <path d="M${path} V130 H${points[0].x} Z" fill="url(#${id}-fade)"/>
     <path d="M${path}" stroke="${color}" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
     ${showWall ? `<path d="M${wallX} 52V130" stroke="#ffcf4b99" stroke-dasharray="2 4"/>
       <path d="M${wallX} 130V${wallY}" stroke="#ffcf4b" stroke-width="4"/>
-      ${text(334, 46, Math.round(wall) + ' ft wall', 'end', '#ffcf4b')}` : ''}
-    ${text(Math.max(18, points[0].x - 35), 153, hit ? 'Home' : 'Release', 'start')}
-    ${projected ? '' : text(175, 153, round(range / 2) + ' ft')}
-    ${text(334, 153, projected ? 'Projected carry ' + carry : carry, 'end', color, 700)}
+      ${text(334, 46, Math.round(result.wallDistance) + ' ft wall', 'end', '#ffcf4b')}` : ''}
+    ${text(rolling ? 18 : Math.max(18, points[0].x - 35), 153, hit ? 'Home' : 'Release', 'start')}
+    ${projected || rolling ? '' : text(175, 153, round(range / 2) + ' ft')}
+    ${text(334, 153, rolling ? 'First bounce ' + carry + ' · ' + round(end.distance) + ' ft out' : projected ? 'Projected carry ' + carry : carry, 'end', color, 700)}
     ${text(Math.max(59, Math.min(showWall ? 207 : 291, peak.x)), peak.y - 12, 'Peak ' + apex, 'middle', '#eff5fc')}
     <circle cx="${peak.x}" cy="${peak.y}" r="3.5" fill="${bg}" stroke="${color}" stroke-width="2"/>
     ${dot(end.x, end.y, color)}
     ${motion ? marker(id, points.map(p => [p.x, p.y])) : ''}
-    ${foul ? foulSpray(result.sprayAngle, points, motion, id) : hit ? spray(result.sprayAngle, end.distance) : location(pitch.target, result.inZone)}
+    ${foul ? foulSpray(points, motion, id, label) : hit ? spray(result.sprayAngle, points, motion, id, label) : location(pitch.target, result.inZone)}
     ${inspect(points, duration, color)}
   </svg>`
 }

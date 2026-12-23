@@ -44,6 +44,10 @@ function contactToggle(enabled,status){
     <span><span id="contact-label">3D contact</span><small>Experimental</small>
     <span role="status" id="contact-hint">${contactHint(status,enabled)}</span></span><span class="switch"></span></button>`
 }
+function bendDetail(bend){
+  if(!Number.isFinite(bend)||Math.abs(bend)<.1)return ''
+  return desc(`Curved ${Math.abs(bend).toFixed(1)} ft ${bend>0?'right':'left'} of the initial line.`)
+}
 function impactDetail(impact){
   if(!Number.isFinite(impact?.along)||!Number.isFinite(impact.batSpeed))return ''
   // The bat runs from knob to end cap at ten SVG units per inch.
@@ -318,7 +322,10 @@ export class Panels {
       range('rpm',opt.rpm,'Spin rate',' rpm',0,4000,5)+
       range('axis',opt.axis,'Base spin axis','°',0,359)+
       range('armSlot',opt.armSlot,'Arm slot','°',-30,90)+
-      (opt.extension!=null?range('extension',opt.extension,'Release extension',' ft',3,9,.1):'')+
+      range('extension',Number(opt.extension.toFixed(2)),'Release extension',' ft',3,9,.01)+
+      desc((p.profile?.releaseFit?.extension?`${p.profile.releaseFit.year} Statcast median · ${p.defaultExtension.toFixed(2)} ft of extension.`:
+        'Default estimate · 54.50 ft from release to the front of the plate.')+' Changes apply to this pitcher in every view.')+
+      action('resetExtension',icon('reset')+' Reset extension','panel-link')+
       (p.profile?.height?'<div id="release-point"></div>':'')+
       `<div id="breaks" class="stat-grid"></div>`+
       desc('Movement is relative to gravity alone. Axis starts at vertical and turns clockwise for a righty at 55°. Lower the arm slot to tilt the break, or switch hands to mirror it.')+
@@ -465,8 +472,8 @@ export class Panels {
       (p.savant?action('repeatGame','Face this exact pitch again'):'')+
       trajectory(p,r)+
       (r.heightAtWall!=null?desc(`At the ${Math.round(r.wallDistance)} ft fence, the ball was ${r.heightAtWall.toFixed(1)} ft high. The fence is ${r.wallHeight} ft high.`):'')+
-      (r.contact?statGrid([['Exit velo',r.exitMph+' mph'],['Launch',r.launchAngle+'°'],[distanceLabel(r),playDistance(r)+' ft'],['Spray',esc(sprayLabel(r.sprayAngle))]]):'')+
-      impactDetail(record.result.impact??r.impact)+
+      (r.contact?statGrid([['Exit velo',r.exitMph+' mph'],['Launch',r.launchAngle+'°'],[distanceLabel(r),playDistance(r)+' ft'],['Off bat',esc(sprayLabel(r.sprayAngle))]]):'')+
+      impactDetail(record.result.impact??r.impact)+bendDetail(r.bendFt)+
       flightStats(p)+
       (display?.retries>0?desc(`${Number(display.retries)} skipped attempt${display.retries===1?'':'s'} · Only this delivery counted.`):'')+
       (display?desc(`At ${Number(display.speed)}× the game drew ${Number(display.frames)} pitch frames. Longest gap was ${Number(display.gapMs)} ms.`+
@@ -516,7 +523,7 @@ export class Panels {
     if(this.view==='tune')this.breaks()
     if(this.view==='lab')this.previewLens()
     if(!['volume','batMph','speed','windup'].includes(key)){
-      const keepRetry=['screenWidth','eyeDistance','mode'].includes(key)
+      const keepRetry=['screenWidth','eyeDistance','mode','camera'].includes(key)
       if(!keepRetry&&key!=='batter')p.prepare()
       this.clear({keepRetry})
     }
@@ -566,13 +573,10 @@ export class Panels {
     }else if(track||a==='calibrate'){
       if(track)p.useTrack(track)
       else{
-        if(p.settings.camera!=='Calibrated'){
-          p.settings.camera='Calibrated'
-          p.prepare()
-        }
+        p.settings.camera='Calibrated'
         p.settings.speed=1
       }
-      this.clear();this.refresh();this.close()
+      this.clear({keepRetry:!track});this.refresh();this.close()
     }else if(a==='manual'){
       if(p.season)p.useProfile(null)
       else p.pickPitch(p.id)
@@ -582,12 +586,14 @@ export class Panels {
       if(pitch)p.pickPitch(pitch)
       else p.useProfile(profile)
       this.clear();this.refresh();this.close()
-    }else if(a==='restore'){
-      delete p.tuning[p.id]
-      p.armSlot=p.profile?.armSlot??55
-      p.size=profileSize(p.profile)
-      p.hand=p.profile?.hand||'R'
-      p.settings.extension=6.4
+    }else if(a==='restore'||a==='resetExtension'){
+      if(a==='restore'){
+        delete p.tuning[p.id]
+        p.armSlot=p.profile?.armSlot??55
+        p.size=profileSize(p.profile)
+        p.hand=p.profile?.hand||'R'
+      }
+      p.extension=p.defaultExtension
       p.prepare();this.clear();this.refresh();this.show('tune')
     }else if(review!=null||a==='last'){
       this.index=Number(review??this.s.records.length-1)
@@ -627,7 +633,7 @@ export class Panels {
     if(code===0&&el.tagName==='BUTTON')el.click()
     else if((code===14||code===15||code===0)&&['SELECT','INPUT'].includes(el.tagName)){
       if(el.type==='range') {
-        const delta=el.dataset.key==='rpm'?25:el.dataset.key==='volume'?5:Number(el.step)
+        const delta=el.dataset.key==='rpm'?25:el.dataset.key==='volume'?5:el.dataset.key==='extension'?.1:Number(el.step)
         el.value=Number(el.value)+dir*delta
       } else el.selectedIndex=(el.selectedIndex+dir+el.options.length)%el.options.length
       this.oninput(el)

@@ -261,12 +261,12 @@ export class BallparkAudio {
     if (!sampled) this.sound(t, .083, depth * 1.5, 3050, 640, { noiseQ: .78, attack: .0004 })
   }
 
-  fieldCatch({distance, sprayAngle}) {
+  fieldCatch({distance, sprayAngle, fieldAngle}) {
     if (!this.audible) return
     // A softer glove pop travels back from the fielder at the speed of sound.
     const t = this.context.currentTime + distance / 1125
     const level = .22 / (1 + distance / 125)
-    const pan = Math.sin(sprayAngle * Math.PI / 180)
+    const pan = Math.sin((fieldAngle??sprayAngle) * Math.PI / 180)
     this.sound(t, .072, level, 2200, 540, { noiseQ: .72, pan })
     this.sound(t + .004, .097, level * .86, 201, 92, { pan })
   }

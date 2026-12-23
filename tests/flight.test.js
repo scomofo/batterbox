@@ -159,8 +159,23 @@ for(const [lateMs,y] of [[30,.5],[36,1],[42,1.5]]){
   }
 }
 
+test('a pop drifting foul crosses the painted line smoothly and stays in frame',()=>{
+  for(const batter of ['R','L']){
+    const result=evaluateSwing(pitch,{time:pitch.duration+.059,batter})
+    assert.ok(!result.fair&&Math.abs(result.sprayAngle)<45)
+    const halfway=flightPoint(view,pitch,result,flightEnd(result)/2)
+    const margin=p=>p.ground-405.5-.596*Math.min(p.x,w-p.x)
+    for(const replay of [true,false]){
+      const points=frames(result,replay)
+      checkArc(points,halfway,batter==='R'?1:-1,replay)
+      assert.ok(points.every(p=>p.x>p.r&&p.x<w-p.r))
+      assert.ok(margin(halfway)<0&&margin(points.at(-1))>0)
+    }
+  }
+})
+
 test('glove catches end on the descent in live play, replay and the chart, preserving projected carry',()=>{
-  for(const [ms,outcome,height] of [[1,'Lineout',4],[36,'Flyout',5.5],[60,'Popout',5.5]]){
+  for(const [ms,outcome,height] of [[1,'Lineout',4],[36,'Flyout',5.5],[58,'Popout',5.5]]){
     const result=evaluateSwing(pitch,{time:pitch.duration+ms/1000})
     assert.equal(result.outcome,outcome)
     assert.ok(caught(result))
@@ -180,9 +195,10 @@ test('glove catches end on the descent in live play, replay and the chart, prese
     const chart=trajectory(pitch,result)
     assert.ok(chart.includes(`Caught at ${Math.round(glove.d*10)/10} ft`))
     assert.ok(chart.includes(`Projected carry ${result.distance} ft`))
-    if(result.sprayAngle===45){
-      const chalk=(.987-glove.ground/h)*w*.566/.482
-      assert.ok(Math.abs(glove.x-view.center.x-chalk)<.0001)
+    if(outcome==='Popout'){
+      // The 58 ms popup is just fair. Its shadow is inside the chalk.
+      assert.ok(result.fieldAngle>44&&result.fieldAngle<45)
+      assert.ok(glove.ground<405.5+.596*(w-glove.x))
     }
   }
 })

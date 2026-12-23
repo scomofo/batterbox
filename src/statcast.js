@@ -146,7 +146,7 @@ export function trackedPitch(key, presets) {
   const preset = presets.find(p => p.id === metadata.id)
   return {
     ...preset, ...metadata, release: { ...metadata.release }, target: { ...metadata.target },
-    seed: .5, contactModel: 3, position,
+    seed: .5, position,
   }
 }
 
@@ -178,6 +178,6 @@ export function savantPitch(row,presets){
     ...preset,...fit,hand,mph,armSlot,stature,release,target,duration,
     extension:row.extension,breakX:12*moveX,breakY:12*moveZ,
     rpm:spin??preset.rpm,effectiveAxis,axis,savant:row,motion:row.motion,
-    seed:((row.game*13+row.ab*17+row.no*71)%997)/997,contactModel:3,
+    seed:((row.game*13+row.ab*17+row.no*71)%997)/997,
   }
 }

@@ -1,17 +1,14 @@
+import { AERO, BALL_RADIUS, FRONT, ZONE_HEIGHT, RAD, FPS, G, R, clamp, drag, lift, DT, interpolate, groundSpeed } from './aero.js'
+import { battedFlight } from './battedFlight.js'
+export { BALL_RADIUS, ZONE_HEIGHT, groundSpeed } from './aero.js'
 import { trackedPitch, savantPitch } from './statcast.js'
 import { crossingTime, positionBatter, reachCenter } from './box.js'
 
 // The camera looks from home plate toward the mound. Public x/y are inches
 // right/up from the zone center. Positive z is feet toward center field.
 export const ZONE = { width: 17, height: 24 }
-export const ZONE_HEIGHT = 30
 export const MOUND_HEIGHT = 10
-export const BALL_RADIUS = 1.45
-export const RUBBER_TO_FRONT = 60.5 - 17/12
-const RAD = Math.PI / 180
-const FPS = 5280 / 3600
-const G = 32.174
-const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x))
+export const RUBBER_TO_FRONT = 60.5 - FRONT
 const degrees = x => (x % 360 + 360) % 360
 const tenth = x => Math.round(x * 10) / 10
 
@@ -62,28 +59,6 @@ export function releasePoint(hand = 'R', armSlot = 55, stature = 1, fit) {
   return { x: hand === 'L' ? lateral : -lateral, y: height - ZONE_HEIGHT, z: 54.5 }
 }
 
-// Integrate in ft/s. Air density 1.225 kg/m³, mass 145 g, regulation ball.
-const R = BALL_RADIUS / 12
-const AERO = 0.5 * (1.225 / 35.3147) * Math.PI * R ** 2 / 0.145
-const drag = speed => -AERO * speed * (0.34 + 0.06 * clamp((140 - speed) / 60, 0, 1))
-const lift = (speed, rpm) => {
-  if(speed<1e-8)return 0
-  const spin = (2 * Math.PI / 60) * R * rpm / speed
-  return AERO * speed * 1.1 * spin / (1 + 1.7 * Math.abs(spin))
-}
-
-const DT = 1 / 360
-function interpolate(samples, t, dt) {
-  const index = Math.min(Math.floor(t / dt), samples.length - 2)
-  const a = samples[index], b = samples[index + 1]
-  const f = (t - a.t) / (b.t - a.t)
-  return {
-    x: a.x + f * (b.x - a.x),
-    y: a.y + f * (b.y - a.y),
-    z: a.z + f * (b.z - a.z),
-  }
-}
-
 /**
  * Solve for a delivery crossing a chosen plate location. Spin, speed and slot
  * change the approach angle and path even when practicing one exact location.
@@ -91,6 +66,9 @@ function interpolate(samples, t, dt) {
  */
 export function makePitch(options = {}) {
   const pitch=buildPitch(options)
+  // Model 4 uses spin-driven carry. Every recording stores the version.
+  // Unversioned pre-model saves have a duration but no tracking metadata.
+  pitch.contactModel=options.contactModel??(options.duration!=null&&!options.trackId&&!options.savant?1:4)
   // Animation is independent of the trajectory. Old recordings continue
   // to use their original windup if they lack these optional fields.
   if(options.delivery)pitch.delivery=options.delivery
@@ -122,9 +100,6 @@ function buildPitch(options) {
   const effectiveAxis = degrees(sign * (axis + armSlot - 55))
   const efficiency = clamp(options.efficiency ?? preset.efficiency, 0, 1)
   const seed = options.seed ?? Math.random()
-  // Only saved deliveries have a duration. Keep previously recorded swings
-  // on their original contact model so an old replay matches its scorecard.
-  const contactModel = options.contactModel ?? (options.duration == null ? 3 : 1)
   const flutter = preset.id === 'knuckleball' ? 0.12 * Math.exp(-rpm / 350) : 0
   const xDir = Math.sin(effectiveAxis * RAD), yDir = Math.cos(effectiveAxis * RAD)
   let slopeX = (target.x - release.x) / (12 * release.z)
@@ -190,7 +165,7 @@ function buildPitch(options) {
   }
 
   return positionBatter({
-    ...preset, hand, armSlot, stature, mph, rpm, axis, effectiveAxis, efficiency, seed, target, release, contactModel,
+    ...preset, hand, armSlot, stature, mph, rpm, axis, effectiveAxis, efficiency, seed, target, release,
     ...(options.motion ? { motion: options.motion } : {}),
     ...(releaseFit ? { releaseFit } : {}),
     ...(extension==null?{}:{extension}),
@@ -200,10 +175,10 @@ function buildPitch(options) {
   },options)
 }
 
-// Carry until first ground contact in an unobstructed field. Use the spin
+// Saved plays from models 1–3 retain their original planar carry. Use the spin
 // component lifting the launch plane. A fence is evaluated independently so
 // a home run still reports its projected carry, including the distance beyond.
-function ballFlight(origin, exitMph, launchAngle, sprayAngle, legacy, impact) {
+function planarFlight(origin, exitMph, launchAngle, sprayAngle, legacy, impact) {
   const dt = 1 / 120
   const horizontal = Math.cos(launchAngle * RAD)
   const dx = Math.sin(sprayAngle * RAD), dz = Math.cos(sprayAngle * RAD)
@@ -251,12 +226,23 @@ function ballFlight(origin, exitMph, launchAngle, sprayAngle, legacy, impact) {
 // These are training estimates, with no baserunners or team-specific shifts.
 const infield = [[55, 0], [100, -37], [138, -14], [138, 14], [100, 37]]
 const outfield = [[287, -31], [317, 0], [287, 31]]
-export const groundSpeed=(exitMph,launchAngle)=>exitMph*FPS*clamp(.65+launchAngle/120,.4,.8)
-function projectPlay({ sprayAngle, launchAngle, exitMph, distance, flightTime, clearsWall, heightAtWall, wallDistance }, legacy) {
+// Use the point of interception on the descent, not the projected
+// landing point, when deciding whether the nearest fielder can catch it.
+function reachable(point, time) {
+  const gap = ([range,angle]) => Math.hypot(point.x/12-range*Math.sin(angle*RAD),
+    point.z+FRONT-range*Math.cos(angle*RAD))
+  return infield.some(f => gap(f) < 6+18*Math.max(0,time-.7)) ||
+    outfield.some(f => gap(f) < 6+22*Math.max(0,time-.8))
+}
+
+function projectPlay(path, legacy) {
+  const { fieldAngle, launchAngle, exitMph, distance, flightTime, clearsWall, heightAtWall, wallDistance } = path
+  const sprayAngle = fieldAngle ?? path.sprayAngle
   const angle = Math.abs(sprayAngle)
-  if (angle > 45) return 'Foul ball'
+  if (!(path.fair ?? (angle <= 45))) return 'Foul ball'
   if (clearsWall) return 'Home run'
   if (heightAtWall !== null && !legacy) return 'Double'
+  if (path.catchTime != null) return launchAngle < 25 ? 'Lineout' : launchAngle < 55 ? 'Flyout' : 'Popout'
   if (launchAngle < 10 && distance < 160) {
     const rollSpeed = groundSpeed(exitMph,launchAngle)
     const fielded = infield.some(([depth, direction]) => {
@@ -275,9 +261,11 @@ function projectPlay({ sprayAngle, launchAngle, exitMph, distance, flightTime, c
   const nearest = range => Math.min(...fielders.map(fielder => gap(fielder, range)))
   const reach = 6 + 18 * Math.max(0, flightTime - .7)
   const outfieldReach = legacy ? reach : 6 + 22 * Math.max(0, flightTime - .8)
-  if (launchAngle >= 55) return 'Popout'
-  if (infield.some(fielder => gap(project(fielder), distance) < reach) || nearest(distance) < outfieldReach) {
-    return launchAngle < 25 ? 'Lineout' : 'Flyout'
+  if (fieldAngle == null) {
+    if (launchAngle >= 55) return 'Popout'
+    if (infield.some(fielder => gap(project(fielder), distance) < reach) || nearest(distance) < outfieldReach) {
+      return launchAngle < 25 ? 'Lineout' : 'Flyout'
+    }
   }
   if (distance < 284) return 'Single'
   if (legacy) return distance >= 350 && angle > 13 && angle < 20 ? 'Triple' : 'Double'
@@ -344,7 +332,7 @@ function collision(pitch, batMph, attack, dy, seconds, quality) {
 // At the edge of the contact window only a fraction of the barrel's
 // impulse reaches the ball. Resolve it in three dimensions: the residual
 // incoming velocity can carry a nick sideways or back behind the catcher.
-// Blend continuously outside the lines. The 45° ruling stays unchanged.
+// Blend from 45° outward. The subsequent flight determines fair or foul.
 function glancingContact(pitch, contact, sprayAngle, timing) {
   const edge = clamp((Math.abs(timing) - .8) / .2, 0, 1)
   const foul = clamp((Math.abs(sprayAngle) - 45) / 7, 0, 1)
@@ -403,7 +391,7 @@ export function evaluateSwing(pitch, swing) {
   }
   if (swing.swept && swing.impact) {
     const {exitVelocity:exitMph, launchAngle, sprayAngle, quality}=swing.impact
-    return scoreContact(result, swing.impact.origin, {exitMph, launchAngle, sprayAngle, quality}, false, swing.impact)
+    return scoreContact(result, swing.impact.origin, {exitMph, launchAngle, sprayAngle, quality}, pitch.contactModel, swing.impact)
   }
   const {dx,dy,timing,error,relativeX,outOfReach}=contactError(pitch,swing)
   if (swing.swept || error > 1) {
@@ -436,24 +424,29 @@ export function evaluateSwing(pitch, swing) {
   const angle = legacy ? tenth(spray) : Math.round(spray * 1e9) / 1e9
   const { exitMph, launchAngle, sprayAngle } = pitch.contactModel >= 3 && Math.abs(angle) > 45
     ? glancingContact(pitch, contact, angle, timing) : { ...contact, sprayAngle: angle }
-  return scoreContact(result, pitch.contactPoint??pitch.target, {exitMph, launchAngle, sprayAngle, quality}, legacy)
+  return scoreContact(result, pitch.contactPoint??pitch.target, {exitMph, launchAngle, sprayAngle, quality}, pitch.contactModel)
 }
 
-function scoreContact(result, origin, {exitMph, launchAngle, sprayAngle, quality}, legacy, impact) {
+function scoreContact(result, origin, contact, model, impact) {
+  const {exitMph, launchAngle, sprayAngle, quality} = contact
+  const legacy = !impact && (model ?? 1) === 1
   const battedType = launchAngle < 10 ? 'Ground ball' : launchAngle < 25 ? 'Line drive'
     : launchAngle < 55 ? 'Fly ball' : 'Pop-up'
-  const path = ballFlight(origin, exitMph, launchAngle, sprayAngle, legacy, impact)
+  const path = model >= 4
+    ? battedFlight(origin, contact, impact, (p,t) => launchAngle >= 55 || reachable(p,t))
+    : planarFlight(origin, exitMph, launchAngle, sprayAngle, legacy, impact)
   const outcome = projectPlay({ ...path, exitMph, launchAngle, sprayAngle }, legacy)
   const fair = outcome !== 'Foul ball'
   const bases = { 'Home run': 4, Triple: 3, Double: 2, Single: 1 }[outcome] ?? 0
-  const field = sprayAngle < -12 ? 'left' : sprayAngle > 12 ? 'right' : 'center'
+  const bearing = path.fieldAngle ?? sprayAngle
+  const field = bearing < -12 ? 'left' : bearing > 12 ? 'right' : 'center'
   return {
     ...result, outcome, contact: true, fair, strike: !fair, hit: bases > 0, bases,
     quality, exitMph: tenth(exitMph), launchAngle: tenth(launchAngle), sprayAngle, battedType,
     ...path, ...(impact ? {impact} : {}),
     description: fair ? battedType + ' to ' + field
-      : Math.abs(sprayAngle) >= 160 ? 'Fouled straight back'
-      : Math.abs(sprayAngle) > 90 ? 'Fouled back to the ' + field
+      : Math.abs(bearing) >= 160 ? 'Fouled straight back'
+      : Math.abs(bearing) > 90 ? 'Fouled back to the ' + field
       : 'Foul down the ' + field + ' side',
   }
 }

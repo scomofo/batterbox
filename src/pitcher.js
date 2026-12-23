@@ -1,5 +1,5 @@
 import { pitchingSole as sole } from './cleats.js'
-import { releasePoint as physicalRelease, BALL_RADIUS, RUBBER_TO_FRONT, MOUND_HEIGHT } from './physics.js'
+import { releasePoint as physicalRelease, RUBBER_TO_FRONT, MOUND_HEIGHT } from './physics.js'
 import { Mesh,pt,add,cross,unit,sub,lerp,basis,mul,dot } from './mesh.js'
 import { rotation, SPIN_UP } from './leather.js'
 import { impactTime } from './box.js'
@@ -190,10 +190,12 @@ export function pitcherFrame(view,game,now,pan=0){
   const side=hand==='L'?-1:1
   const mound=releaseFit||savant?MOUND_HEIGHT:0
   const depth=(112+12*start.z)/stature,eye=(39-mound)/stature
-  const scale=stature*(view.lens?origin.r/BALL_RADIUS:view.ph/72)
+  // Keep the rubber fixed. Fit the projected player between that anchor
+  // and the release height so changing extension never stretches the arm.
+  const rubber=view.ground-mound*view.ph/72
+  const scale=stature*(view.lens?(rubber-origin.y)/(start.y+30-mound):view.ph/72)
   const offset=savant?.rubber??releaseFit?.rubber??0
   const x=view.w/2-side*offset*scale/stature
-  const rubber=origin.ground-mound*scale/stature
   const aim=pt((origin.x-x)*side/scale,(rubber-origin.y)/scale,0)
   const t=pitch?game.t:-Infinity
   let velocity
@@ -242,7 +244,7 @@ export function pitcherFrame(view,game,now,pan=0){
   }
   if(pitch&&t>=0&&t<.035&&!grip){
     const pos=pitch.position(t)
-    p.departing=pt((pos.x*side+offset)/stature,(pos.y+30-mound)/stature,
+    p.departing=pt(aim.x+(pos.x-start.x)*side/stature,aim.y+(pos.y-start.y)/stature,
       p.releaseZ+(start.z-pos.z)*12/stature)
   }
   p.handDetail=!grip&&origin.r>=8

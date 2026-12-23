@@ -171,6 +171,11 @@ try{
   })
   await hidden()
   assert.equal(await text('#actionText'),'Retry Pitch')
+  await press('o')
+  await page.selectOption('[data-key=camera]','Eyes')
+  await press('Escape')
+  await hidden()
+  assert.equal(await text('#actionText'),'Retry Pitch')
   for(let i=0;i<2;i++){
     await press('Enter')
     await take()
@@ -178,6 +183,7 @@ try{
     assert.equal(saved.length,7+i)
     const {pitch}=saved.at(-1)
     assert.equal(pitch.display.retries,1-i)
+    assert.equal(pitch.camera,'Eyes')
     assert.deepEqual(pitch.savant,JSON.parse(JSON.stringify(seasonByKey('skenes').rows[i])))
   }
   // Retrying a preselected Blind Mix must not advance the 24-pitch
@@ -198,10 +204,21 @@ try{
   await jump(1800)
   await hidden()
   assert.equal(await text('#actionText'),'Retry Pitch')
+  // Camera changes must preserve both the pending throw and its sequence.
+  await press('k')
+  await choose('[data-action=calibrate]')
+  await hidden()
+  assert.equal(await text('#actionText'),'Retry Pitch')
   for(let i=0;i<2;i++){
+    if(i){
+      await press('o')
+      await page.selectOption('[data-key=camera]','Plate')
+      await press('Escape')
+    }
     await press('Enter')
     await take()
     const {pitch}=(await records()).at(-1)
+    assert.equal(pitch.camera,i?'Plate':'Calibrated')
     assert.equal(pitch.display.retries,i===0?2:0)
     assert.ok(Math.abs(pitch.seed-(.204+.005*i))<1e-8,'Blind Mix seed '+pitch.seed)
   }

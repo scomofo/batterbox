@@ -166,13 +166,15 @@ export const ROSTER = [
 
 // Adjustable practice mixes from the playable Statcast rows in seasons.json.
 // Use counts as weights, rounded medians for speed, spin, slot and release.
+// Extension in feet is 60.5 minus the median release_pos_y in each
+// season. That field has finer resolution than release_extension.
 // Axis and efficiency approximate the median induced break in our model.
 // Game pitches use the individual tracking fits, including the recorded depth.
 export const MODERN = [
   {
     id: 'skenes', name: 'Paul Skenes', hand: 'R', armSlot: 23, height: 78, motion: 'skenes',
     cue: 'Look for the high glove and toe-up knee lift. After the low release, the hand rebounds past the cap and the back foot crosses in front.',
-    releaseFit: { lateral: 28.2, height: 67.9, count: 2085, year: 2024, rubber: -1 },
+    releaseFit: { lateral: 28.2, height: 67.9, extension: 6.41, count: 2085, year: 2024, rubber: -1 },
     pitches: [
       { id: 'four-seam', mph: 99, rpm: 2255, axis: 339, efficiency: 1, weight: 832 },
       { id: 'splitter', mph: 94, rpm: 1765, axis: 302, efficiency: 0.99, weight: 594 },
@@ -186,7 +188,7 @@ export const MODERN = [
   {
     id: 'skubal', name: 'Tarik Skubal', hand: 'L', armSlot: 48, height: 75, motion: 'skubal',
     cue: 'Watch the lead leg straighten before the knee tucks high. The glove reaches up and out before the left arm comes through.',
-    releaseFit: { lateral: 20.3, height: 73.9, count: 2748, year: 2024, rubber: 2 },
+    releaseFit: { lateral: 20.3, height: 73.9, extension: 6.34, count: 2748, year: 2024, rubber: 2 },
     pitches: [
       { id: 'four-seam', mph: 97, rpm: 2225, axis: 346, efficiency: 1, weight: 941 },
       { id: 'changeup', mph: 86, rpm: 1685, axis: 300, efficiency: 1, weight: 700 },
@@ -200,7 +202,7 @@ export const MODERN = [
   {
     id: 'cole', name: 'Gerrit Cole', hand: 'R', armSlot: 42, height: 76, motion: 'cole',
     cue: 'Start at the belt. Watch the front knee climb toward the glove, the long stride and the back leg sweep high over the planted foot.',
-    releaseFit: { lateral: 24.8, height: 71.2, count: 3097, year: 2023, rubber: 3 },
+    releaseFit: { lateral: 24.8, height: 71.2, extension: 6.29, count: 3097, year: 2023, rubber: 3 },
     pitches: [
       { id: 'four-seam', mph: 97, rpm: 2415, axis: 348, efficiency: 1, weight: 1733 },
       { id: 'slider', mph: 89, rpm: 2540, axis: 83, efficiency: 0.2, weight: 584 },
@@ -214,7 +216,7 @@ export const MODERN = [
   {
     id: 'degrom', name: 'Jacob deGrom', hand: 'R', armSlot: 36, height: 76, motion: 'degrom',
     cue: 'Watch the pause at the belt, the compact lift and the long heel-first stride. The back foot kicks high and swings through.',
-    releaseFit: { lateral: 13.6, height: 65.9, count: 1175, year: 2021, rubber: -7 },
+    releaseFit: { lateral: 13.6, height: 65.9, extension: 6.9, count: 1175, year: 2021, rubber: -7 },
     pitches: [
       { id: 'four-seam', mph: 99, rpm: 2415, axis: 350, efficiency: 1, weight: 702 },
       { id: 'slider', mph: 92, rpm: 2600, axis: 72, efficiency: 0.24, weight: 379 },
@@ -226,7 +228,7 @@ export const MODERN = [
   {
     id: 'chapman', name: 'Aroldis Chapman', hand: 'L', armSlot: 49, height: 76, motion: 'chapman',
     cue: 'Watch the high knee come toward the glove. The hips slide ahead of the shoulders before a long stride and a deep fold over the front leg.',
-    releaseFit: { lateral: 6.8, height: 73.3, count: 917, year: 2021, rubber: 2 },
+    releaseFit: { lateral: 6.8, height: 73.3, extension: 7.2, count: 917, year: 2021, rubber: 2 },
     pitches: [
       { id: 'four-seam', mph: 98, rpm: 2370, axis: 353, efficiency: 1, weight: 545 },
       { id: 'slider', mph: 85, rpm: 2265, axis: 85, efficiency: 0.65, weight: 229 },
@@ -238,7 +240,7 @@ export const MODERN = [
   {
     id: 'kikuchi', name: 'Yusei Kikuchi', hand: 'L', armSlot: 47, height: 72, motion: 'kikuchi',
     cue: 'Watch his knee rise, dip and come up again as the glove reaches forward. The throwing arm rebounds high on the finish.',
-    releaseFit: { lateral: 27.6, height: 67.7, count: 2399, year: 2021, rubber: 7 },
+    releaseFit: { lateral: 27.6, height: 67.7, extension: 6.68, count: 2399, year: 2021, rubber: 7 },
     pitches: [
       { id: 'four-seam', mph: 95, rpm: 2220, axis: 337, efficiency: 1, weight: 906 },
       { id: 'cutter', mph: 91, rpm: 2305, axis: 9, efficiency: 0.44, weight: 788 },
@@ -251,7 +253,7 @@ export const MODERN = [
   {
     id: 'scherzer', name: 'Max Scherzer', hand: 'R', armSlot: 25, height: 75, motion: 'scherzer',
     cue: 'Follow the hands behind the cap, the leg kicking out and the low arm slot. The back foot sweeps across as he comes upright.',
-    releaseFit: { lateral: 38.6, height: 65.5, count: 1158, year: 2020, rubber: 8 },
+    releaseFit: { lateral: 38.6, height: 65.5, extension: 6.26, count: 1158, year: 2020, rubber: 8 },
     pitches: [
       { id: 'four-seam', mph: 95, rpm: 2480, axis: 356, efficiency: 1, weight: 555 },
       { id: 'slider', mph: 85, rpm: 2375, axis: 86, efficiency: 0.2, weight: 206 },

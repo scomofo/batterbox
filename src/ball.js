@@ -161,7 +161,7 @@ export function spinExposure(t,seconds){
 
 // Keep the leather orientation at the instant of contact. The outgoing
 // spin axis is axial, so reflecting world Z into view space reverses
-// its X and Y components. Standard hits have backspin in the launch plane.
+// its X and Y components. Older standard hits have backspin in the launch plane.
 function afterContact(basis,spray,angle,axis){
   const x=axis?-axis.x:Math.cos(spray), y=axis?-axis.y:0, z=axis?axis.z:Math.sin(spray)
   const c=Math.cos(angle), s=Math.sin(angle)
@@ -178,7 +178,7 @@ export function drawBaseball(c, pos, pitch, t, marker = false, exposure = .001, 
   const angle = speed * (hit ? pos.seconds : marker ? pitch.duration : t)
   const contact = hit && rotation(pitch, pitch.rpm * TAU / 60 * impactTime(pitch))
   const orient = theta => hit
-    ? afterContact(contact,hit.sprayAngle*Math.PI/180,theta,hit.impact?.spinAxis)
+    ? afterContact(contact,hit.sprayAngle*Math.PI/180,theta,hit.spinAxis??hit.impact?.spinAxis)
     : rotation(pitch,theta)
   // Match the throwing-side camera used by the rig. A backspinning
   // four-seamer rotates in the picture plane when seen from the side.

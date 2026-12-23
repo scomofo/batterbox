@@ -252,9 +252,9 @@ test('the grip stays stacked and leads a low extension before the barrel wraps',
   }
 })
 
-test('third-base line corresponds to 45 degrees and foul balls stay outside it',()=>{
+test('model 3 replays keep the straight 45 degree ray on the third-base line',()=>{
   const view=viewport()
-  const pitch=makePitch()
+  const pitch=makePitch({contactModel:3})
   for(const angle of [-52,-45,-25,0,25,45,52]){
     const result=evaluateSwing(pitch,{time:pitch.duration+angle/750})
     close(result.sprayAngle,angle)
@@ -309,7 +309,7 @@ test('on-field, replay and chart agree on a lineout, a wall strike and a home ru
     if(r.wallTime){
       const point=flightPoint(view,pitch,r,r.wallTime)
       close(point.high,r.heightAtWall)
-      close(point.d,r.wallDistance)
+      close(point.d,r.wallCarry)
       assert.equal(point.y<view.h*.48,r.clearsWall)
     }
     const chart=trajectory(pitch,r)

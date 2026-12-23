@@ -532,14 +532,16 @@ test('the last in-hand position, radius and projected tangent agree with live ba
   const practice=new Practice()
   for(const profile of MAJORS){
     practice.useProfile(profile.id)
-    for(const {id} of profile.pitches){
-      const pitch=makePitch({...practice.options(id),extension:6.4})
+    for(const {id} of profile.pitches)for(const extension of [3,practice.extension,6.4,9]){
+      const pitch=makePitch({...practice.options(id),extension})
       assert.equal(pitch.motion,profile.motion)
       pitches.push(pitch)
     }
   }
   for(const hand of ['R','L'])for(const armSlot of [-30,-15,0,30,55,90]){
-    for(const stature of [.9,1.12])pitches.push(makePitch({hand,armSlot,stature,mph:105,target:{x:9,y:11}}))
+    for(const stature of [.9,1.12])for(const extension of [3,undefined,9]){
+      pitches.push(makePitch({hand,armSlot,stature,extension,mph:105,target:{x:9,y:11}}))
+    }
   }
   for(const camera of ['Eyes','Plate','Calibrated']){
     for(const pitch of pitches){

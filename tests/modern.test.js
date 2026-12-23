@@ -23,6 +23,9 @@ test('adjustable modern pitchers use the playable season mix and rounded trackin
     assert.equal(season.hand,hand)
     assert.equal(fit.year,season.year)
     assert.equal(fit.count,season.rows.length)
+    const depth=median(season.rows,'y')
+    const extension=60.5-depth
+    assert.ok(Math.abs(fit.extension-extension)<1e-8,profile.name)
     assert.equal(armSlot,Math.round(median(season.rows,'arm')))
     assert.ok(Math.abs(fit.height-12*median(season.rows,'z'))<=.051)
     assert.ok(Math.abs(fit.lateral-12*Math.abs(median(season.rows,'x')))<=.051)
@@ -39,6 +42,8 @@ test('adjustable modern pitchers use the playable season mix and rounded trackin
       assert.equal(pitch.profile,name)
       assert.equal(pitch.hand,hand)
       assert.equal(pitch.stature,height/72)
+      assert.ok(Math.abs(pitch.release.z-(depth-17/12))<1e-8)
+      assert.equal(pitch.extension,fit.extension)
       assert.equal(practice.pitchOptions.weight,group.rows.length)
       assert.equal(pitch.mph,Math.round(group.mph))
       assert.equal(pitch.rpm,5*Math.round(median(group.rows,'spin')/5))

@@ -60,9 +60,9 @@ test('extension changes simulated flight for all pitch types and survives saved 
   p.settings.camera='Calibrated'
   for(const {id} of PITCHES){
     p.pickPitch(id)
-    p.settings.extension=4
+    p.extension=4
     const back=p.next()
-    p.settings.extension=8
+    p.extension=8
     const front=p.next()
     assert.ok(front.duration<back.duration)
     near(front.release.z,RUBBER_TO_FRONT-8)
@@ -74,8 +74,9 @@ test('extension changes simulated flight for all pitch types and survives saved 
   p.toggleBlind()
   assert.ok(p.sequence.every(plan=>plan.extension===8))
   p.settings.camera='Plate'
+  assert.equal(p.next().extension,8)
   p.prepare()
-  assert.equal(p.next().release.z,54.5)
+  assert.equal(p.next().release.z,RUBBER_TO_FRONT-8)
 })
 
 test('tracked practice repeats the actual throw and returns to synthetic pitching explicitly',()=>{
