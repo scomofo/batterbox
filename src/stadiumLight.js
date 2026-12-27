@@ -64,7 +64,7 @@ float visibility(vec3 normal,bool sunPass){
   vec3 u=vec3(d.x*.5,d.y,0.),v=vec3(-d.y*.5,d.x,0.);
   coord.z-=.0019;
   return .25*(texture(depth,coord+u)+texture(depth,coord-u)+
-              texture(depth,coord+v)+texture(depth,coord+vec3(d.y,-d.x,0.)));
+              texture(depth,coord+v)+texture(depth,coord-v));
 }
 float occlusion(vec3 p,float r,vec3 normal){
   vec3 delta=p-world;
@@ -147,16 +147,25 @@ void main(){
   }
   // Texture the actual cloth, not the space it occupies. Sample the
   // mip chain before shading so filaments fade instead of sparkling.
-  vec4 map=texture(detail,thread/(mat==0?2.13:5.))*2.-1.;
+  vec2 tile=thread/(mat==0?2.13:5.);
+  vec4 map=texture(detail,tile)*2.-1.;
+  // The knit repeats 24 by 16 times per tile. Fade its relief as
+  // either stitch direction gets smaller than two screen pixels.
+  vec2 stitches=fwidth(tile)*vec2(24.,16.);
+  float knit=1.-smoothstep(.23,.6,max(stitches.x,stitches.y));
   float grain=map.a;
   if(mat==0&&uv.x< -20.){
     fabric*=1.+.48*grain;
   }else if(mat==0){
-    fabric*=1.+.086*map.b+.049*grain;
+    fabric*=1.+knit*(.05*map.b+.012*grain);
   }else if(mat==1||mat==2){
     fabric*=1.+.086*grain;
   }
-  vec2 slopes=mat==0?map.rg*.155:mat==1?map.ar*.074:vec2(0.);
+  // A thread can change a highlight, but should never shift the edge
+  // of a cast shadow. Offset the shadow lookup from the actual surface.
+  vec3 surfaceN=N;
+  float relief=uv.x< -20.?.155:.09*knit;
+  vec2 slopes=mat==0?map.rg*relief:mat==1?map.ar*.074:vec2(0.);
   N=fibres(N,thread,slopes);
   if(mat==6){
     // Long grain, varnish and two dark burn rings above the taper.
@@ -178,8 +187,8 @@ void main(){
   float sky=clamp(.48-.67*N.y,0.,1.);
   float clay=clamp(.22+.72*N.y,0.,1.);
   vec3 ambient=vec3(.058,.064,.088)+sky*vec3(.135,.232,.409)+clay*vec3(.145,.056,.029);
-  float shadow=visibility(N,false)*(.52+.48*ao);
-  float direct=.11+.89*visibility(N,true);
+  float shadow=visibility(surfaceN,false)*(.52+.48*ao);
+  float direct=.11+.89*visibility(surfaceN,true);
   float key=max(0.,dot(light,N)),fill=max(0.,dot(N,stands)),sun=max(0.,dot(N,sunset));
   vec3 white=vec3(1.11,.97,.90)*shadow;
   vec3 blue=vec3(.31,.49,.86)*ao;
@@ -195,7 +204,7 @@ void main(){
   if(mat==0){
     // Fibres return light along the silhouette. Keep the reflected
     // bank cooler than the low sun, even on the blue away jersey.
-    lit+=rim*ao*(.014+.008*grain)+rim*(sun*gold*.48+fill*blue*.44);
+    lit+=rim*ao*(.014+.008*grain*knit)+rim*(sun*gold*.48+fill*blue*.44);
   }
   if(mat==3||mat==4){
     float coat=.075+.63*rim*rim;

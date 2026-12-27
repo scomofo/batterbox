@@ -1,12 +1,19 @@
 // Original brush lettering. Draw once in shirt space, then sample the
 // same artwork on the game's main thread and in the follow-through worker.
 let letters
-export function shirtInk(){
-  if(letters)return letters
+export function shirtInk(samplesPerInch){
+  // The print covers about 16 inches across the chest. Use the sample
+  // density of the supersampled layer, keeping one level for the full
+  // shirt as it bends and rotates to avoid seams between triangles.
+  letters??=drawLetters()
+  return letters?.[samplesPerInch<6?2:samplesPerInch<12?1:0]
+}
+
+function drawLetters(){
   if(!globalThis.Path2D||(!globalThis.OffscreenCanvas&&!globalThis.document))return null
   const canvas=globalThis.OffscreenCanvas?new OffscreenCanvas(256,128):document.createElement('canvas')
   canvas.width=256;canvas.height=128
-  const c=canvas.getContext('2d')
+  const c=canvas.getContext('2d',{willReadFrequently:true})
   if(!c)return null
   c.fillStyle='#fff'
   c.fillRect(0,0,256,128)
@@ -30,6 +37,24 @@ export function shirtInk(){
   // The seam splits the embroidery between the two halves of the jersey.
   c.fillStyle='#fff'
   c.fillRect(127,0,2,128)
-  letters=c.getImageData(0,0,256,128).data
-  return letters
+  const levels=[c.getImageData(0,0,256,128)]
+  for(const w of [128,64]){
+    c.drawImage(canvas,0,0,w*2,w,0,0,w,w/2)
+    levels.push(c.getImageData(0,0,w,w/2))
+  }
+  return levels
+}
+
+// Filter the four surrounding ink samples in the shirt's own coordinates.
+// The white margins leave the existing lighting and folds untouched.
+export function applyInk(pixels,at,{width:w,height:h,data},u,v){
+  const x=Math.max(0,Math.min(w-1,u*w-.5)),y=Math.max(0,Math.min(h-1,v*h-.5))
+  const i=Math.min(w-2,Math.floor(x)),j=Math.min(h-2,Math.floor(y))
+  const dx=x-i,dy=y-j
+  const a=4*(j*w+i),b=a+4*w
+  for(let k=0;k<3;k++){
+    const top=data[a+k]*(1-dx)+data[a+4+k]*dx
+    const bottom=data[b+k]*(1-dx)+data[b+4+k]*dx
+    pixels[at+k]*=(top*(1-dy)+bottom*dy)/255
+  }
 }

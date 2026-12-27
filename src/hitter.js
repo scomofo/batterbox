@@ -32,6 +32,7 @@ export function drawHitter(c,view,game,now,bat){
   c.scale(p.mirror?-scale:scale,scale)
   c.lineCap=c.lineJoin='round'
   drawFooting(c,p,scale)
+  c.imageSmoothingQuality='medium'
   // A short exposure in simulation time has the same length in replay.
   // Leave the pinned collision frame sharp for checking barrel position.
   const previous=p.tau>-.12&&p.tau<.19&&Math.abs(p.sinceImpact)>.002

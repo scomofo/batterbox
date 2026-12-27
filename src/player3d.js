@@ -85,13 +85,22 @@ let slowFrames=0
 export const slowRenderer=()=>slowFrames>=6
 export function makeRenderer(gl,maps=playerMaps()){
   const m=new Mesh()
+  // Multisampling already covers narrow edges. Keep a little extra
+  // resolution for lettering, or supersample more if MSAA is unavailable.
+  const oversample=gl.getContextAttributes()?.antialias?1.2:1.55
   const joints=['head','chest','waist','elbowA','elbowB','grip']
   const surface=program(gl,playerVertex,playerFragment,['box','jersey','barrel','depth','detail','side',
     'exposure','knobDelta','tipDelta',...joints])
   const shadow=program(gl,depthVertex,depthFragment,['side','sunPass'])
   gl.useProgram(surface.handle)
+  const anisotropic=gl.getExtension('EXT_texture_filter_anisotropic')
   for(const [index,name,map] of [[0,'jersey',maps[0]],[1,'barrel',maps[1]]]){
     texture(gl,index)
+    // Filter inside each mip level too. Nearest texels make thin
+    // lettering shimmer as the shoulders turn through a swing.
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)
+    // Keep the narrow strokes legible when the back is nearly edge-on.
+    if(index===0&&anisotropic)gl.texParameterf(gl.TEXTURE_2D,anisotropic.TEXTURE_MAX_ANISOTROPY_EXT,2)
     gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,map)
     gl.generateMipmap(gl.TEXTURE_2D)
     gl.uniform1i(surface[name],index)
@@ -157,7 +166,7 @@ export function makeRenderer(gl,maps=playerMaps()){
     buildPlayer(m,p)
     // Supersample cloth and lettering as well as the silhouette. Drop
     // back to a smaller layer on browsers doing the rendering in software.
-    const fine=c?Math.min(18,scale*Math.max(1.55,globalThis.devicePixelRatio||1)):scale
+    const fine=c?Math.min(18,scale*Math.max(oversample,globalThis.devicePixelRatio||1)):scale
     const density=slowFrames>=6&&p.tau!==0?Math.min(8,fine):fine
     const pad=previous?Math.ceil(Math.min(4.5,Math.hypot(previous.tip.x-p.tip.x,previous.tip.y-p.tip.y))*density)+2:2
     const x0=Math.floor(m.left*density)-pad,y0=Math.floor(m.top*density)-pad
@@ -213,7 +222,12 @@ export function makeRenderer(gl,maps=playerMaps()){
     if(!c)return {x0,y0,w,h,density}
     last={pose:p,scale,side,x0,y0,w,h,density}
     composite(c,last)
-    if(slowFrames<6)slowFrames=Math.max(0,slowFrames+(performance.now()-start>30?1:-1))
+    if(slowFrames<6){
+      // A synchronous draw that lasts an entire fastball flight needs
+      // the pose cache immediately. Brief stalls still need to repeat.
+      const ms=performance.now()-start
+      slowFrames=ms>=350?6:Math.max(0,slowFrames+(ms>180?3:ms>30?1:-1))
+    }
     return true
   }
   return draw
@@ -230,7 +244,7 @@ export function drawPlayer3d(c,p,scale,previous){
   if(render===undefined){
     render=null
     const layer=document.createElement('canvas')
-    const gl=layer.getContext('webgl2',{alpha:true,antialias:false,depth:true,stencil:false,preserveDrawingBuffer:true})
+    const gl=layer.getContext('webgl2',{alpha:true,antialias:true,depth:true,stencil:false,preserveDrawingBuffer:true})
     if(gl){
       layer.addEventListener('webglcontextlost',e=>e.preventDefault())
       const init=()=>{

@@ -5,6 +5,42 @@ import { delivery } from '../src/delivery.js'
 import { sculptJersey } from '../src/sculptJersey.js'
 import { sculptUniform } from '../src/moundUniform.js'
 import { Mesh, stride } from '../src/mesh.js'
+import { playerSurface } from '../src/playerSurface.js'
+import { applyInk } from '../src/moundScript.js'
+
+test('the knit has more variation within a stitch than between adjacent stitches',()=>{
+  // Resolve each of the 24 by 16 stitches with an integer number of texels.
+  const size=192,map=playerSurface(size)
+  const difference=(dx,dy)=>{
+    let sum=0
+    for(let y=0;y<size-dy;y++)for(let x=0;x<size-dx;x++){
+      const i=4*(y*size+x)+2
+      sum+=(map[i]-map[i+4*(dy*size+dx)])**2
+    }
+    return Math.sqrt(sum/((size-dy)*(size-dx)))
+  }
+  const relief=difference(0,size/32)
+  assert.ok(relief>30,'Preserve light and shade across the knit')
+  assert.ok(difference(size/24,0)<relief/4)
+  assert.ok(difference(0,size/16)<relief/4)
+})
+
+test('chest lettering blends at subpixel positions and preserves lighting and alpha',()=>{
+  const ink={width:2,height:2,data:new Uint8ClampedArray([
+    255,255,255,255, 0,255,0,255,
+    0,0,255,255, 0,0,0,255,
+  ])}
+  function stamp(x,y){
+    const pixel=new Uint8ClampedArray([200,180,140,255])
+    applyInk(pixel,0,ink,x,y)
+    return [...pixel]
+  }
+  assert.deepEqual(stamp(0,0),[200,180,140,255])
+  assert.deepEqual(stamp(.25,.25),[200,180,140,255])
+  assert.deepEqual(stamp(.5,.5),[50,90,70,255])
+  assert.deepEqual(stamp(.75,.25),[0,180,0,255])
+  assert.deepEqual(stamp(1,1),[0,0,0,255])
+})
 
 test('breathing lifts both shirts without sliding the lettering or expanding the collar',()=>{
   const batter=hitterPose({settings:{batter:'R'},t:-1})

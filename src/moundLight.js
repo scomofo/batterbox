@@ -1,6 +1,6 @@
 import { stride } from './mesh.js'
 import { playerSurface } from './playerSurface.js'
-import { shirtInk } from './moundScript.js'
+import { applyInk, shirtInk } from './moundScript.js'
 
 // The pitcher is typically only 110 pixels tall. Render to a cropped,
 // supersampled layer and keep its buffers across pitches. No WebGL readback
@@ -24,9 +24,9 @@ function prepare(w,h){
 // The same half-open triangle scan conversion handles the key light and
 // the catcher's eye. Larger z is nearer in both spaces. The shadow pass
 // only needs depth, the camera pass also interpolates three color channels.
-function draw(mesh,p,zBuffer,w,h,pitch,pixels,side=1,scale=0){
+function draw(mesh,p,zBuffer,w,h,pitch,pixels,side=1,scale=0,density=1){
   const vtx=mesh.vertices
-  const ink=pixels&&shirtInk()
+  const ink=pixels&&scale&&shirtInk(scale*density)
   // Resolve knit only in the enlarged view. At the live plate camera
   // these details would be subpixel noise against the approaching ball.
   const grain=Math.max(0,Math.min(1,(scale-3.8)/4))
@@ -86,17 +86,12 @@ function draw(mesh,p,zBuffer,w,h,pitch,pixels,side=1,scale=0){
           const y=t*vtx[ia+11]+u*vtx[ib+11]+v*vtx[ic+11]
           if(grain){
             const idx=4*((Math.floor(y*158)&127)*128+(Math.floor(x*287)&127))
-            const shade=1+grain*(surface[idx+2]-128)*.00065
+            const shade=1+grain*(surface[idx+2]-128)*.00024
             pixels[at]*=shade
             pixels[at+1]*=shade
             pixels[at+2]*=shade
           }
-          if(print&&x>=0&&x<1&&y>=0&&y<1){
-            const k=4*(Math.floor(y*128)*256+Math.floor(x*256))
-            pixels[at]*=ink[k]/255
-            pixels[at+1]*=ink[k+1]/255
-            pixels[at+2]*=ink[k+2]/255
-          }
+          if(print&&x>=0&&x<1&&y>=0&&y<1)applyInk(pixels,at,ink,x,y)
         }
       }
     }
@@ -230,7 +225,7 @@ export function renderMound(c,mesh,lens){
     p[j+1]=(p[j+1]-top)*density-.5
   }
   const data=image.data,pitch=image.width
-  draw(mesh,p,depth,w,h,pitch,data,side,detail?0:scale)
+  draw(mesh,p,depth,w,h,pitch,data,side,detail?0:scale,density)
 
   // Nearby surfaces occlude the light much more than distant ones.
   // Taper the effect with depth to avoid outlining the glove on the

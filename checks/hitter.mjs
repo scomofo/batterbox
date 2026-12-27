@@ -45,6 +45,17 @@ try {
   await page.goto(url)
   await page.waitForFunction(()=>window.inBox(true))
   await checkBoxClear(true)
+  // A mip chain by itself can still snap the jersey number to the
+  // nearest texel. Check the live atlas after the first draw.
+  const filtered=await page.evaluate(()=>{
+    const gl=window.hitterContext
+    const previous=gl.getParameter(gl.ACTIVE_TEXTURE)
+    gl.activeTexture(gl.TEXTURE0)
+    const filter=gl.getTexParameter(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER)
+    gl.activeTexture(previous)
+    return filter===gl.LINEAR_MIPMAP_LINEAR
+  })
+  assert.ok(filtered,'Expected smooth jersey sampling within and between mip levels')
   assert.equal(await page.evaluate(()=>window.hitterContext?.getError()),0)
   await page.keyboard.press('o')
   await page.selectOption('select[data-key="batter"]','L')

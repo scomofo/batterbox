@@ -16,7 +16,9 @@ export function playerSurface(size=128){
     const loop=Math.abs(u-Math.round(u))
     const height=Math.sin(tau*(v-.82*loop))*.58+.25*Math.cos(u*tau)
     field[i]=height+noise()*.3
-    out[i*4+2]=byte(.56*height+.98*noise())
+    // Keep the knit visible on light trousers without the much stronger
+    // random variation used for leather and stubble in the alpha channel.
+    out[i*4+2]=byte(.56*height+.14*noise())
     out[i*4+3]=byte(noise()*1.25+.24*Math.sin(x*tau/16+Math.sin(y*tau/8))+
       .15*Math.cos((x+2*y)*tau/32))
   }
