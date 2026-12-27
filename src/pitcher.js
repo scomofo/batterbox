@@ -3,6 +3,7 @@ import { releasePoint as physicalRelease, RUBBER_TO_FRONT, MOUND_HEIGHT } from '
 import { Mesh,pt,add,cross,unit,sub,lerp,basis,mul,dot } from './mesh.js'
 import { rotation, SPIN_UP } from './leather.js'
 import { impactTime } from './box.js'
+import { trackedBall } from './flight.js'
 import { armRateFor, delivery } from './delivery.js'
 import { sculptUniform } from './moundUniform.js'
 import { sculptLower } from './moundLegs.js'
@@ -209,7 +210,8 @@ export function pitcherFrame(view,game,now,pan=0){
     // Movement along this ray leaves the projected release tangent fixed.
     velocity.ray=pt(-aim.x/depth,(eye-aim.y)/depth,1)
   }
-  const impact=!motion&&result?.fair&&result.distance>90&&result.flight?impactTime(pitch):null
+  const follow=result?.distance>90||result?.infieldEnd!=null
+  const impact=!motion&&result?.fair&&follow&&result.flight?impactTime(pitch):null
   const tracking=impact!=null&&impact<.94?{
     side:result.sprayAngle<0?side:-side,
     impact,since:t-impact,
@@ -218,7 +220,7 @@ export function pitcherFrame(view,game,now,pan=0){
   if(tracking){
     // The flight uses plate-relative inches in X/Y and feet in Z. The
     // unmirrored rig looks toward +Z, with the rubber at the origin.
-    const ball=result.flight(game.flightTime??tracking.since)
+    const ball=trackedBall(game)
     tracking.ball=pt((side*ball.x+offset)/stature,(ball.y+30-mound)/stature,
       (RUBBER_TO_FRONT-ball.z)*12/stature)
   }

@@ -103,6 +103,18 @@
 .log span>small { margin:.22rem 0 0; display:block; }
 .log>small { text-align:right; }
 .verdict { font:italic 900 2.2rem/1 Barlow,sans-serif; text-transform:uppercase; color:var(--accent); }
+.swing-timing { margin:.8rem 0; padding:.85rem 1rem; background:#0a1320; border-radius:.85rem; font-size:.9rem; font-variant-numeric:tabular-nums; }
+.swing-timing>div:not(.swing-track) { display:flex; justify-content:space-between; align-items:center; gap:.45rem; flex-wrap:wrap; }
+.swing-timing strong { color:#98d6ff; }
+.swing-track { margin:1rem .34rem .85rem; height:2px; background:#45566b; position:relative; }
+.swing-track i { position:absolute; top:50%; transform:translate(-50%,-50%); height:.66rem; width:2px; background:#8493a6; }
+.swing-timing .swing-target { height:.9em; width:3px; border-radius:3px; background:var(--accent); }
+.swing-track .swing-target { height:1.3rem; }
+.swing-timing .swing-start { width:.8em; height:.8em; border-radius:50%; background:#98d6ff; box-shadow:0 0 0 2px #0a1320; }
+.swing-times { text-align:center; font-weight:650; }
+.swing-times span:first-child { text-align:left; }
+.swing-times span:last-child { text-align:right; }
+.swing-times small { display:flex; align-items:center; gap:.35rem; font-weight:550; color:var(--muted); margin-bottom:.22rem; font-size:.76rem; }
 .panel-body>svg { width:100%; height:auto; display:block; }
 .device { margin-top:1rem; padding:.85rem 1rem; display:flex; align-items:center; gap:.8rem; background:#202b3a; font-size:.88rem; color:var(--accent); border-radius:.8rem; font-weight:560; }
 .controls-list>div, .progress-line { display:grid; grid-template-columns:1.3fr 1fr 1fr; gap:.5rem; border-bottom:1px solid var(--line); padding:.72rem 0; font-size:.88rem; font-weight:500; }

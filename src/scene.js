@@ -7,7 +7,7 @@ import { makeBat, renderBat } from './maple.js'
 import { drawBaseball } from './ball.js'
 import { pitchExposure } from './pitchExposure.js'
 import { swingPose, plateScale } from './swing.js'
-import { drawFlight, drawFlightChart, fieldPan } from './flight.js'
+import { drawFlight, drawFlightChart, fieldPan, trackedBall } from './flight.js'
 import { grip, gripPose } from './grip.js'
 
 const clamp = (n, a=0, b=1) => Math.max(a, Math.min(b,n))
@@ -230,7 +230,7 @@ export class Scene extends PitchView {
     // A ball that has passed the hitter can disappear behind the body.
     // Deflections back toward the camera stay in front of the silhouette.
     const hitter=this.behind&&settings.bat&&this.bat
-    const beyondHitter=hitter&&follow&&!contact&&result.flight(game.flightTime).z>1.5+this.contactZ
+    const beyondHitter=hitter&&follow&&!contact&&trackedBall(game).z>1.5+this.contactZ
     if(hitter&&!beyondHitter)drawHitter(c,this,game,now,this.bat)
     let hitBall,drewPitch=false
     const prior=pitch===this.previousPitch?this.previousTime:-1

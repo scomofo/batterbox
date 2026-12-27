@@ -10,7 +10,7 @@ Practice batting in a desktop browser with a controller or keyboard. Time your s
 
 1. **Warm up.** Press **R** or **D-pad ↑** and choose **BP Coach** for a 60 mph fastball down the middle. Leave **Simple** on to let the game aim the barrel within reach.
 2. **Take one pitch.** Press **Enter**, **A** on Xbox or **✕** on PlayStation. Watch the release and let the ball reach the mitt. Listen for the call.
-3. **Swing at the next one.** Start another pitch and press **Space**, **RT** or **R2** about 120 ms before contact. If you’re consistently late, start sooner or slow playback in **O → Pitch playback speed**.
+3. **Swing at the next one.** Start another pitch and press **Space**, **RT** or **R2** about 120 ms before contact at full speed. If you’re consistently late, start sooner or slow playback in **O → Pitch playback speed**. At half speed, allow 240 ms. Press **C** for the lead time at your current speed.
 4. **Check the result.** Press **V** or choose **Y / △ → Review last pitch**. Check how early or late you swung. On contact, look at exit velocity, launch angle and spray direction.
 
 Ready for a harder read? Open **K → Game pitches**, pick a season, then open **P → Start with a tunnel pair**. Try to identify both pitches before they reach the plate.
@@ -159,11 +159,17 @@ The [eight Pitch lab examples](src/statcast.js) come from the [MLB game feed for
 
 - **V → Pitch review** shows the location, pitch speed at release and at the plate, flight time and outcome. For contact, compare exit velocity, launch angle, spray direction and distance. **H → Pitch history** lets you revisit earlier swings and takes.
 - **T → Session** shows your count, swings, hits, walks, strikeouts, home runs, batting average and best exit velocity. Contact percentage includes fouls.
-- **T → Progress** charts your last 20 swings. Dots above the line are late, dots below are early and green dots indicate contact.
+- **T → Progress** charts your last 20 swings on the same 1× clock so you can compare drills at different speeds. Dots above the line are late, dots below are early and green dots indicate contact.
+
+**Practice your timing.** Take a pitch and press **V**. The green line shows when to start your swing, measured from release to match your batting stance and playback speed. Swing on the next pitch. A blue dot to the left of the line means you started early. A dot to the right means you started late. The gap is measured in real milliseconds at the speed you played. For example, when you play at 0.25×, a swing that is 20 ms late in the simulation needs to start 80 ms sooner on your clock.
+
+The result, pitch history and review keep the original speed even after you change it. **Ball arrives** is when the ball reaches your chosen depth. A moving bat in 3D can make contact slightly before or after that time. A negative start time means you swung during the windup. Very old records without a saved speed use a labeled 1× reference.
+
+**Read an infield play.** On a low drive, look for the blue fielder on the live diamond. A catch ends the trace at the glove. Projected carry shows how far the ball would have traveled without the catch. On a grounder, **First bounce** shows where the ball landed and **ft out** shows how far it traveled from contact. The dashed blue line in review connects the pickup to first base. Compare the defense and runner times below the chart to see who got there first.
 
 In **Flight & replay**, **Off bat** gives the initial direction. Follow the curve on the overhead diamond to see where the ball went relative to the foul lines. For bends of at least 0.1 ft, review shows how far left or right the ball drifted from that line by the catch, fence crossing or first bounce. It excludes ground travel.
 
-Foul replays slow the first 150 ms after contact to quarter speed. Replays reconstruct the play from the saved pitch, swing and contact model. Plays saved with earlier contact models keep their original release distances and straight spray paths. To see a hook or slice, take a new swing. Watching a replay leaves your count and stats unchanged.
+Foul replays slow the first 150 ms after contact to quarter speed. Replays reconstruct the play from the saved pitch, swing and contact model. Earlier recordings keep their original flight paths, fielding calls and roll lengths. Watching a replay leaves your count and stats unchanged.
 
 **Save clips before starting a new session.** In browsers with canvas recording, choose **Record replay & save video**. The export includes game audio when enabled and never records your microphone, camera or desktop.
 
@@ -276,7 +282,7 @@ Custom and roster pitches use a 360 Hz simulation. The ball’s position, size a
 
 The ball leaves the bat on the next live frame. The first 120 ms run at the simulated exit speed before long flights gradually speed up. Short grounders skip and roll after touching dirt. On a caught ball, the chart shows the catch location and projected carry to the ground.
 
-**Hooks and slices** can carry a ball across the chalk. A fly ball that starts fair can curl foul before landing. The ruling uses the ball’s position at a catch, fence crossing or landing. For short grounders, the game follows the bounce and roll until the ball passes first or third base or stops short. The lines start at the back tip of home plate, and a ball touching the line is fair.
+**Hooks and slices** can carry a ball across the chalk. A fly ball that starts fair can curl foul before landing. The ruling uses the ball’s position at a catch, fence crossing or landing. A grounder fielded before first or third is fair if it touches the line or stays inside it at pickup. An untouched roller is judged as it passes the bag or comes to rest. The lines start at the back tip of home plate.
 
 **Foul balls** can skip down the line, pop up, deflect sideways or travel back toward the camera. On low shots, follow the shadow to judge whether the ball is inside the chalk. The corner chart tracks the bounce and the direction of travel even after a ball leaves the picture. A foul's projected carry is measured to first ground contact in open space. The simulation does not model a catcher, net or seating collisions.
 
@@ -289,6 +295,7 @@ The ball leaves the bat on the next live frame. The first 120 ms run at the simu
 - The contact response estimates the rebound and spin from the two surface velocities, the contact normal and the impact location. It assumes a 32 oz maple bat with energy loss away from the sweet spot. The hollow end is treated as closed. The plate camera follows the simulated bat. The close-up view uses its own grip animation aligned to the impact.
 - The [batted-ball model](src/battedFlight.js) updates gravity, drag and spin forces 120 times per second. **3D contact** uses the spin axis and rate from the simulated collision. Standard contact estimates spin from the launch angle, direction and quality of contact. In Game pitches and Pitch lab samples, MLB tracking describes the incoming pitch. The game simulates your hit.
 - Contact and fielding outcomes are estimates based on timing, barrel placement, bat speed, attack angle, pitch velocity, projected flight and generic defenders. An uncaught drive in the gap can earn a triple if an estimated runner beats the outfield relay to third. The foul lines at 45° either side of center are fair.
+- For launches below 10°, the [infield model](src/infield.js) checks the ball against five defenders 120 times per second, including rising liners. For short grounders it follows the hop and roll to a pickup, 165 ft from home or the runner’s arrival at first. It assumes 4.25 seconds to first, a 0.55-second transfer and a 74 mph throw. The first baseman can run to the bag when that is quicker. The diamond illustrates the play with markers. The defenders’ positions, reach and speed are estimates.
 - The park has 330–398 ft fences. A home run requires the entire ball to cross above the 8 ft fence in fair territory. Carry measures projected distance to first ground contact. Drives that strike the wall show distance to the fence instead. Baserunners and team scoring are outside this batting drill.
 - The swing takes 120 ms in simulation time. At half speed that gives you 240 ms of real time. Long flights are compressed in live play. Replays slow down the incoming pitch, hold the impact briefly and show the full flight. Fence clearance is shown at the crossing.
 
@@ -334,7 +341,11 @@ npm run build
 node checks/viewtiming.mjs
 node checks/curved.mjs
 node checks/contact.mjs
+node checks/infield.mjs
+node checks/swingtiming.mjs
 ```
+
+The infield check compares a shortstop catch, a pickup at third and a single through the gap across live play, review and replay. The swing timing check changes speed between pitches and verifies takes, early inputs, stance adjustments and saved timing.
 
 Run `node checks/skipped.mjs` after a build to force two missed 105.5 mph deliveries with two strikes, swing with a simulated controller, and check pitch order, workload and replay. Run `node checks/warmup.mjs` to check the hitter cache with a controlled worker. Use `node checks/cadence.mjs` to compare the first two pitches at real speed with the 1.6-second and 1-second windups.
 

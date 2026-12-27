@@ -1,5 +1,6 @@
 import { distanceLabel, playDistance } from './flight.js'
 import { impactTime } from './box.js'
+import { swingTiming } from './pitchTiming.js'
 // Record only the game. No screen capture, device permissions or network uploads.
 const lime = '#c0fa37'
 const muted = '#c0cad7'
@@ -53,7 +54,7 @@ function soundCredit({ result, settings }) {
   return `Umpire · Mike Koenig · SoundBible.com #${source} · CC BY 3.0 · edited`
 }
 
-function scoreboard(pitch, result, credit) {
+function scoreboard(pitch, result, record, credit) {
   const height = credit ? 142 : 120
   const c = surface(1200, height * 2, true)
   c.scale(2, 2)
@@ -74,14 +75,12 @@ function scoreboard(pitch, result, credit) {
   c.fillStyle = '#ffffff2a'
   c.fillRect(20, 50, 560, 1)
 
-  const ms = result.timingMs
-  const timing = result.swung
-    ? Math.abs(ms) + ' ms' + (ms < 0 ? ' early' : ms > 0 ? ' late' : '')
-    : 'Take'
+  const {label, speed} = swingTiming(record)
+  const timing = [speed === 1 ? 'TIMING' : speed ? 'TIMING · ' + speed + '×' : 'TIMING · 1× REF', label]
   const columns = result.contact
-    ? [['TIMING', timing], ['EXIT VELO', result.exitMph + ' mph'],
+    ? [timing, ['EXIT VELO', result.exitMph + ' mph'],
       ['LAUNCH', result.launchAngle + '°'], [distanceLabel(result).toUpperCase(), playDistance(result) + ' ft']]
-    : [['TIMING', timing], ['PITCH LOCATION', result.inZone ? 'In zone' : 'Outside zone'],
+    : [timing, ['PITCH LOCATION', result.inZone ? 'In zone' : 'Outside zone'],
       ['READ', result.description]]
   if (result.contact && Number.isFinite(result.heightAtWall) && Number.isFinite(result.wallHeight)) {
     const clearance = result.heightAtWall - result.wallHeight
@@ -209,7 +208,7 @@ export class PitchRecorder {
     c.drawImage(field,0,0,w,park.height)
     c.restore()
     if (game.result && !impact && showScore) {
-      clip.board ??= scoreboard(game.pitch, game.result, clip.hasAudio && this.audio.audible && soundCredit(game))
+      clip.board ??= scoreboard(game.pitch, game.result, game.record, clip.hasAudio && this.audio.audible && soundCredit(game))
       const size = Math.min(width * 0.94, height * 0.9)
       const h = size * clip.board.height / clip.board.width
       c.drawImage(clip.board, (width - size) / 2, height * 0.965 - h, size, h)

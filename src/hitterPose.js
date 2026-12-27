@@ -4,6 +4,7 @@
 import { battingSole as sole } from './cleats.js'
 import {batterRoutine} from './prePitch.js'
 import {crossingTime} from './box.js'
+import {trackedBall} from './flight.js'
 import {barrelPath,pathWeight,SWEEP_WINDOW} from './barrelPath.js'
 import {add,cross,dot,lerp,mix,mul,pt,sub} from './mesh.js'
 
@@ -446,7 +447,7 @@ export function hitterPose(game,now=0){
   // shown on the field, with the eyes taking the last part of the turn.
   // Only rotate the head here. Its anchor always moves with the shoulders.
   if(result?.contact&&result.flight&&game.flightTime>0){
-    const ball=result.flight(game.flightTime)
+    const ball=trackedBall(game)
     const dx=ball.x*sign-boxIn-head.x,dz=ball.z*12-boxUp-head.z
     const elevationToBall=Math.atan2(ball.y+head.y,Math.hypot(dx,dz))
     const watch=phase(sinceImpact,.065,.32)*(1-reset)

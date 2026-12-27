@@ -2,13 +2,14 @@ import { contactInset, traceField } from './contactInset.js'
 import { plateScale } from './swing.js'
 import { FRONT, groundSpeed } from './aero.js'
 import { impactTime } from './box.js'
+import { playPosition } from './battedFlight.js'
 
 // Samples from the same physics integration are used for the sky, inset and
 // scoring. In particular, do not project a non-clearing ball through the wall.
 export const offWall=r=>r.wallTime!=null&&!r.clearsWall
 export const caught=r=>r.wallTime==null && (r.outcome==='Flyout'||r.outcome==='Lineout'||r.outcome==='Popout')
 // The scoring model measures projected carry to the turf. Only the visible
-// flight ends at the fielder's glove, on the descending side of the arc.
+// flight ends at the fielder's glove, even on a rising liner.
 const catches=new WeakMap()
 export function flightEnd(r){
   if(r.catchTime!=null)return r.catchTime
@@ -108,7 +109,7 @@ function flightFrame(result,behind){
   const wallDepth=(result.wallDistance??330)*Math.cos((result.fieldAngle??result.sprayAngle)*Math.PI/180)
   const camera=(behind?112/12:4.5)+start.z
   const startFt=Math.max(.01,(start.y+30)/12), endFt=(finish.y+30)/12
-  const low=grounder(result)
+  const low=grounder(result)||result.infieldEnd!=null
   const close=low?1:smooth((degrees-48)/30)
   const direct=low?1:smooth((degrees-70)/16)
   const depth=lerp(8,camera,close)
@@ -162,8 +163,8 @@ export function flightPoint(view, pitch, result, t){
   const {range,fieldScale,startFt,endFt,peak,lens,start:origin,finishZ,close,direct,low,camera,
     across,along,rebound}=flightFrame(result,view.behind)
   // Keep moving after a chop. Carry still ends at the first bounce.
-  const roll=low?clamp(t-end,result.rollTime??.46):0
-  const p=roll&&result.roll?result.roll(roll):result.flight(Math.min(t,end))
+  const roll=grounder(result)?clamp(t-end,result.rollTime??.46):0
+  const p=playPosition(result,Math.min(t,end)+roll)
   const run=roll&&!result.roll?roll*(groundSpeed(result.exitMph,result.launchAngle)-3*roll):0
   const high=run?roll*Math.max(0,rebound-16.087*roll):Math.max(0,(p.y+30)/12)
   const sideways=(p.x-origin.x)/12+run*across
@@ -228,6 +229,10 @@ function displayTime(game){
   const {result:r,flightTime}=game
   if(grounder(r)&&flightTime>=flightEnd(r))return Math.max(flightTime,game.t-impactTime(game.pitch))
   return flightTime
+}
+
+export function trackedBall(game){
+  return playPosition(game.result,displayTime(game)??game.t-impactTime(game.pitch))
 }
 
 export function fieldPan(view,game){
@@ -436,7 +441,7 @@ export function drawFlightChart(c,view,game){
   const point=t=>flightPoint(view,pitch,result,t)
   const elapsed=game.t-impactTime(pitch)
   const end=flightEnd(result)
-  if(!result.fair||grounder(result)){
+  if(!result.fair||grounder(result)||result.infieldEnd!=null){
     const opacity=clamp((elapsed-.16)/.13)
     const stop=end+(grounder(result)?(result.rollTime??.46):0)
     if(opacity>0)contactInset(c,view,result,Math.min(stop,displayTime(game)),point,

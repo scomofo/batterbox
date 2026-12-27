@@ -1,4 +1,5 @@
 import { FRONT, ZONE_HEIGHT, RAD, FPS, G, R, clamp, drag, lift, interpolate, groundSpeed } from './aero.js'
+import { infieldDepth, intercept, runnerTime } from './infield.js'
 
 // Flight is measured from contact. Chalk, bases and the wall are fixed to
 // the BACK tip of the plate, even when the hitter moves in the box.
@@ -9,6 +10,15 @@ const alongLine = p => (p.z + FRONT + Math.abs(p.x / 12)) / Math.SQRT2
 const fair = p => (p.z + FRONT - Math.abs(p.x / 12)) / Math.SQRT2 >= -R
 const fence = p => 398 - 68 * Math.min(1, Math.abs(fieldAngle(p)) / 45) ** 1.7
 const carry = (p, origin) => Math.hypot((p.x - origin.x) / 12, p.z - (origin.z ?? 0))
+
+// Share the piecewise flight and roll between the players, ball and charts.
+// The airborne clock stops at the first bounce. The play clock continues.
+export function playPosition(result, seconds) {
+  if (result.roll && seconds > result.flightTime) {
+    return result.roll(Math.min(result.rollTime, seconds - result.flightTime))
+  }
+  return result.flight(seconds)
+}
 
 // 3D contact gives the spin vector immediately after impact. Standard
 // contact has no friction impulse. Estimate its tilt from the horizontal
@@ -55,10 +65,10 @@ function groundPath(landing, vx, vy, vz, {exitMph, launchAngle}) {
   // Show through the base if the bounce changes the decision.
   const changed = fair(point) !== fair(landing)
   const rollTime = changed ? Math.max(.46, decision) : .46
-  return {roll, rollAngle, rollTime, point}
+  return {roll, rollAngle, rollTime, point, decision}
 }
 
-export function battedFlight(origin, contact, impact, canCatch) {
+export function battedFlight(origin, contact, impact, canCatch, model) {
   const {exitMph, launchAngle, sprayAngle} = contact
   const {spin, spinAxis:axis} = rotation(contact, impact)
   const dt = 1 / 120
@@ -103,7 +113,12 @@ export function battedFlight(origin, contact, impact, canCatch) {
   const path = {flight, flightTime:t, spin, spinAxis:axis, distance,
     wallTime:null, heightAtWall:null, clearsWall:false}
   let point = landing
-  if (boundary != null) {
+  const liner = model >= 5 && launchAngle < 10 && intercept(flight, 0, t, true)
+  if (liner && fair(flight(liner.time))) {
+    point = flight(liner.time)
+    path.catchTime = liner.time
+    path.fielding = {...liner, distance:carry(point,origin)}
+  } else if (boundary != null) {
     // Passing outside a foul pole stays foul even if the projected
     // trajectory would bend back into fair territory beyond the fence.
     point = flight(boundary)
@@ -119,6 +134,22 @@ export function battedFlight(origin, contact, impact, canCatch) {
     path.roll = ground.roll
     path.rollAngle = ground.rollAngle
     path.rollTime = ground.rollTime
+    if (model >= 5) {
+      const pickup = intercept(ground.roll, t, runnerTime, false)
+      const glove = pickup && ground.roll(pickup.time - t)
+      // Before first or third, a touch on the line makes the ball fair
+      // even if an untouched roller would eventually have drifted foul.
+      const early = pickup && pickup.time < t + ground.decision
+      if (pickup && fair(early ? glove : point)) {
+        path.rollTime = pickup.time - t
+        path.fielding = {...pickup, distance:carry(glove,origin)}
+        if (early) point = glove
+      } else if (fair(point)) {
+        // A ball through the infield stays visible until it reaches the
+        // grass beyond the middle infielders or the runner reaches first.
+        path.rollTime = crossing(0, runnerTime - t, s => fieldRange(ground.roll(s)) >= infieldDepth)
+      }
+    }
   } else {
     const glove = Math.min(launchAngle < 25 ? 4 : 5.5, height(flight(t/2)) * .9)
     const time = crossing(t/2, t, s => height(flight(s)) <= glove)
@@ -129,6 +160,9 @@ export function battedFlight(origin, contact, impact, canCatch) {
     }
   }
   path.fair = fair(point)
+  if (model >= 5 && path.fair && (path.fielding || path.roll)) {
+    path.infieldEnd = path.fielding?.time ?? t + path.rollTime
+  }
   path.fieldPoint = point
   path.fieldAngle = fieldAngle(point)
   path.wallDistance = path.fair ? fence(point) : null

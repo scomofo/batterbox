@@ -1,5 +1,6 @@
 import { AERO, BALL_RADIUS, FRONT, ZONE_HEIGHT, RAD, FPS, G, R, clamp, drag, lift, DT, interpolate, groundSpeed } from './aero.js'
 import { battedFlight } from './battedFlight.js'
+import { infield, runnerTime } from './infield.js'
 export { BALL_RADIUS, ZONE_HEIGHT, groundSpeed } from './aero.js'
 import { trackedPitch, savantPitch } from './statcast.js'
 import { crossingTime, positionBatter, reachCenter } from './box.js'
@@ -66,9 +67,9 @@ export function releasePoint(hand = 'R', armSlot = 55, stature = 1, fit) {
  */
 export function makePitch(options = {}) {
   const pitch=buildPitch(options)
-  // Model 4 uses spin-driven carry. Every recording stores the version.
+  // Model 5 checks the low flight and roll against each infielder.
   // Unversioned pre-model saves have a duration but no tracking metadata.
-  pitch.contactModel=options.contactModel??(options.duration!=null&&!options.trackId&&!options.savant?1:4)
+  pitch.contactModel=options.contactModel??(options.duration!=null&&!options.trackId&&!options.savant?1:5)
   // Animation is independent of the trajectory. Old recordings continue
   // to use their original windup if they lack these optional fields.
   if(options.delivery)pitch.delivery=options.delivery
@@ -224,7 +225,6 @@ function planarFlight(origin, exitMph, launchAngle, sprayAngle, legacy, impact) 
 
 // Approximate defensive coverage from standard fielder depths and angles.
 // These are training estimates, with no baserunners or team-specific shifts.
-const infield = [[55, 0], [100, -37], [138, -14], [138, 14], [100, 37]]
 const outfield = [[287, -31], [317, 0], [287, 31]]
 // Use the point of interception on the descent, not the projected
 // landing point, when deciding whether the nearest fielder can catch it.
@@ -243,6 +243,7 @@ function projectPlay(path, legacy) {
   if (clearsWall) return 'Home run'
   if (heightAtWall !== null && !legacy) return 'Double'
   if (path.catchTime != null) return launchAngle < 25 ? 'Lineout' : launchAngle < 55 ? 'Flyout' : 'Popout'
+  if (path.infieldEnd != null) return path.fielding?.firstTime < runnerTime ? 'Groundout' : 'Single'
   if (launchAngle < 10 && distance < 160) {
     const rollSpeed = groundSpeed(exitMph,launchAngle)
     const fielded = infield.some(([depth, direction]) => {
@@ -290,8 +291,8 @@ function projectPlay(path, legacy) {
   const relay = Math.hypot(pickup * Math.sin(sprayAngle * RAD) + third,
     pickup * Math.cos(sprayAngle * RAD) - third)
   const tagTime = flightTime + elapsed + .65 + .75 + .25 + relay / (74 * FPS)
-  const runnerTime = 270 / 27 + 1.15 // 27 ft/s plus acceleration and turns
-  return tagTime > runnerTime ? 'Triple' : 'Double'
+  const toThird = 270 / 27 + 1.15 // 27 ft/s plus acceleration and turns
+  return tagTime > toThird ? 'Triple' : 'Double'
 }
 
 function timingLabel(ms) {
@@ -430,12 +431,12 @@ export function evaluateSwing(pitch, swing) {
 function scoreContact(result, origin, contact, model, impact) {
   const {exitMph, launchAngle, sprayAngle, quality} = contact
   const legacy = !impact && (model ?? 1) === 1
-  const battedType = launchAngle < 10 ? 'Ground ball' : launchAngle < 25 ? 'Line drive'
-    : launchAngle < 55 ? 'Fly ball' : 'Pop-up'
   const path = model >= 4
-    ? battedFlight(origin, contact, impact, (p,t) => launchAngle >= 55 || reachable(p,t))
+    ? battedFlight(origin, contact, impact, (p,t) => launchAngle >= 55 || reachable(p,t), model)
     : planarFlight(origin, exitMph, launchAngle, sprayAngle, legacy, impact)
   const outcome = projectPlay({ ...path, exitMph, launchAngle, sprayAngle }, legacy)
+  const battedType = launchAngle < 10 && !(path.fielding && path.catchTime != null) ? 'Ground ball' : launchAngle < 25 ? 'Line drive'
+    : launchAngle < 55 ? 'Fly ball' : 'Pop-up'
   const fair = outcome !== 'Foul ball'
   const bases = { 'Home run': 4, Triple: 3, Double: 2, Single: 1 }[outcome] ?? 0
   const bearing = path.fieldAngle ?? sprayAngle

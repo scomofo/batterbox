@@ -71,7 +71,9 @@ test('a chopper meets the dirt continuously, skips and rolls without changing re
     const side=batter==='R'?1:-1
     assert.ok(side*(skip.x-bounce.x)>0 && side*(roll.x-skip.x)>0)
     assert.ok(bounce.d<skip.d && skip.d<roll.d && roll.r<skip.r)
-    assert.deepEqual(point(1),roll)
+    assert.ok(point(1).d>roll.d)
+    assert.deepEqual(point(r.rollTime+.5),point(r.rollTime))
+    assert.ok(Math.abs(point(r.rollTime).d-r.fielding.distance)<1e-6)
     assert.deepEqual(flightClock(r,end+.1,false),{time:end,finished:true})
   }
 })

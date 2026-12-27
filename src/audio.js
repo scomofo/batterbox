@@ -261,8 +261,9 @@ export class BallparkAudio {
     if (!sampled) this.sound(t, .083, depth * 1.5, 3050, 640, { noiseQ: .78, attack: .0004 })
   }
 
-  fieldCatch({distance, sprayAngle, fieldAngle}) {
+  fieldCatch({distance, sprayAngle, fieldAngle, fielding}) {
     if (!this.audible) return
+    distance = fielding?.distance ?? distance
     // A softer glove pop travels back from the fielder at the speed of sound.
     const t = this.context.currentTime + distance / 1125
     const level = .22 / (1 + distance / 125)

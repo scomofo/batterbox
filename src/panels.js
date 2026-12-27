@@ -10,6 +10,8 @@ import { pitchCue } from './tips.js'
 import { guide, lesson } from './guide.js'
 import { pitchPair, tunnelMarkup, movePlane } from './tunnel.js'
 import { trajectory } from './trajectory.js'
+import { SWING_LEAD, swingTiming, timingLabel } from './pitchTiming.js'
+import { runnerTime } from './infield.js'
 import { locations, pitchNames, profileSize, heights } from './practice.js'
 import baseball from './baseball.svg'
 import audioCredits from './audioCredits.html?raw'
@@ -125,7 +127,32 @@ function gameDetails(p){
         ['Spin axis',measured(row.spinAxis,'°')],['Arm angle',measured(row.arm,'°')]])+
       desc('Effective speed is Savant’s extension-adjusted value. At 1×, playback follows the fitted travel time. A dash means no measurement.'))
 }
-const timing=r=>r.swung?(r.timingMs===0?'On time':Math.abs(r.timingMs)+' ms '+(r.timingMs>0?'late':'early')):'Take'
+function historyTiming(record){
+  if(!record.swing)return 'Take'
+  const {label,speed}=swingTiming(record)
+  return label+(speed===1?'':speed?' · '+speed+'×':' · 1× reference')
+}
+function timingStrip(record){
+  const {speed,arrival,target,start,label}=swingTiming(record)
+  // Keep an early input and a cut after the ball passed in view.
+  const from=Math.min(0,start??0),to=Math.max(arrival,start??0)
+  const pct=t=>100*(t-from)/(to-from)+'%'
+  const time=t=>Math.round(t)+' ms'
+  const actual=start!=null?time(start):record.swing?'Unknown':'—'
+  return `<section class="swing-timing" aria-label="Swing timing">
+    <div><b>From release · ${speed?speed+'×':'1× reference'}</b><strong>${label}</strong></div>
+    <div class="swing-track" aria-hidden="true">
+      <i style="left:${pct(0)}"></i><i style="left:${pct(arrival)}"></i>
+      <i class="swing-target" style="left:${pct(target)}"></i>
+      ${start==null?'':`<i class="swing-start" style="left:${pct(start)}"></i>`}
+    </div>
+    <div class="swing-times">
+      <span><small><i class="swing-target"></i>Target start</small>${time(target)}</span>
+      <span><small>${start==null?'':'<i class="swing-start"></i>'}Your start</small>${actual}</span>
+      <span><small>Ball arrives</small>${time(arrival)}</span>
+    </div>
+  </section>`
+}
 const rosterTabs=view=>tabs(view,{roster:'Major leagues',aa:'Double-A',study:'Delivery study',seasons:'Game pitches'})
 const statTabs=view=>tabs(view,{stats:'Session',log:'Pitch history',progress:'Progress'})
 export class Panels {
@@ -441,14 +468,14 @@ export class Panels {
   log(){
     const recs=this.s.records
     return statTabs('log')+(!recs.length?desc('Your pitch history will appear here. Choose any past pitch to review it.'):
-      recs.map(({pitch,result:r,call},i)=>`<button class="row log" data-review="${i}"><span class="code">${i+1}</span><span><b class="${r.hit?'accent':''}">${esc(call||r.outcome)}</b><small>${pitchNames[pitch.id]} · ${pitch.mph} mph</small></span><small>${timing(r)}</small>${icon('right')}</button>`).reverse().join(''))
+      recs.map(({pitch,result:r,call},i)=>`<button class="row log" data-review="${i}"><span class="code">${i+1}</span><span><b class="${r.hit?'accent':''}">${esc(call||r.outcome)}</b><small>${pitchNames[pitch.id]} · ${pitch.mph} mph</small></span><small>${historyTiming(recs[i])}</small>${icon('right')}</button>`).reverse().join(''))
   }
   progress(){
     const {history,totals,records}=this.s
     const rows=[{totals,date:null},...history]
     const recent=records.filter(r=>r.result.swung).slice(-20)
     return statTabs('progress')+`<h3>Timing · Last 20 swings</h3>`+
-      (recent.length?`<div class="timing-bars">${recent.map(r=>`<span><b style="--off:${Math.min(100,Math.max(0,50+r.result.timingMs/2))}%;--color:${r.result.contact?'var(--accent)':'#f8a67d'}" title="${timing(r.result)}"></b></span>`).join('')}</div>`+desc('Above the line is late. Below it is early. Green dots show contact.'):desc('Swing at a pitch to see your timing chart.'))+
+      (recent.length?`<div class="timing-bars">${recent.map(r=>`<span><b style="--off:${Math.min(100,Math.max(0,50+r.result.timingMs/2))}%;--color:${r.result.contact?'var(--accent)':'#f8a67d'}" title="${timingLabel(r.result.timingMs)}"></b></span>`).join('')}</div>`+desc('All swings use the 1× clock for comparison. Above the line is late. Below it is early. Green dots show contact.'):desc('Swing at a pitch to see your timing chart.'))+
       `<h3>Session history</h3><div class="progress-line caps"><span>Session</span><span>Pitches</span><span>Hits</span><span>Contact</span><span>AVG</span></div>`+
       rows.map(({totals:t,date})=>`<div class="progress-line" tabindex="0"><span>${date?new Date(date).toLocaleDateString(undefined,{month:'short',day:'numeric'}):'Current'}</span><span>${t.pitches}</span><span>${t.hits}</span><span>${t.contactPct}%</span><span>${t.avg}</span></div>`).join('')+
       desc('Start a new session to archive these totals for comparison. History stays in this browser.')+(totals.pitches?action('new',icon('reset')+' New session'):'')
@@ -464,13 +491,15 @@ export class Panels {
     if(compare)this.pair=pitchPair(previous,p)
     return `<h3>#${this.index+1} · ${pitchNames[p.id]} · ${p.mph} mph</h3>
       <div class="verdict">${record.call||r.outcome}</div>`+
-      desc(esc(record.pitch.profile)+' · '+p.hand+'HP · '+esc(record.pitch.mode??'Hard')+' · '+timing(r)+' · '+r.description)+
+      desc(esc(record.pitch.profile)+' · '+p.hand+'HP · '+esc(record.pitch.mode??'Hard')+' · '+r.description)+
+      timingStrip(record)+
       (callPlan?desc(`Adaptive · ${callPlan.balls}–${callPlan.strikes} · ${esc(callPlan.reason)}`+(callPlan.spot?'':' · Your location setting')):'')+
       (work?desc(`${esc(work.role)} · Pitch ${work.number} · ${work.energy}% energy`+(work.loss>0?` · −${work.loss} mph`:'')):'')+
       (rhythm||delivery&&delivery!=='Signature'?desc(esc(delivery??'Signature')+' delivery'+(rhythm?' · Variable tempo':'')):'')+
       (record.pitch.boxIn||record.pitch.boxUp?desc('Batter’s box · '+boxSummary(record.pitch)):'')+
       (p.savant?action('repeatGame','Face this exact pitch again'):'')+
       trajectory(p,r)+
+      (r.fielding?.firstTime!=null?desc(`At first · Defense ${r.fielding.firstTime.toFixed(2)} s · Runner ${runnerTime.toFixed(2)} s`):'')+
       (r.heightAtWall!=null?desc(`At the ${Math.round(r.wallDistance)} ft fence, the ball was ${r.heightAtWall.toFixed(1)} ft high. The fence is ${r.wallHeight} ft high.`):'')+
       (r.contact?statGrid([['Exit velo',r.exitMph+' mph'],['Launch',r.launchAngle+'°'],[distanceLabel(r),playDistance(r)+' ft'],['Off bat',esc(sprayLabel(r.sprayAngle))]]):'')+
       impactDetail(record.result.impact??r.impact)+bendDetail(r.bendFt)+
@@ -488,6 +517,7 @@ export class Panels {
       link('log','All pitches')
   }
   controls(){
+    const speed=this.p.settings.speed
     const combos=[
       ['Start pitch','A / ✕','Enter'],['Swing','RT / R2','Space / click'],['Simple / Hard','LT / L2','D'],['Aim (Hard)','Left stick','Mouse / arrows'],['Path (Hard)','Right stick ↕','W / S'],
       ['Blind Mix','B / ○','B'],['Pitch strategy','X / □ → A / ×','Q'],['Pitch settings','X / □','P'],['Session stats','Y / △','T'],['Pitch history','—','H'],['Last pitch review','—','V'],['Center aim','—','X'],
@@ -496,7 +526,7 @@ export class Panels {
       ['Settings','Start','O'],['Controls','View','C'],['Mute / fullscreen','—','M / F'],['Navigate','D-pad','Tab / arrows'],['Select or back','A / B','Enter / Esc']]
     return `<div class="device">${icon('gamepad')}${this.connected?'Controller connected':'Keyboard ready · Press a gamepad button to connect'}</div>`+
       desc('Press Enter to start a pitch and Space to swing. Simple aims for you. Press D for Hard, then use the arrows to aim. Hold W to swing up or S to swing down. Press X to center the barrel.')+
-      desc('Start your swing about 120 ms before the ball arrives, or let it pass. On a touch screen, drag to aim and tap Swing.')+
+      desc(`At ${speed}×, start your swing about ${Math.round(SWING_LEAD*1000/speed)} ms before the ball arrives, or let it pass. On a touch screen, drag to aim and tap Swing.`)+
       `<div class="controls-list">${[['Action','Gamepad','Keyboard'],...combos].map(row=>`<div>${row.map(item=>`<span>${item}</span>`).join('')}</div>`).join('')}</div>`+
       desc('Use a standard Xbox or PlayStation controller in a compatible browser. Click once to allow audio. In menus, press up or down to move and left or right to adjust.')+
       link('guide',icon('book')+' Learn to read pitches')

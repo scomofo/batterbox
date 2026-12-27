@@ -1,5 +1,7 @@
 import { caught, directionLabel, fieldOffset, flightEnd, playDistance } from './flight.js'
 import { ZONE } from './physics.js'
+import { base, fielders, positionNames } from './infield.js'
+import { playPosition } from './battedFlight.js'
 
 const lime = '#c0fa37', amber = '#ffbd62', muted = '#b7c2d0', bg = '#101822'
 const round = n => Math.round(n * 10) / 10
@@ -15,7 +17,7 @@ function dot(x, y, color = lime) {
 }
 
 function location(target, inZone) {
-  const scale = Math.min(3.15, 45 / Math.abs(target.y))
+  const scale = Math.min(3.15, 45 / Math.abs(target.y), 62 / Math.abs(target.x))
   const w = ZONE.width * scale, h = ZONE.height * scale
   return `<g transform="translate(426 82)">
     <rect x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" stroke="${muted}" stroke-width="1.5" fill="#ffffff07"/>
@@ -23,6 +25,31 @@ function location(target, inZone) {
       `M${sign * w / 6} ${-h / 2}v${h} M${-w / 2} ${sign * h / 6}h${w}`).join(' ')}"/>
     ${dot(round(target.x * scale), round(-target.y * scale), inZone ? lime : '#ffcf4b')}
   </g>${text(426, 153, inZone ? 'In zone' : 'Out of zone')}`
+}
+
+// A fixed half pixel per foot keeps the bags, fielders and trace on one
+// scale, whether the play is made at the mound or past second base.
+function infieldMap(points, play, motion, id, label) {
+  const path = points.map(p => [round(p.across / 2), round(-p.forward / 2)])
+  const [x,y] = path.at(-1)
+  const b = round(base / 2)
+  const blue = '#98d6ff'
+  const defense = fielders.map(f => {
+    const sx = round(f.x / 2), sy = round(-f.z / 2)
+    const active = f.position === play?.position
+    return `<circle cx="${sx}" cy="${sy}" r="2.8" fill="${active ? blue : '#74839a'}"/>
+      ${active ? `<path d="M${sx} ${sy}L${x} ${y}" stroke="${blue}" stroke-width="2"/>` : ''}`
+  }).join('')
+  return `<g transform="translate(426 130)">
+    <path d="M0 0L-59 -59Q0 -108 59 -59Z" fill="#c0fa3710" stroke="#b7c2d096"/>
+    <path d="M0 0L-${b} -${b}L0 -${2*b}L${b} -${b}Z" fill="#fff1" stroke="#b7c2d096"/>
+    <path d="M-2 -${2*b}h4M-${b+2} -${b}h4M${b-2} -${b}h4" stroke="white" stroke-width="4"/>
+    ${defense}
+    ${play?.firstTime != null ? `<path d="M${x} ${y}L${b} -${b}" stroke="${blue}" stroke-dasharray="3 3" stroke-width="1.65"/>` : ''}
+    <path d="M${path.map(p => p.join(' ')).join(' ')}" fill="none" stroke="${lime}" stroke-width="2.4"/>
+    ${dot(x, y)}
+    ${motion ? marker(id, path) : ''}
+  </g>${text(426, 153, label)}`
 }
 
 function spray(angle, points, motion, id, label) {
@@ -103,13 +130,15 @@ export function trajectory(pitch, result) {
   const isCatch = caught(result)
   const airborne = hit ? flightEnd(result) : pitch.duration
   const rolling = !!result.roll
+  const play = result.fielding
+  const infield = result.infieldEnd != null
   const duration = airborne + (rolling ? result.rollTime ?? .46 : 0)
   const sample = hit ? result.flight : pitch.position
   const origin = hit ? sample(0) : pitch.target
   const label = hit ? directionLabel(result).replaceAll('<', '&lt;') : ''
   const points = Array.from({ length: 81 }, (_, i) => {
     const t = duration * (i / 80)
-    const p = rolling && t > airborne ? result.roll(t - airborne) : sample(t)
+    const p = hit ? playPosition(result, t) : sample(t)
     const distance = hit ? Math.hypot((p.x - origin.x) / 12, p.z - origin.z) : pitch.release.z - p.z
     return { distance, height: (p.y + 30) / 12, ...hit && fieldOffset(result, p, origin) }
   })
@@ -137,12 +166,13 @@ export function trajectory(pitch, result) {
   const carry = (isCatch || (hit && result.distance >= 10) ? playDistance(result)
     : rolling ? round(Math.hypot((bounce.x - origin.x) / 12, bounce.z - origin.z)) : round(end.distance)) + ' ft'
   const projected = isCatch || foul
-  const heading = isCatch ? 'Caught at ' + round(end.distance) + ' ft  ·  ' + round(end.height) + ' ft high'
+  const heading = play ? positionNames[play.position] + (isCatch ? ' · ' + round(end.distance) + ' ft out' : ' pickup')
+    : isCatch ? 'Caught at ' + round(end.distance) + ' ft  ·  ' + round(end.height) + ' ft high'
     : foul ? (end.forward < 0 ? 'Foul behind home' : end.across < 0 ? 'Foul · third-base side' : 'Foul · first-base side')
     : rolling ? 'Ground ball' : hit ? 'Ball flight' : 'Pitch flight'
   const time = !hit&&pitch.extension!=null ? Math.round(duration*1000)+' ms' : duration.toFixed(2)+' s'
   const description = isCatch
-    ? `Fielder catches a ball with a projected carry of ${carry} in ${time}, ${round(end.distance)} ft from home and ${round(end.height)} ft high`
+    ? `${play ? positionNames[play.position] : 'Fielder'} catches a ball with a projected carry of ${carry} in ${time}, ${round(end.distance)} ft from contact and ${round(end.height)} ft high`
     : rolling ? `${heading} bounced at ${carry}, traveled ${round(end.distance)} ft in ${time}`
     : foul ? `${heading} with a projected carry of ${carry} in ${time}`
     : `${heading} of ${carry} in ${time}`
@@ -167,7 +197,7 @@ export function trajectory(pitch, result) {
       <path d="M259 17a6 6 0 1 0 1.5-4M260 9v5h5" fill="none" stroke="${muted}" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6"/>
     </g>` : ''}
     <g pointer-events="none">${text(334, 23, time, 'end')}</g>
-    ${text(426, 23, label.includes('→') ? 'Spray → field' : hit ? 'Spray angle' : 'At the plate', 'middle', '#fff', 700)}
+    ${text(426, 23, infield ? (play?.firstTime != null ? 'Play at first' : 'Infield') : label.includes('→') ? 'Spray → field' : hit ? 'Spray angle' : 'At the plate', 'middle', '#fff', 700)}
     <path stroke="#ffffff1c" stroke-dasharray="3 4" d="${ticks.map(x => 'M' + x + ' 58V130').join(' ')} M18 60H332 M18 83H332 M18 106H332"/>
     <path d="M18 130H332" stroke="#ffffff4f"/>
     <path d="M${path} V130 H${points[0].x} Z" fill="url(#${id}-fade)"/>
@@ -182,7 +212,7 @@ export function trajectory(pitch, result) {
     <circle cx="${peak.x}" cy="${peak.y}" r="3.5" fill="${bg}" stroke="${color}" stroke-width="2"/>
     ${dot(end.x, end.y, color)}
     ${motion ? marker(id, points.map(p => [p.x, p.y])) : ''}
-    ${foul ? foulSpray(points, motion, id, label) : hit ? spray(result.sprayAngle, points, motion, id, label) : location(pitch.target, result.inZone)}
+    ${infield ? infieldMap(points, play, motion, id, label) : foul ? foulSpray(points, motion, id, label) : hit ? spray(result.sprayAngle, points, motion, id, label) : location(pitch.target, result.inZone)}
     ${inspect(points, duration, color)}
   </svg>`
 }

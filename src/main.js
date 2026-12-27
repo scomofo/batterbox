@@ -1,6 +1,6 @@
 import { drawLoad } from './loadFrames.js'
 import { drawFollow } from './followFrames.js'
-import { PitchTiming } from './pitchTiming.js'
+import { PitchTiming, SWING_LEAD, bannerTiming } from './pitchTiming.js'
 import { deliveryTime } from './delivery.js'
 import './style.css'
 import { Scene } from './scene.js'
@@ -8,6 +8,7 @@ import { Practice, pitchNames, barrel } from './practice.js'
 import { TRACKED } from './statcast.js'
 import { BP_COACH } from './roster.js'
 import { evaluateSwing, makePitch, makesContact } from './physics.js'
+import { fieldingLabel } from './infield.js'
 import { initJolt } from './jolt.js'
 import { sweepContact } from './sweep.js'
 import { SWEEP_WINDOW } from './barrelPath.js'
@@ -38,7 +39,7 @@ const panels=new Panels(practice,session,refresh,clearPlay,setVolume)
 panels.replay=replayPitch
 panels.canRecord=()=>recorder.supported
 let replay=null, replayUntil=0, playedSwing=false
-let impactAt,flightStarted,landedAt
+let impactAt,flightStarted,landedAt,fieldedAt
 let pitchTiming,pendingPitch=null
 let autoTimer, noticeTimer, releaseTime, released=false, lastVolume=80
 let keys=new Set()
@@ -186,7 +187,7 @@ function setPhase(live) {
     game.resolved=false
     game.connects=false
     game.resetAt=null
-    impactAt=flightStarted=landedAt=null
+    impactAt=flightStarted=landedAt=fieldedAt=null
   }
   hints()
   $('#actionText').textContent=live?'Swing':pendingPitch?'Retry Pitch':session.totals.pitches?'Next Pitch':'Start Pitch'
@@ -362,9 +363,10 @@ function updateContact(aim){
 }
 function swing(){
   if(!game.live || game.swing || replay || game.result)return
-  const t=timeAt(performance.now())
+  const now=performance.now()
+  const t=timeAt(now)
   if(t>impactTime(game.pitch)+.04)return
-  game.swing={time:t+.12,batter:settings.batter,batMph:settings.batMph}
+  game.swing={time:t+SWING_LEAD,triggerMs:now-releaseTime,batter:settings.batter,batMph:settings.batMph}
   if(settings.contactPhysics)game.swing.swept=true
   updateContact(barrel(game.pitch,settings.mode,game.aim,game.path))
   audio.swing()
@@ -409,7 +411,16 @@ function advanceFlight(now){
     if(caught(r))audio.fieldCatch(r)
     else if(grounder(r)&&r.distance<35)audio.dirtBounce(r)
   }
-  if(elapsed-landedAt<(r.rollTime??(offWall(r)?.65:r.distance>=35?.32:.46)))return
+  // The first frame beyond the pickup can be late on slow devices.
+  // Show the end of the play before the result replaces the chart.
+  if(r.infieldEnd!=null){
+    if(elapsed<r.infieldEnd)return
+    if(fieldedAt==null){
+      fieldedAt=elapsed
+      if(r.roll&&r.fielding)audio.fieldCatch(r)
+    }
+    if(elapsed-fieldedAt<.42)return
+  }else if(elapsed-landedAt<(r.rollTime??(offWall(r)?.65:r.distance>=35?.32:.46)))return
   flightStarted=now-elapsed*1000
   game.resetAt=game.t
   complete()
@@ -429,7 +440,7 @@ function complete(){
   const verdict=call||r.outcome
   const callText=ruling==='strike-three'?'Strike three':ruling==='ball-four'?'Ball four':
     ruling?(r.swung?'Strike · ':'')+'Count '+count.balls+'–'+count.strikes:''
-  const timing=r.swung?(r.timing+' · '+Math.abs(r.timingMs)+' ms'+(r.timingMs===0||Math.abs(r.timingMs)>35?'':r.timingMs<0?' early':' late')):r.description
+  const timing=bannerTiming(record)
   const detail=r.swung&&!r.fair?r.description:''
   const wall=r.heightAtWall!=null
     ?(r.clearsWall?`Cleared the ${Math.round(r.wallDistance)} ft fence by ${(r.heightAtWall-r.wallHeight).toFixed(1)} ft`
@@ -440,6 +451,7 @@ function complete(){
     <p>${timing}${detail?' · '+detail:''}</p>
     ${r.contact?`<div class="contact">${metric('Exit velo',r.exitMph+' mph')}${metric('Launch',r.launchAngle+'°')}${metric(distanceLabel(r),playDistance(r)+' ft')}</div>`:''}
     ${wall?`<p class="wall-read">${wall}</p>`:''}
+    ${r.fielding?`<p class="wall-read">${fieldingLabel(r)}</p>`:''}
     <p class="reveal">${pitchNames[pitch.id]} · ${pitch.mph} mph · ${pitch.savant&&pitch.savant.spin==null?'Spin unavailable':number(pitch.rpm)+' rpm'}</p>
     ${game.settings.camera==='Calibrated'||pitch.trackId||pitch.savant?`<p class="arrival">${pitch.plateMph.toFixed(1)} mph at plate · ${Math.round(pitch.duration*1000)} ms flight</p>`:''}
     <button id="review">${icon('pulse')} Flight &amp; replay ${icon('right')}</button>`
@@ -489,7 +501,7 @@ function frame(now){
           const aim=barrel(game.pitch,'Hard',game.aim,game.path)
           if(aim.x!==cut.x||aim.y!==cut.y||aim.attack!==cut.attack)updateContact(aim)
         }
-        if(replay&&game.swing&&!playedSwing&&game.t>=game.swing.time-.12){
+        if(replay&&game.swing&&!playedSwing&&game.t>=game.swing.time-SWING_LEAD){
           playedSwing=true
           audio.swing()
         }

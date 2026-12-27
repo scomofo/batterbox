@@ -131,7 +131,8 @@ test('Simple can drive a fastball out with timing, Hard can lift it with aim or 
   })
   assert.equal(simple(-20).battedType, 'Ground ball')
   assert.equal(simple(0).battedType, 'Line drive')
-  assert.equal(hard(1, 0).battedType, 'Ground ball')
+  assert.equal(hard(1, 0).outcome, 'Lineout')
+  assert.equal(hard(2, 0).battedType, 'Ground ball')
   assert.ok(hard(0, -1).launchAngle < hard(0, 0).launchAngle)
   for (const r of [simple(12), hard(-1, 0), hard(0, .45)]) {
     assert.equal(r.outcome, 'Home run')
@@ -204,7 +205,7 @@ test('a grounder between second and third and a ball down the left line are fair
   const line = evaluateSwing(p, { time: p.duration - .060 })
   assert.equal(line.sprayAngle, -45)
   assert.ok(line.fair)
-  const outside = evaluateSwing(p, { time: p.duration - .061 })
+  const outside = evaluateSwing(p, { time: p.duration - .062 })
   assert.ok(outside.sprayAngle < -45)
   assert.equal(outside.outcome, 'Foul ball')
 })
