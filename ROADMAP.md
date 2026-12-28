@@ -1,0 +1,52 @@
+# BatterBox roadmap
+
+These proposed phases build toward a chance to win the World Series in one half-inning.
+
+## Phase 3 · Fielding
+
+Extend the infield diamond to show outfield routes, wall rebounds and relay throws. Let hitters replay a drive into the gap and see where a defender reached it. Check that the live play, review and replay agree on the catch or pickup point and the time the throw arrived.
+
+## Phase 4 · Hitting development
+
+Turn a missed pitch into a five-swing drill. Repeat the same release and movement, compare the first swing with the next four, then resume the hidden sequence. Show contact rate, median timing error and where the barrel passed the ball. Keep drill attempts separate from matchup stats.
+
+## Phase 5 · Situational play
+
+Add a scoreboard and runners who advance on hits, walks, tag-ups and pitches in the dirt. Start with a runner on third and one out. Let the hitter see why a run counted or why a third-out force erased it. Test close plays at home, double plays and walk-offs before adding historical scenarios.
+
+## Phase 6 · Major Moments
+
+### First challenge — Win Game 7 in the bottom of the 10th
+
+Toronto hosts Los Angeles at Rogers Centre on November 1, 2025. The World Series is tied 3–3. Start the half-inning **tied 4–4, bases empty, nobody out, 0–0 count**. Postseason extra innings have no automatic runner.
+
+Use original, generic player models. Lead off left-handed for Toronto against a right-hander who opens with a 91.5 mph cutter. The next two hitters bat right-handed. Hide pitch types until review. Your swings and takes determine the count, and the defense reacts to your contact.
+
+- **Recorded pitches** come from the [MLB Game 7 play-by-play](https://statsapi.mlb.com/api/v1/game/813024/playByPlay). The three plate appearances contain 3, 7 and 3 pitches. Check all 13 paths, especially the low 91.8 mph splitter in the second matchup.
+- **Your inning** follows the recorded sequence while the game state matches. Once the count, outs or runners diverge, label subsequent pitches as simulated and use the pitcher’s repertoire. Save the branch for replay.
+- **Score the winning run** to take the series. Three outs with the score tied send the game to the 11th and end the attempt. Offer a retry from the original state.
+
+After the attempt, show **What happened in 2025** beside **Your result**. Toronto went down in order on a groundout, a strikeout and a flyout. Los Angeles won 5–4 in 11 innings.
+
+<details>
+<summary>Recorded sequence for testing and postgame review</summary>
+
+The count is shown before each pitch. Keep this sequence hidden during play.
+
+| Out count | Pitch | Count | Type | mph | Recorded result |
+| --- | --- | --- | --- | ---: | --- |
+| 0 | 1 | 0–0 | Cutter | 91.5 | Called strike |
+| 0 | 2 | 0–1 | Splitter | 91.3 | Swinging strike |
+| 0 | 3 | 0–2 | Splitter | 92.1 | Groundout |
+| 1 | 4 | 0–0 | Splitter | 90.4 | Ball |
+| 1 | 5 | 1–0 | Splitter | 91.8 | Ball |
+| 1 | 6 | 2–0 | Curveball | 78.8 | Ball |
+| 1 | 7 | 3–0 | Cutter | 90.7 | Called strike |
+| 1 | 8 | 3–1 | Splitter | 90.6 | Called strike |
+| 1 | 9 | 3–2 | Splitter | 91.0 | Foul |
+| 1 | 10 | 3–2 | Splitter | 92.2 | Swinging strikeout, blocked |
+| 2 | 11 | 0–0 | Four-seam fastball | 97.2 | Foul |
+| 2 | 12 | 0–1 | Splitter | 92.1 | Ball |
+| 2 | 13 | 1–1 | Four-seam fastball | 97.1 | Flyout |
+
+</details>

@@ -38,7 +38,7 @@ function panel(t,r){
       +.65*dart*bell(dart)+.07*Math.cos(8*a+.28*t)
       -.24*bell(1.24*(dart-1.23))+.12*bell(1.14*(dart-2.19))
     const radius=r+fold*free
-    return {t:t+free*skew,x:x*radius,y:y*radius,yoke,
+    return {t:t+free*skew,x:x*radius,y:y*radius,yoke,loose:ease((t-.25)/6.6),
       tint:t>7.33?.48:t===-.73?.89:1+.57*free*fold}
   })
 }
@@ -48,11 +48,21 @@ const piping=[
   [panel(6.04,3.32),panel(7.06,3.29),navy],
   [panel(7.07,3.28),panel(7.26,3.29),bone]
 ]
-function jersey(m,shoulder,upper,x,y,chest,coach){
+function jersey(m,shoulder,upper,x,y,p,gloved){
+  const {chest,coach}=p
   const at=frame(shoulder,upper,x,y)
+  // The glove reaches out at plant, well before the throwing arm
+  // accelerates. Let each opening trail its arm and settle separately.
+  const time=gloved?p.t-p.plant:p.armTime
+  const lag=(gloved?.62:p.armRate)*(ease((time+.106)/.108)
+    -1.4*ease((time-.002)/.116)+.4*ease((time-.118)/.169))
+  const drift=add(pt(0,-.18,-.34*lag),upper,-.23*lag)
   function sew(u,row){
     const s=row[Math.round(u*segments)]
     const q=lerp(at(s.t,s.x,s.y),chest,s.yoke)
+    q.x+=s.loose*drift.x
+    q.y+=s.loose*drift.y
+    q.z+=s.loose*drift.z
     q.tint=s.tint
     q.uv=[3+u,s.t*.095]
     return q
@@ -91,7 +101,7 @@ const profile=limbRings.map(([t,r,s],i)=>{
 function arm(m,shoulder,elbow,wrist,p,gloved){
   const upper=unit(sub(elbow,shoulder)),lower=unit(sub(wrist,elbow))
   const [inside,side]=basis(upper,lower)
-  jersey(m,shoulder,upper,inside,side,p.chest,p.coach)
+  jersey(m,shoulder,upper,inside,side,p,gloved)
   const angle=Math.acos(Math.max(-1,Math.min(1,dot(upper,lower))))
   const flex=ease((angle-.52)/1.88),tan=Math.tan(angle*.5)
   const planes=profile.map(({turn})=>{

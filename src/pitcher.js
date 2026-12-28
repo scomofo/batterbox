@@ -1,4 +1,5 @@
 import { pitchingSole as sole } from './cleats.js'
+import { groundShadow } from './groundShadow.js'
 import { releasePoint as physicalRelease, RUBBER_TO_FRONT, MOUND_HEIGHT } from './physics.js'
 import { Mesh,pt,add,cross,unit,sub,lerp,basis,mul,dot } from './mesh.js'
 import { rotation, SPIN_UP } from './leather.js'
@@ -28,46 +29,35 @@ export function moundPoint({x,y,depth,releaseZ,scale,side,eye},p){
   return {x:x+side*p.x*k,y:y-eye*scale+(eye-p.y)*k,k}
 }
 
-// Project the limbs onto the sloping dirt along the stadium light rays.
-// A single mask keeps overlapping shadows from stacking up. Work at
-// mound resolution so the cost is independent of the game window size.
-let cast
+// The lamp bank casts up the slope. The lower sunset rays run down
+// toward home and fade out on the grass beyond the mound. Directions
+// match the key and rim lights in moundLight, in stadium coordinates.
 function castShadow(c,p,lens){
-  if(!cast){
-    const canvas=document.createElement('canvas')
-    canvas.width=320
-    canvas.height=72
-    cast=canvas.getContext('2d')
-  }
-  const k=2/lens.scale
-  cast.clearRect(0,0,320,72)
-  cast.strokeStyle='#170c1b'
-  cast.lineCap='round'
-  cast.lineJoin='round'
-  function section(radius,...points){
-    cast.lineWidth=radius*3.55
-    cast.beginPath()
-    for(const q of points){
-      const t=Math.max(0,(q.y+.07*q.z)/(.70+.38*.07))
-      const z=q.z-.38*t
-      const a=moundPoint(lens,pt(q.x+lens.side*.60*t,-.07*z,z))
-      cast.lineTo(100+(a.x-lens.x)*k,23+(a.y-lens.y)*k)
+  const parts=[
+    [2.8,p.driveAnkle,p.driveKnee,p.driveHip],[2.8,p.leadAnkle,p.leadKnee,p.leadHip],
+    [6.8,p.hip,p.chest],[4.2,p.chest,p.head],
+    [2.15,p.wrist,p.elbow,p.shoulder,p.gloveShoulder,p.gloveElbow,p.glove]
+  ]
+  function cast(x,y,z,fadeAt=Infinity){
+    return q=>{
+      // Intersect the ray with the seven percent grade, clamping it
+      // to the flat rubber and the field ten inches below the rubber.
+      const t=Math.max(0,Math.max(q.y/y,Math.min((q.y+10)/y,(q.y+.07*q.z)/(y-.07*z))))
+      const a=moundPoint(lens,pt(q.x+lens.side*x*t,q.y-y*t,q.z+z*t))
+      a.edge=(.55+.056*y*t)*a.k
+      a.faded=a.x>=fadeAt
+      return a
     }
-    cast.stroke()
   }
-  for(const leg of ['drive','lead'])section(2.5,p[leg+'Ankle'],p[leg+'Knee'],p[leg+'Hip'])
-  section(4.6,p.hip,p.chest)
-  section(2.8,p.chest,p.head)
-  section(1.9,p.wrist,p.elbow,p.shoulder,p.gloveShoulder,p.gloveElbow,p.glove)
-  cast.save()
-  cast.filter='blur(2.6px)'
-  cast.globalCompositeOperation='copy'
-  cast.drawImage(cast.canvas,0,0)
-  cast.restore()
-  c.save()
-  c.globalAlpha*=.32
-  c.drawImage(cast.canvas,lens.x-100/k,lens.y-23/k,320/k,72/k)
-  c.restore()
+  groundShadow(c,parts,cast(.60,.70,-.38),.36,'#281221',.31)
+  if(lens.fast)return
+  if(lens.night)return groundShadow(c,parts,cast(.60,.58,.55),.36,'#0b1831',.29)
+  const fadeAt=lens.x+125*lens.scale
+  const ink=c.createLinearGradient(lens.x,lens.y,fadeAt,lens.y)
+  ink.addColorStop(0,'#0c1633')
+  ink.addColorStop(.38,'#151530b5')
+  ink.addColorStop(1,'#15153000')
+  groundShadow(c,parts,cast(.7,.28,.66,fadeAt),.36,ink,.23)
 }
 
 const footprints=[
@@ -250,7 +240,8 @@ export function pitcherFrame(view,game,now,pan=0){
       p.releaseZ+(start.z-pos.z)*12/stature)
   }
   p.handDetail=!grip&&origin.r>=8
-  const lens={x:x-pan,y:rubber,scale,side,depth,eye,releaseZ:p.releaseZ}
+  const lens={x:x-pan,y:rubber,scale,side,depth,eye,releaseZ:p.releaseZ,
+    night:game.settings?.lights==='Floodlights',fast:!!game.fast}
   return {p,lens,aim}
 }
 
@@ -258,7 +249,7 @@ let mesh
 export function drawPitcher(c,view,game,now,pan){
   const {p,lens,aim}=pitcherFrame(view,game,now,pan)
   shadows(c,p,lens)
-  if(!view.drawFollow?.(c,p,lens,aim)){
+  if(!view.drawFollow?.(c,p,lens,aim,game.pitch)){
     mesh??=new Mesh()
     renderMound(c,buildPitcher(mesh,p),lens)
   }

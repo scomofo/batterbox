@@ -26,6 +26,8 @@ function maple(c,bat,p,scale){
 
 export function drawHitter(c,view,game,now,bat){
   const p=hitterPose(game,now)
+  p.night=game.settings.lights==='Floodlights'
+  p.fast=game.fast
   const {center,scale,pan}=view
   c.save()
   c.translate(center.x-pan,center.y)
@@ -35,7 +37,7 @@ export function drawHitter(c,view,game,now,bat){
   c.imageSmoothingQuality='medium'
   // A short exposure in simulation time has the same length in replay.
   // Leave the pinned collision frame sharp for checking barrel position.
-  const previous=p.tau>-.12&&p.tau<.19&&Math.abs(p.sinceImpact)>.002
+  const previous=!game.fast&&p.tau>-.12&&p.tau<.19&&Math.abs(p.sinceImpact)>.002
     ?hitterPose({...game,t:game.t-.0034},now):null
   if(!view.drawLoad?.(c,game,scale,now)&&!drawPlayer3d(c,p,scale,previous))drawCanvasHitter(c,p,bat,scale)
   drawDust(c,p,scale)

@@ -4,13 +4,19 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { chromium } from 'playwright'
 
+const rate=Number(process.env.CPU_RATE??1)
+assert.ok(Number.isFinite(rate)&&rate>=1)
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined})
 try{
-  const html=await readFile(new URL('../dist/index.html',import.meta.url))
+  const html=await readFile(process.env.BUILD_PATH||new URL('../dist/index.html',import.meta.url))
   const url='http://localhost/batterbox/'
   const rows=[]
   for(const windup of [1.6,1,1.6,1]){
     const page=await browser.newPage({viewport:{width:1280,height:720}})
+    if(rate>1){
+      const session=await page.context().newCDPSession(page)
+      await session.send('Emulation.setCPUThrottlingRate',{rate})
+    }
     const errors=[]
     page.on('pageerror',e=>errors.push(e.message))
     await page.route(url,r=>r.fulfill({contentType:'text/html',body:html}))
@@ -34,4 +40,10 @@ try{
     await page.close()
   }
   console.table(rows)
+  function median(key){
+    const sorted=rows.map(row=>row[key]).sort((a,b)=>a-b)
+    const mid=sorted.length/2
+    return (sorted[mid-1]+sorted[mid])/2
+  }
+  console.log({cpuRate:rate,medianFrames:median('frames'),medianLongestGapMs:median('gapMs')})
 }finally{await browser.close()}

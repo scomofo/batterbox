@@ -4,6 +4,8 @@ import { hitterPose } from '../src/hitterPose.js'
 import { delivery } from '../src/delivery.js'
 import { sculptJersey } from '../src/sculptJersey.js'
 import { sculptUniform } from '../src/moundUniform.js'
+import { sculptArms as battingArms } from '../src/sculptArms.js'
+import { sculptArms as pitchingArms } from '../src/moundArms.js'
 import { Mesh, stride } from '../src/mesh.js'
 import { playerSurface } from '../src/playerSurface.js'
 import { applyInk } from '../src/moundScript.js'
@@ -65,5 +67,38 @@ test('breathing lifts both shirts without sliding the lettering or expanding the
       assert.equal(a[i+11],b[i+11])
     }
     assert.ok(lift>.12)
+  }
+})
+
+test('loose panels and sleeves trail the turn, rebound and replay without sliding the artwork',()=>{
+  // Hold the skeleton at contact or release to isolate cloth displacement.
+  const target={x:0,y:0},pitch={duration:.42,target}
+  const batter=hitterPose({settings:{batter:'R'},pitch,swing:{...target,time:.42},t:.42})
+  const pitcher=delivery(0)
+  const mesh=new Mesh()
+  for(const [sculpt,pose,limit] of [
+    [sculptJersey,batter,1.5],[sculptUniform,pitcher,1.5],
+    [battingArms,batter,.65],[pitchingArms,pitcher,.65],
+  ]){
+    function at(seconds){
+      mesh.clear()
+      sculpt(mesh,{...pose,t:seconds,tau:seconds,armTime:seconds})
+      return mesh.vertices.slice(0,mesh.count*stride)
+    }
+    const turn=at(0),next=at(.005),rebound=at(.14),rest=at(.5)
+    assert.deepEqual(at(0),turn,'scrubbing backward must reproduce the same surface')
+    let returning=0
+    for(let i=0;i<turn.length;i+=stride){
+      if(turn[i+9]!==0)continue // cloth only
+      for(const k of [10,11])assert.equal(turn[i+k],rest[i+k])
+      const distance=(a,b)=>Math.hypot(a[i]-b[i],a[i+1]-b[i+1],a[i+2]-b[i+2])
+      const motion=distance(turn,rest)
+      assert.ok(motion<limit&&distance(turn,next)<.12)
+      if(motion<.2)continue
+      let dot=0
+      for(let k=i;k<i+3;k++)dot+=(turn[k]-rest[k])*(rebound[k]-rest[k])
+      if(dot<0&&distance(rebound,rest)<motion)returning++
+    }
+    assert.ok(returning>100,'a broad area of fabric should rebound more softly than the initial pull')
   }
 })

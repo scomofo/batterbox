@@ -128,7 +128,7 @@ function channel(value){
   const x=Math.sqrt(Math.max(0,value))
   return 255*(x-.44*Math.max(0,x-.81))
 }
-function light(v,i,p,j,side,d,eye,detail){
+function light(v,i,p,j,side,d,eye,detail,night){
   const nx0=v[i+3],ny0=v[i+4],nz0=v[i+5]
   const facing=nz0+((eye-v[i+1])*ny0-v[i]*nx0)/d
   const s=facing<0?-1:1
@@ -149,7 +149,9 @@ function light(v,i,p,j,side,d,eye,detail){
   }
   const key=Math.max(0,-.60*nx+.70*ny+.38*nz)
   const sky=Math.max(0,.48+.52*ny)
-  const sun=Math.max(0,-.7*nx+.28*ny-.66*nz)
+  // The high outfield bank replaces the low sun at night. The key
+  // light keeps the same direction, so its depth pass serves both.
+  const rear=Math.max(0,night?-.60*nx+.58*ny-.55*nz:-.7*nx+.28*ny-.66*nz)
   const fill=Math.max(0,.68*nx+.53*ny+.5*nz)
   const edge=Math.max(0,1-Math.abs(facing)),rim=edge*edge
   const lit=key>0?visible(p[j],p[j+1],p[j+2]+(1.1-.62*key)*(detail?.08:1)):1
@@ -169,21 +171,27 @@ function light(v,i,p,j,side,d,eye,detail){
   const sheen=bank*gloss[mat]*reflect*scatter
   const spec=shine*gloss[mat]*lit*reflect*scatter
   // Thin skin around the fingers, cheeks and ears picks up warm bounce.
-  const skin=mat===1?r*(.039+.14*sun):0
+  const skin=mat===1?r*(.039+.14*rear):0
   const dirt=Math.min(1,Math.max(0,1-v[i+1]/13))
-  // The setting sun grazes the third-base edge. Keep the right edge
-  // blue from the lights along the upper deck. In the isolated grip
-  // study both edges stay soft so the fingertips and seams remain clear.
-  const amber=detail?0:rim*Math.max(0,-nx+.18*ny-.26*nz)
-  const warm=(rim*sun+.64*amber)*reflect*scatter,cool=rim*fill*reflect*scatter
+  // Keep a soft edge in the isolated grip study so the seams stay clear.
+  const grazing=detail?0:rim*Math.max(0,-nx+.18*ny-.26*nz)
+  const edgeLight=(rim*rear+.64*grazing)*reflect*scatter,cool=rim*fill*reflect*scatter
   const base=detail?.108:mat===1?.134:.059
-  const roof=detail?0:sky*.051
   // Warm bounce from the dirt beneath the bill and a cooler return from
   // the bank over first base keep the profile legible as the head turns.
   const bounce=detail?0:Math.max(0,.56*nz-.65*ny-.19*nx)
-  p[j+3]=channel(r*r*(base+.2*sky-roof+.94*direct+.19*fill+1.14*sun+.06*dirt+.095*bounce)+warm*1.22+cool*.087+spec+skin+.19*sheen)
-  p[j+4]=channel(g*g*(base+.29*sky-.5*roof+.8*direct+.27*fill+.54*sun+.048*bounce)+warm*.43+cool*.18+spec*.92+skin*.28+.31*sheen)
-  p[j+5]=channel(b*b*(base+.434*sky+.68*direct+.42*fill+.18*sun-.07*dirt+.032*bounce)+warm*.13+cool*.34+spec*.8+skin*.05+.59*sheen)
+  if(night){
+    // Less diffuse sky above the cap. Neutral white from the front
+    // keeps faces warm while the two banks light the silhouette blue.
+    p[j+3]=channel(r*r*(base+.081*sky+1.12*direct+.29*fill+.38*rear+.06*dirt+.105*bounce)+edgeLight*.29+cool*.18+spec+skin+.29*sheen)
+    p[j+4]=channel(g*g*(base+.125*sky+1.13*direct+.37*fill+.61*rear+.056*bounce)+edgeLight*.54+cool*.33+spec*1.04+skin*.28+.47*sheen)
+    p[j+5]=channel(b*b*(base+.205*sky+1.17*direct+.51*fill+1.04*rear+.036*bounce)+edgeLight*.99+cool*.62+spec*1.12+skin*.05+.77*sheen)
+  }else{
+    const roof=detail?0:sky*.051
+    p[j+3]=channel(r*r*(base+.2*sky-roof+.94*direct+.19*fill+1.14*rear+.06*dirt+.095*bounce)+edgeLight*1.22+cool*.087+spec+skin+.19*sheen)
+    p[j+4]=channel(g*g*(base+.29*sky-.5*roof+.8*direct+.27*fill+.54*rear+.048*bounce)+edgeLight*.43+cool*.18+spec*.92+skin*.28+.31*sheen)
+    p[j+5]=channel(b*b*(base+.434*sky+.68*direct+.42*fill+.18*rear-.07*dirt+.032*bounce)+edgeLight*.13+cool*.34+spec*.8+skin*.05+.59*sheen)
+  }
 }
 
 function cavity(distance,bias){
@@ -196,7 +204,7 @@ export function renderMound(c,mesh,lens){
   if(!count)return
   if(!projected||projected.length<count*6)projected=new Float32Array(v.length/stride*6)
   const p=projected
-  const {x,y,scale,side,depth:distance,eye,releaseZ,detail=false}=lens
+  const {x,y,scale,side,depth:distance,eye,releaseZ,detail=false,night=false}=lens
   const horizon=y-eye*scale
   shadowMap(mesh,p,side,detail)
   let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity
@@ -204,13 +212,14 @@ export function renderMound(c,mesh,lens){
     const i=k*stride,j=k*6
     const d=distance+releaseZ-v[i+2],units=scale*distance/d
     const sx=x+side*v[i]*units,sy=horizon+(eye-v[i+1])*units
-    light(v,i,p,j,side,d,eye,detail)
+    light(v,i,p,j,side,d,eye,detail,night)
     p[j]=sx;p[j+1]=sy;p[j+2]=v[i+2]*distance/d
     left=Math.min(left,sx);right=Math.max(right,sx)
     top=Math.min(top,sy);bottom=Math.max(bottom,sy)
   }
   // Keep the sample grid fixed relative to the field as the bounds move.
-  const ratio=Math.max(4/scale,2*(lens.dpi??globalThis.devicePixelRatio??1))
+  const dpi=lens.dpi??globalThis.devicePixelRatio??1
+  const ratio=lens.fast?Math.max(2.5/scale,1.25*dpi):Math.max(4/scale,2*dpi)
   left=Math.floor(left*ratio)/ratio;top=Math.floor(top*ratio)/ratio
   const dx=Math.ceil(right)-left,dy=Math.ceil(bottom)-top
   if(dx<=0||dy<=0)return

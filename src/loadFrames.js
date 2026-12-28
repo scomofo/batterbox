@@ -7,6 +7,8 @@ let worker, batch, sent, busy=false, disabled=false
 let previousTick,lateFrames=0,stalls=0,stance,idleFrame
 const loadStart=-.4,ready=-.51
 
+export const slowHitter=()=>lateFrames>=5||slowRenderer()
+
 // GPU work can finish well after drawImage returns. Measure cadence too,
 // so a backed-up compositor doesn't go undetected by the CPU draw timer.
 function needsCache(now){
@@ -19,7 +21,7 @@ function needsCache(now){
   // On a cold software renderer, waiting for five stalls can cost the
   // entire first windup. Start the worker after two long frames.
   if(stalls>=2)lateFrames=5
-  return lateFrames>=5||slowRenderer()
+  return slowHitter()
 }
 function clear(){
   idleFrame?.image.close()
@@ -36,11 +38,11 @@ function stop(){
   worker?.terminate()
 }
 function request(t,idleTime){
-  const {duration,pitch,batter,boxIn,boxUp,scale}=batch
+  const {duration,pitch,batter,boxIn,boxUp,scale,lights}=batch
   sent=batch
   busy=true
   const sight=t>0?pitch.position(t):null
-  worker.postMessage({t,duration,sight,batter,boxIn,boxUp,scale,idleTime})
+  worker.postMessage({t,duration,sight,batter,boxIn,boxUp,scale,lights,idleTime})
 }
 function next(){
   if(!batch?.queue.length||batch.paused||busy||disabled)return
@@ -70,8 +72,8 @@ async function init(){
         idleFrame=data
       }else if(usable&&data.t===ready){
         stance?.image.close()
-        const {batter,boxIn,boxUp,scale}=batch
-        stance={...data,batter,boxIn,boxUp,scale}
+        const {batter,boxIn,boxUp,scale,lights}=batch
+        stance={...data,batter,boxIn,boxUp,scale,lights}
       }else if(usable){
         batch.frames.get(data.t)?.image.close()
         batch.frames.set(data.t,data)
@@ -82,8 +84,8 @@ async function init(){
     next()
   }catch{stop()}
 }
-function sameBox(saved,{batter,boxIn,boxUp},scale){
-  return saved&&saved.scale===scale&&saved.batter===batter&&
+function sameBox(saved,{batter,boxIn,boxUp,lights},scale){
+  return saved&&saved.scale===scale&&saved.lights===lights&&saved.batter===batter&&
     saved.boxIn===boxIn&&saved.boxUp===boxUp
 }
 function matches(pitch,settings,scale){
@@ -131,8 +133,8 @@ function prepare(pitch,settings,scale){
       if(detail.length)queue.push(detail.shift())
     }
   }
-  const {batter,boxIn,boxUp}=settings
-  batch={queue,frames,duration,pitch,batter,boxIn,boxUp,scale}
+  const {batter,boxIn,boxUp,lights}=settings
+  batch={queue,frames,duration,pitch,batter,boxIn,boxUp,scale,lights}
   if(!worker)init()
   else next()
 }
@@ -144,7 +146,7 @@ function composite(c,{image,frame:{x0,y0,w,h,density}}){
 
 export function drawLoad(c,game,scale,now){
   if(disabled||!globalThis.OffscreenCanvas||!globalThis.Worker)return false
-  if(!needsCache(now)){
+  if(!needsCache(now)&&!game.fast){
     // Compile worker shaders after the first long frame. Only use the
     // prepared poses if the renderer continues to miss deadlines.
     if(stalls===1&&!worker&&(!game.pitch||game.t<ready))init()

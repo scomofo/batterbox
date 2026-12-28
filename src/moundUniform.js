@@ -56,6 +56,10 @@ function shirt(m,p){
   const arm=(shoulder,elbow)=>smooth((dot(spine,unit(sub(elbow,shoulder)))+.8)/1.15)
   const driveEase=ease(p.shoulder,p.driveHip),leadEase=ease(p.gloveShoulder,p.leadHip)
   const reach=arm(p.shoulder,p.elbow),tuck=arm(p.gloveShoulder,p.gloveElbow)
+  // The stride pulls loose cloth toward the braced leg before the
+  // throwing shoulder comes through. Let the tail stay in the belt.
+  const plant=p.t-p.plant
+  const brace=smooth((plant+.23)/.23)-smooth(plant/.16)
   // Soft contact shade follows the glove as it moves off the chest.
   const shadow=(q,center,sq)=>Math.min(1,sq/((q.x-center.x)**2+(q.y-center.y)**2+(q.z-center.z)**2+.01))
   const rows=cut.map(([d,w,r])=>{
@@ -66,22 +70,25 @@ function shirt(m,p){
     const band=smooth(d/5)*smooth((16.5-d)/6)
     const inhale=(p.breath??0)*band
     const time=p.t-.048*f
-    const lag=(p.coach?.52:1)*band*(smooth((time+.13)/.117)
+    const turn=(p.coach?.52:1)*(smooth((time+.13)/.117)
       -1.27*smooth((time+.006)/.128)+.27*smooth((time-.15)/.19))
+    const lag=turn*band
+    const ride=smooth((d-6)/6)*smooth((17-d)/3.5)*(.69*turn+.26*brace)
     const side=unit(add(lerp(shoulders,waist,weight),chestFront,.066*lag))
     const fore=unit(cross(side,cross(lerp(chestFront,beltFront,weight),side)))
     const local=frame(center,side,cross(fore,side),fore)
-    return {d,w,r,local,inhale,lag,collar:clamp((4.7-d)/8.87)**1.24,
+    return {d,w,r,local,inhale,lag,ride,collar:clamp((4.7-d)/8.87)**1.24,
       slack:smooth((d-1)/5)*smooth((17.1-d)/1.55)}
   })
   // Gather at the tuck and form diagonal tension lines under the
   // extended arm. The placket and crest sample the same folds.
   function fit(i,s,f,pad=0){
-    const {d,w,r,local,inhale,lag,collar,slack}=rows[i]
+    const {d,w,r,local,inhale,lag,ride,collar,slack}=rows[i]
     const vee=collar*Math.max(0,f)**6
     const compression=mix(driveEase,leadEase,.5+.5*s)
     const raised=s*s*mix(reach,tuck,.5+.5*s)
     const tension=(twist-.41*lag)*s
+    const rise=ride*s*s*(1+.32*compression-.25*s-.2*raised)
     const pull=s*s*smooth((12-d)/6)
     // Bias fabric toward the loaded side as the shoulders rotate. Short
     // folds fan out below the armpit and gather on the compressed side.
@@ -95,18 +102,18 @@ function shirt(m,p){
       +.61*pull*fold(1.2*(d-6.7+1.9*s*s+tension))
       +.34*fold(1.21*(d-8.6+2.62*s-.4*tension))
       -.32*fold(1.43*(d-11.8-3.67*s+tension+1.1*flex+.38*inhale+.6*compression))
-      +.37*fold(1.6*(d-13.45+.4*f+1.28*s+.8*tension+.45*flex))
-      -.54*fold(1.84*(d-15.35-.9*s+.52*tension+.44*compression))
+      +.37*fold(1.6*(d-13.45+.4*f+1.28*s+.8*tension+.45*flex+.45*rise))
+      -.54*fold(1.84*(d-15.35-.9*s+.52*tension+.44*compression+.24*rise))
       +.116*smooth((d-7)/7)*sin(17*s-5*f+.68*d)
       +.061*sin(32*s+f*6+.29*d))
     // A diagonal pull from the raised sleeve meets the opposing folds
     // at the ribs. Carry it around to the back, fading near the placket.
     const sweep=d-8.9+6.1*s*s+1.8*raised-1.67*stretch*s
     const fan=slack*s*s*(.76*fold(sweep)-.49*fold(1.4*(sweep-1.92)))
-    const ripple=(wrinkles+fan)*(1.14+.47*compression-.22*inhale-.16*raised)
+    const ripple=(wrinkles+fan)*(1.14+.47*compression-.22*inhale-.16*raised)+.44*rise
     const pec=clamp(1-((d-2.55)/3.5)**2)*f*f
     const chest=pec*(.16+.43*clamp(1-7.4*(Math.abs(s)-.49)**2))
-    const q=local(s*(w+.13*inhale+ripple+pad)*(1+.09*f*f),-3.61*vee+.11*inhale+.48*raised*slack,
+    const q=local(s*(w+.13*inhale+ripple+pad)*(1+.09*f*f),-3.61*vee+.11*inhale+.48*raised*slack+rise,
       f*(r+(.16+.06*f)*inhale+ripple+pad)*(1+.145*s*s)+1.64*vee+chest)
     // Cavity shade at the placket, sleeve join and waistband.
     const stitch=clamp(1-9*Math.abs(Math.abs(s)*w-.62))

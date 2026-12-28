@@ -3,10 +3,11 @@
 // gloves and sleeves pass behind one another without swapping 2D layers.
 const lightSpace=`
 uniform float side;
+uniform bool night;
 vec3 stadiumKey(){return normalize(vec3(-.82*side,-1.,-.52));}
-vec3 stadiumSun(){return normalize(vec3(-1.*side,-.34,.85));}
+vec3 stadiumRim(){return normalize(vec3(-1.*side,night?-1.:-.34,.85));}
 vec3 shadowPoint(vec3 p,bool sunPass) {
-  vec3 k=sunPass?stadiumSun():stadiumKey(),r=normalize(cross(k,vec3(0,1,0)));
+  vec3 k=sunPass?stadiumRim():stadiumKey(),r=normalize(cross(k,vec3(0,1,0)));
   vec3 q=p-vec3(-32,-7,0);
   return vec3(dot(q,r),dot(q,cross(r,k)),-dot(q,k))/51.;
 }`
@@ -97,19 +98,27 @@ vec3 fibres(vec3 N,vec2 coord,vec2 slopes){
 vec3 park(vec3 ray) {
   float y=-ray.y;
   float az=atan(ray.z,ray.x*side);
-  float warm=pow(max(0.,dot(ray,normalize(vec3(-.93*side,-.27,1.)))),5.);
   float rim=.11+.035*cos(4.*az);
   float sky=smoothstep(rim-.038,rim+.14,y);
-  vec3 env=mix(vec3(.12,.22,.47),vec3(.45,.55,.96),smoothstep(.16,.80,y))*sky;
-  env+=vec3(1.,.31,.08)*(sky*warm*2.+.09*max(0.,-y));
-  env+=vec3(.37,.44,.88)*pow(max(0.,y),1.7);
-  env+=vec3(1.,.42,.21)*exp(-9.*abs(y-rim))*warm;
+  vec3 env;
+  if(night){
+    // Dark sky above the lamps, a little reflected clay below the bill.
+    env=mix(vec3(.048,.088,.19),vec3(.009,.016,.049),smoothstep(.16,.80,y))*sky;
+    env+=vec3(.062,.033,.024)*max(0.,-y);
+  }else{
+    float warm=pow(max(0.,dot(ray,normalize(vec3(-.93*side,-.27,1.)))),5.);
+    env=mix(vec3(.12,.22,.47),vec3(.45,.55,.96),smoothstep(.16,.80,y))*sky;
+    env+=vec3(1.,.31,.08)*(sky*warm*2.+.09*max(0.,-y));
+    env+=vec3(.37,.44,.88)*pow(max(0.,y),1.7);
+    env+=vec3(1.,.42,.21)*exp(-9.*abs(y-rim))*warm;
+  }
   float tier=exp(-47.*abs(y-rim));
   float bulbs=.38+.62*smoothstep(.0,.42,cos(az*59.));
   float rig=smoothstep(.77,.923,cos(az*4.+.36))*(1.-smoothstep(.06,.128,abs(y-.48)));
   float strip=exp(-24.*abs(y-.28))*smoothstep(.36,.92,cos(az*6.));
-  return env+vec3(1.2,.68,.36)*(tier*bulbs)+vec3(1.14,1.19,1.36)*
-    (rig*(2.7+bulbs)+strip*1.5);
+  vec3 seats=night?vec3(.55,.91,1.62):vec3(1.2,.68,.36);
+  vec3 lamps=night?vec3(1.25,1.47,1.85):vec3(1.14,1.19,1.36);
+  return env+seats*(tier*bulbs)+lamps*(rig*(2.7+bulbs)+strip*1.5);
 }
 void main(){
   vec3 eye=normalize(vec3(0,-16,-112)-world);
@@ -122,7 +131,7 @@ void main(){
   }
 
   vec3 light=stadiumKey();
-  vec3 sunset=stadiumSun();
+  vec3 back=stadiumRim();
   vec3 stands=normalize(vec3(.96*side,-.8,.58));
   float occ=occlusion(head,4.65,N)+occlusion(chest,7.3,N)+occlusion(waist,6.3,N)
     +occlusion(elbowA,2.45,N)+occlusion(elbowB,2.45,N)+occlusion(grip,2.4,N);
@@ -186,25 +195,26 @@ void main(){
   if(mat==1)alpha+=.074;
   float sky=clamp(.48-.67*N.y,0.,1.);
   float clay=clamp(.22+.72*N.y,0.,1.);
-  vec3 ambient=vec3(.058,.064,.088)+sky*vec3(.135,.232,.409)+clay*vec3(.145,.056,.029);
+  // Floodlights replace the sky fill with a neutral key and a cool rim.
+  // Reflected dirt and the warm light transmitted through skin remain.
+  vec3 ambient=night?vec3(.055,.063,.089)+sky*vec3(.067,.111,.181)+clay*vec3(.14,.07,.045)
+    :vec3(.058,.064,.088)+sky*vec3(.135,.232,.409)+clay*vec3(.145,.056,.029);
   float shadow=visibility(surfaceN,false)*(.52+.48*ao);
   float direct=.11+.89*visibility(surfaceN,true);
-  float key=max(0.,dot(light,N)),fill=max(0.,dot(N,stands)),sun=max(0.,dot(N,sunset));
-  vec3 white=vec3(1.11,.97,.90)*shadow;
-  vec3 blue=vec3(.31,.49,.86)*ao;
-  vec3 gold=vec3(2.16,.84,.27)*ao*direct;
-  vec3 diffuse=ambient*ao+white*key+gold*sun*sun+blue*fill;
+  float key=max(0.,dot(light,N)),fill=max(0.,dot(N,stands)),rear=max(0.,dot(N,back));
+  vec3 white=(night?vec3(1.24,1.25,1.29):vec3(1.11,.97,.90))*shadow;
+  vec3 blue=(night?vec3(.43,.59,.87):vec3(.31,.49,.86))*ao;
+  vec3 edge=(night?vec3(.66,1.06,1.85):vec3(2.16,.84,.27))*ao*direct;
+  vec3 diffuse=ambient*ao+white*key+edge*rear*rear+blue*fill;
   vec3 lit=fabric*fabric*diffuse*(1.-.44*f0);
   vec3 spec=white*reflection(eye,light,N,nv,alpha,f0)+
     blue*reflection(eye,stands,N,nv,alpha,f0)+
-    gold*reflection(eye,sunset,N,nv,alpha,f0);
+    edge*reflection(eye,back,N,nv,alpha,f0);
   lit+=spec*ao;
   // Soft light scattered by short fibres, especially at grazing angles.
   float rim=pow(1.-nv,2.);
   if(mat==0){
-    // Fibres return light along the silhouette. Keep the reflected
-    // bank cooler than the low sun, even on the blue away jersey.
-    lit+=rim*ao*(.014+.008*grain*knit)+rim*(sun*gold*.48+fill*blue*.44);
+    lit+=rim*ao*(.014+.008*grain*knit)+rim*(rear*edge*.48+fill*blue*.44);
   }
   if(mat==3||mat==4){
     float coat=.075+.63*rim*rim;
@@ -212,11 +222,10 @@ void main(){
   }
   if(mat==1){
     // The red wavelengths penetrate farther, softening the terminator.
-    float wrap=clamp((dot(N,sunset)+.38)/1.38,0.,1.);
+    float wrap=clamp((dot(N,back)+.38)/1.38,0.,1.);
     lit+=fabric.r*ao*(vec3(.18,.042,.014)*wrap*direct+vec3(.017,.009,.007));
-    // Sweaty skin picks up the row of lights along the shaded side
-    // and a narrow warm rim through the ears and arm.
-    lit+=rim*fabric.r*(gold*wrap*.27+blue*fill*.24);
+    // Sweaty skin picks up the row of lights along the shaded side.
+    lit+=rim*fabric.r*(edge*wrap*.27+blue*fill*.24);
     lit+=vec3(.22,.061,.028)*shadow*max(0.,.17+dot(N,light))*(1.-key)*fabric;
   }
   // Roll off the strongest lamps without clipping the white uniform.

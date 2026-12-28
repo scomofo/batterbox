@@ -1,4 +1,5 @@
 import { battingSole as sole } from './cleats.js'
+import { groundShadow } from './groundShadow.js'
 import {projectHitter,rearSpike} from './hitterPose.js'
 import {solePoint} from './sculptLegs.js'
 
@@ -17,54 +18,43 @@ const cuts=scatter(32,829)
 const grains=scatter(30,176)
 const motes=scatter(12,77)
 
-// Cast the silhouette away from the sunset. Draw a single mask at dirt
-// resolution so crossing limbs don't darken the same patch of clay twice.
-let shade
+// The high bank throws the shadow upfield, while the sun is almost
+// behind the player. Only reflect the rig. Both lights stay over the
+// third-base side of the park when the batter switches boxes.
 function castShadow(c,p){
-  if(!shade){
-    const canvas=document.createElement('canvas')
-    canvas.width=384
-    canvas.height=104
-    shade=canvas.getContext('2d')
-  }
   const w=p.world,dir=p.mirror?-1:1
-  function cast(q){
-    const height=rearSpike.y-q.y
-    return ground(q.x+height*.75*dir,q.z-height*.49)
+  const parts=[
+    [3.15,w.trailHeel,w.pivotKnee,w.trailHip],
+    [2.92,w.leadAnkle,w.leadKnee,w.leadHip],
+    [7.5,w.hip,w.chest],[4,w.leadShoulder,w.trailShoulder],[4.6,w.neck,w.head],
+    [2.31,w.trailShoulder,w.trailElbow,w.trailHand],
+    [2.31,w.leadShoulder,w.leadElbow,w.leadHand],[.86,w.knob,w.tip]
+  ]
+  function flood(q){
+    const h=Math.max(0,rearSpike.y-q.y)
+    const a=ground(q.x+dir*.82*h,q.z+.52*h)
+    a.edge=(.5+.042*h)*a.k
+    return a
   }
-  shade.setTransform(2,0,0,2,256,-14)
-  shade.clearRect(-128,7,192,52)
-  shade.fillStyle=shade.strokeStyle='#100c1a'
-  shade.lineCap='round'
-  function limb(path,r){
-    shade.beginPath()
-    for(const point of path){
-      const q=cast(point)
-      shade.lineTo(q.x,q.y)
-    }
-    shade.lineWidth=r*2
-    shade.stroke()
+  groundShadow(c,parts,flood,.54,'#24111a',.21)
+  if(p.fast)return
+  // The long sunset rays from the upper body pass behind the camera.
+  // Stop the projection beyond the visible dirt, well before the lens.
+  // Use the same foreshortening for the gradient as for the paths.
+  const flatten=.66
+  function sun(q){
+    const h=Math.max(0,rearSpike.y-q.y)
+    const reach=h/(p.night?1:.34)
+    const a=ground(q.x+dir*reach,Math.max(-60,q.z-.85*reach))
+    a.edge=(.28+.036*h)*a.k
+    a.faded=a.y>=62
+    return a
   }
-  limb([w.trailHeel,w.pivotKnee,w.trailHip],3.5)
-  limb([w.leadAnkle,w.leadKnee,w.leadHip],3.1)
-  limb([w.hip,w.chest],8.2)
-  limb([w.leadShoulder,w.trailShoulder],4)
-  limb([w.neck,w.head],5)
-  limb([w.trailShoulder,w.trailElbow,w.trailHand],2.6)
-  limb([w.leadShoulder,w.leadElbow,w.leadHand],2.6)
-  limb([w.knob,w.tip],1.16)
-  c.save()
-  c.globalAlpha*=.31
-  // Blur the small mask before enlarging it, keeping the cost independent
-  // of the game's display resolution.
-  shade.save()
-  shade.setTransform(1,0,0,1,0,0)
-  shade.filter='blur(3px)'
-  shade.globalCompositeOperation='copy'
-  shade.drawImage(shade.canvas,0,0)
-  shade.restore()
-  c.drawImage(shade.canvas,-128,7,192,52)
-  c.restore()
+  const ink=c.createLinearGradient(0,22/flatten,0,62/flatten)
+  ink.addColorStop(0,'#0f142b')
+  ink.addColorStop(.48,'#141329c0')
+  ink.addColorStop(1,'#14132900')
+  groundShadow(c,parts,sun,flatten,ink,.28)
 }
 
 function soft(c,x,y,rx,ry,color,opacity){

@@ -107,13 +107,10 @@ function scoreboard(pitch, result, record, credit) {
 }
 
 export class PitchRecorder {
-  constructor(fieldCanvas, stadiumElement, audio) {
+  constructor(fieldCanvas, lighting, audio) {
     this.field = fieldCanvas
     this.audio = audio
-    this.park = new Image()
-    const image = getComputedStyle(stadiumElement).backgroundImage
-    const url = image.match(/^url\(["']?(.*?)["']?\)$/)?.[1]
-    if (url) this.park.src = url
+    this.lighting = lighting
   }
 
   get supported() {
@@ -122,7 +119,7 @@ export class PitchRecorder {
 
   start() {
     this.cancel()
-    if (!this.supported || !this.park.naturalWidth) return false
+    if (!this.supported || !this.lighting.park.naturalWidth) return false
     const { width, height } = this.field
     if (!width || !height) return false
     // Even dimensions for hardware codecs. Keep the encoder below a megapixel.
@@ -187,7 +184,7 @@ export class PitchRecorder {
       clip.ratio = ratio
       const w = Math.round(Math.min(width, height * ratio))
       const h = Math.round(Math.min(height, width / ratio))
-      clip.park = backdrop(this.park, w, h, ratio < 0.95)
+      clip.park = backdrop(this.lighting.current, w, h, ratio < 0.95)
       clip.w=w
       clip.x = Math.floor((width - w) / 2)
       clip.y = Math.floor((height - h) / 2)

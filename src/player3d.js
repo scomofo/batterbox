@@ -89,9 +89,9 @@ export function makeRenderer(gl,maps=playerMaps()){
   // resolution for lettering, or supersample more if MSAA is unavailable.
   const oversample=gl.getContextAttributes()?.antialias?1.2:1.55
   const joints=['head','chest','waist','elbowA','elbowB','grip']
-  const surface=program(gl,playerVertex,playerFragment,['box','jersey','barrel','depth','detail','side',
+  const surface=program(gl,playerVertex,playerFragment,['box','jersey','barrel','depth','detail','side','night',
     'exposure','knobDelta','tipDelta',...joints])
-  const shadow=program(gl,depthVertex,depthFragment,['side','sunPass'])
+  const shadow=program(gl,depthVertex,depthFragment,['side','sunPass','night'])
   gl.useProgram(surface.handle)
   const anisotropic=gl.getExtension('EXT_texture_filter_anisotropic')
   for(const [index,name,map] of [[0,'jersey',maps[0]],[1,'barrel',maps[1]]]){
@@ -148,8 +148,8 @@ export function makeRenderer(gl,maps=playerMaps()){
   // The main WebGL canvas preserves its last draw. While a slow worker
   // starts, reuse only a planted stance from the same batter's box.
   // The destination context already applies the current camera scale.
-  draw.stance=(c,{batter,boxIn,boxUp})=>{
-    if(!last||gl.isContextLost())return false
+  draw.stance=(c,{batter,boxIn,boxUp,lights})=>{
+    if(!last||last.night!==(lights==='Floodlights')||gl.isContextLost())return false
     const p=last.pose
     return p.tau===-.12&&!p.lift&&!p.stride&&p.mirror===(batter==='L')&&
       p.boxIn===boxIn&&p.boxUp===boxUp&&composite(c,last)
@@ -158,8 +158,8 @@ export function makeRenderer(gl,maps=playerMaps()){
     if(gl.isContextLost())return false
     // While holding the finish, reuse the layer until the head turns
     // enough to move the tip of the visor by about half a pixel.
-    const side=p.mirror?-1:1
-    if(last&&side===last.side&&scale===last.scale&&p.tau===.51&&last.pose.tau===.51&&
+    const side=p.mirror?-1:1,night=!!p.night
+    if(last&&night===last.night&&side===last.side&&scale===last.scale&&p.tau===.51&&last.pose.tau===.51&&
       Math.hypot(p.look-last.pose.look,p.tilt-last.pose.tilt)*scale<.065&&
       p.head.y===last.pose.head.y&&p.boxIn===last.pose.boxIn&&p.boxUp===last.pose.boxUp)return composite(c,last)
     const start=performance.now()
@@ -167,7 +167,7 @@ export function makeRenderer(gl,maps=playerMaps()){
     // Supersample cloth and lettering as well as the silhouette. Drop
     // back to a smaller layer on browsers doing the rendering in software.
     const fine=c?Math.min(18,scale*Math.max(oversample,globalThis.devicePixelRatio||1)):scale
-    const density=slowFrames>=6&&p.tau!==0?Math.min(8,fine):fine
+    const density=(p.fast||slowFrames>=6)&&p.tau!==0?Math.min(8,fine):fine
     const pad=previous?Math.ceil(Math.min(4.5,Math.hypot(previous.tip.x-p.tip.x,previous.tip.y-p.tip.y))*density)+2:2
     const x0=Math.floor(m.left*density)-pad,y0=Math.floor(m.top*density)-pad
     const w=Math.ceil(m.right*density)-x0+pad,h=Math.ceil(m.bottom*density)-y0+pad
@@ -177,10 +177,11 @@ export function makeRenderer(gl,maps=playerMaps()){
     gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER,0,m.indices,0,m.elements)
     gl.useProgram(shadow.handle)
     gl.uniform1f(shadow.side,side)
+    gl.uniform1i(shadow.night,night)
     gl.bindFramebuffer(gl.FRAMEBUFFER,fbo)
     gl.clear(gl.DEPTH_BUFFER_BIT)
-    // The lamp bank and the low sun can light opposite sides of the
-    // hitter. Pack their depth views into a single atlas.
+    // The second view follows the low sun or the outfield light bank.
+    // Both shadow maps still fit in the same atlas.
     for(let pass=0;pass<2;pass++){
       gl.viewport(pass*shadowSize,0,shadowSize,shadowSize)
       gl.uniform1i(shadow.sunPass,pass)
@@ -189,6 +190,7 @@ export function makeRenderer(gl,maps=playerMaps()){
     gl.bindFramebuffer(gl.FRAMEBUFFER,null)
     gl.useProgram(surface.handle)
     gl.uniform1f(surface.side,side)
+    gl.uniform1i(surface.night,night)
     gl.uniform4f(surface.box,(x0+w*.5)/density,(y0+h*.5)/density,2*density/w,-2*density/h)
     const body=p.world
     const points=[body.head,body.chest,body.hip,body.leadElbow,body.trailElbow,body.leadHand]
@@ -220,7 +222,7 @@ export function makeRenderer(gl,maps=playerMaps()){
       gl.depthMask(true)
     }
     if(!c)return {x0,y0,w,h,density}
-    last={pose:p,scale,side,x0,y0,w,h,density}
+    last={pose:p,scale,side,night,x0,y0,w,h,density}
     composite(c,last)
     if(slowFrames<6){
       // A synchronous draw that lasts an entire fastball flight needs

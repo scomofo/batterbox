@@ -1,5 +1,7 @@
-import { drawLoad } from './loadFrames.js'
+import { drawLoad, slowHitter } from './loadFrames.js'
 import { drawFollow } from './followFrames.js'
+import { RenderQuality } from './renderQuality.js'
+import { ParkLighting } from './parkLight.js'
 import { PitchTiming, SWING_LEAD, bannerTiming } from './pitchTiming.js'
 import { deliveryTime } from './delivery.js'
 import './style.css'
@@ -28,8 +30,10 @@ const audio=new BallparkAudio()
 const scene=new Scene($('#field'))
 scene.drawLoad=drawLoad
 scene.drawFollow=drawFollow
-const recorder=new PitchRecorder($('#field'),$('.stadium'),audio)
+const lighting=new ParkLighting(scene.park)
+const recorder=new PitchRecorder($('#field'),lighting,audio)
 const settings=practice.settings
+const quality=new RenderQuality()
 const game={
   settings, playbackSpeed:1, live:false, pitch:null, result:null, swing:null, aim:{x:0,y:0}, path:0, t:-1,
   get pitchOptions(){return practice.pitchOptions},
@@ -148,6 +152,8 @@ function prepareContact(){
 }
 function refresh(){
   prepareContact()
+  lighting.set(settings.lights)
+  if(!game.live)game.fast=settings.graphics==='Performance'
   const pitch=practice.pitchOptions
   const blind=practice.blind
   showCamera()
@@ -264,6 +270,11 @@ function start(){
   const pitch=pendingPitch??practice.next(session)
   beginDelivery(pitch,pendingPitch?.display.retries??0)
 }
+function selectGraphics(){
+  const {display}=game.pitch
+  game.fast=quality.start(settings.graphics,display.retries,settings.bat&&settings.camera==='Plate'&&slowHitter())
+  display.graphics=game.fast?'Performance':'Detail'
+}
 function beginDelivery(pitch,retries){
   cancelAuto()
   pendingPitch=replay=null
@@ -275,6 +286,7 @@ function beginDelivery(pitch,retries){
   pitch.camera=settings.camera
   pitchTiming=new PitchTiming(pitch,settings.speed,retries)
   pitch.display=pitchTiming.display
+  selectGraphics()
   game.result=game.swing=game.record=null
   game.t=windupTime(-pitchDelay())
   if(settings.mode==='Simple'||(lastInput==='pad'&&!pad.moving)) game.aim={x:0,y:0}
@@ -314,6 +326,7 @@ function replayPitch(record,save){
   cancelAuto()
   audio.unlock()
   game.pitch=makePitch(record.pitch)
+  game.fast=settings.graphics==='Performance'
   game.settings={...settings,...boxPosition(record.pitch),mode:record.pitch.mode,batter:record.pitch.batter??settings.batter,
     camera:record.pitch.camera??settings.camera}
   game.swing=record.swing
@@ -375,6 +388,7 @@ function swing(){
 }
 function atPlate(now){
   const {pitch,swing}=game
+  if(!replay)quality.finish(settings.graphics,pitch.display)
   if(swing?.impact)pitch.hitTime=swing.impact.time
   const r=game.result=evaluateSwing(pitch,swing)
   if(!r.contact){
@@ -479,7 +493,9 @@ function aim(x,y){
 }
 let last=performance.now()
 function frame(now){
-  const dt=clamp((now-last)/1000,0,.08)
+  const gap=now-last
+  if(!game.live&&!activePanel()&&!document.hidden)quality.sample(gap)
+  const dt=clamp(gap/1000,0,.08)
   last=now
   pad.poll(now)
   if(!activePanel()){
@@ -494,6 +510,12 @@ function frame(now){
         else game.t=impactTime(game.pitch)+(now-flightStarted)/1000
       }else game.t=timeAt(now)
       if(game.live&&!game.result){
+        // A player may start before the first idle frame. Use the early
+        // gather to finish calibrating, then lock quality before the stride.
+        if(!replay&&!game.fast&&!quality.measured&&settings.graphics==='Auto'&&game.t<-.4){
+          quality.sample(gap)
+          selectGraphics()
+        }
         // Commit the path as the bat enters the hitting zone. Later
         // inputs cannot turn an already passed ball into contact.
         const cut=game.swing

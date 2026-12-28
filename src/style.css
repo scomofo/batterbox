@@ -41,7 +41,13 @@ svg { width:1.4rem; height:1.4rem; flex:none; }
 .stadium, .shade, canvas { position:absolute; inset:0; width:100%; height:100%; }
 .stadium {
   z-index:-3; background:#141c2a url('../generated_images/exec-26452af6-5c16-4204-bd79-27c64aac4be7.png') no-repeat 50% 55.2%;
-  background-size:max(100%,158vh) 100%;
+  --span:max(100%,158vh);
+  background-size:var(--span) 100%;
+  overflow:hidden;
+}
+.stadium canvas {
+  z-index:auto; width:var(--span); left:calc(50% + var(--park-pan,0px));
+  top:var(--park-top,0px); transform:translateX(-50%); pointer-events:none;
 }
 .shade {
   z-index:-2;
@@ -240,9 +246,9 @@ kbd { display:inline-grid; place-content:center; height:1.58rem; min-width:1.58r
 }
 @media(max-aspect-ratio:19/20){
   :root { --bottom:max(14px,env(safe-area-inset-bottom)); --side:2.85vw; }
-  .stadium { background-size:158vh 100%; background-position:center -9.4vh; background-color:#1c1720; }
+  .stadium { --span:158vh; --park-top:-9.4vh; background-position:center var(--park-top); background-color:#1c1720; }
   @supports (height:100dvh) {
-    .stadium { background-size:158dvh 100%; background-position:center -9.4dvh; }
+    .stadium { --span:158dvh; --park-top:-9.4dvh; }
   }
   .shade { background:linear-gradient(#0c152e6b,transparent 22%,transparent 65%,#0c111e 92%); }
   .hud { align-items:stretch; gap:2vw; }

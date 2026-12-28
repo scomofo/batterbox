@@ -1,10 +1,10 @@
 import {pt,add,sub,mul,cross,unit,lerp,stride,bindPart,placePart} from './mesh.js'
-import {moundPortrait} from './headRig.js'
+import {moundPortrait,placeEyes} from './headRig.js'
 
 const {cos,sin,PI}=Math
 const tau=2*PI,up=pt(0,1,0)
 const smooth=t=>t<0?0:t>1?1:t*t*(3-2*t)
-let face,gear,eyes
+let face,gear
 
 // Paint the eyelid crease, philtrum, lips and stubble on the neutral
 // portrait once. Keep the pigment attached to the skin during a blink.
@@ -38,7 +38,8 @@ function portrait(){
 // follows the upper spine even after the chest folds over the front leg.
 function skin(m,o,x,y,z,p,axis){
   face??=portrait()
-  const blink=p.blink??0
+  const blink=p.blink??0,time=p.t??-Infinity
+  const set=Math.max(p.sign??0,smooth((time+.84)/.45)*smooth((.62-time)/.48))
   const {vertices:bind,indices,count}=face
   const v=m.vertices,base=m.count
   if((base+count)*stride>v.length||m.elements+indices.length>m.indices.length)
@@ -46,7 +47,7 @@ function skin(m,o,x,y,z,p,axis){
   const nz=unit(cross(x,axis)),nx=cross(axis,nz)
   const neck=add(add(p.chest,axis,8.18),nz,.71)
   for(let i=0,j=base*stride;i<bind.length;i+=10,j+=stride){
-    const a=bind[i],b=bind[i+1]-blink*face.lids[i/10],c=bind[i+2]
+    const a=bind[i],b=bind[i+1]-blink*face.lids[i/10]-set*face.focus[i/10],c=bind[i+2]
     const l=bind[i+3],h=bind[i+4],f=bind[i+5]
     const t=bind[i+9],u=1-t
     const xx=u*x.x+t*nx.x,xy=u*x.y+t*nx.y,xz=u*x.z+t*nx.z
@@ -64,20 +65,6 @@ function skin(m,o,x,y,z,p,axis){
   for(let i=0;i<indices.length;i++)m.indices[m.elements+i]=base+indices[i]
   m.count+=count
   m.elements+=indices.length
-}
-
-function buildEyes(m){
-  const at=pt
-  // Recess the eyes beneath the brow. A small warm highlight catches
-  // the bank above the plate, without a white outline around the pupil.
-  for(const dir of [-1,1]){
-    m.ball(at(dir*1.21,.18,2.9),.523,.448,.59,'#b69c87','skin',null,10)
-    const x=dir*1.19
-    m.ball(at(x,.16,3.43),.219,.223,.081,'#2f1c16','skin',null,12)
-    m.ball(at(x,.16,3.47),.177,.177,.056,'#744427','skin',null,10)
-    m.ball(at(x,.16,3.501),.109,.112,.042,'#100d13','rubber',null,8)
-    m.ball(at(x-.064,.213,3.541),.04,.03,.019,'#ede9d8','skin',null,6)
-  }
 }
 
 function details(m,cap){
@@ -109,8 +96,9 @@ export function moundHead(m,p,cap){
   const top=cross(front,side)
   const origin=add(p.head,top,-.71)
   skin(m,origin,side,top,front,p,axis)
-  eyes??=bindPart(buildEyes)
-  placePart(m,eyes,add(origin,front,-.065*(p.blink??0)),side,top,front)
+  placeEyes(m,origin,side,mul(top,-1),front,{
+    eyeY:.085*(p.gripCheck??0)+.045*glance,blink:p.blink,
+  })
   gear??=bindPart(part=>details(part,cap))
   placePart(m,gear,origin,side,top,front)
 }

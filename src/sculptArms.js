@@ -26,7 +26,7 @@ const jerseyRings=[
 ]
 
 // Cut both sleeves once in shoulder space, including their trim and patch.
-// Only the attachment to the yoke depends on the current pose.
+// Cloth, piping and patch share a bend from the yoke to the cuff.
 function sleevePattern(lead){
   const shift=lead?1.7:0
   function point(a,t,r){
@@ -41,6 +41,7 @@ function sleevePattern(lead){
     // The top panel lies over the sloping shoulder, flattening into the yoke.
     const cap=ease((4.2-t)/4.9)
     p.flatten=cap*.19
+    p.loose=ease((t-.25)/6.2)
     p.tint=1+.62*free*(wrinkle+pinch)
     // Let the top of the sleeve continue across the deltoid onto the
     // yoke. A rounded cap alone forms a visible ball at the shoulder.
@@ -79,13 +80,21 @@ function sleevePattern(lead){
   return panels
 }
 const sleeves=[sleevePattern(false),sleevePattern(true)]
-function jerseySleeve(m,shoulder,upper,inside,side,lead,chest){
+function jerseySleeve(m,shoulder,upper,inside,side,lead,pose){
+  // The lead elbow clears first. The cuff trails the hands around the
+  // body, swings past the arm as it brakes, then hangs under gravity.
+  const time=pose.tau+(lead?.018:0)
+  const lag=ease((time+.1)/.109)-1.44*ease((time-.009)/.107)+.44*ease((time-.116)/.163)
+  const drift=add(pt(.33*lag*Math.sin(pose.turn),.18,-.33*lag*Math.cos(pose.turn)),upper,-.27*lag)
   for(const {cols,rows,at,color,wrap} of sleeves[+lead]){
     m.grid(cols,rows,(u,v)=>{
       const rest=at(u,v)
       const p=add(add(add(shoulder,upper,rest.x),inside,rest.y),side,rest.z)
       p.y+=rest.flatten*Math.max(0,shoulder.y-p.y)
-      const q=lerp(p,chest,rest.blend)
+      const q=lerp(p,pose.world.chest,rest.blend)
+      q.x+=rest.loose*drift.x
+      q.y+=rest.loose*drift.y
+      q.z+=rest.loose*drift.z
       q.tint=rest.tint
       q.uv=rest.uv
       return q
@@ -358,7 +367,7 @@ export function sculptArms(m,p){
     const side=unit(cross(upper,fore))
     const inside=cross(side,upper)
     limb(m,elbow,upper,fore,side,lead)
-    jerseySleeve(m,shoulder,upper,inside,side,lead,w.chest)
+    jerseySleeve(m,shoulder,upper,inside,side,lead,p)
     glove(m,p,lead,batAxis,fore)
   }
 }

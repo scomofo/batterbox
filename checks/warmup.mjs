@@ -12,6 +12,7 @@ try{
     if(pathname==='/')return route.fulfill({body:'<canvas></canvas>',contentType:'text/html'})
     const contentType='text/javascript'
     if(pathname==='/load.worker.js')return route.fulfill({contentType,body:'export default window.MockRenderer'})
+    if(pathname==='/follow.worker.js')return route.fulfill({contentType,body:'export default window.MockFollow'})
     if(!/^\/[A-Za-z0-9.]+\.js$/.test(pathname))return route.abort()
     return route.fulfill({contentType,path:fileURLToPath(new URL('../src'+pathname,import.meta.url))})
   })
@@ -72,13 +73,17 @@ try{
     game.pitch=makePitch({...pitchOptions,mph:97})
     const late=draw(.01,3600)&&used.at(-1)===-.51
     const swing=drawLoad(c,{...game,t:.2,swing:{time:.3}},6,3616)
+    settings.lights='Floodlights'
+    const staleLighting=draw(.02,3620)
+    delete settings.lights
     settings.batter='L'
     const mirrored=draw(.02,3632)
-    return {late,swing,mirrored,stance,before,paused,maxError:Math.max(...samples),next,
+    return {late,swing,mirrored,staleLighting,stance,before,paused,maxError:Math.max(...samples),next,
       total:new Set([...before.filter(t=>t<0&&t>-.51),...next]).size}
   })
   assert.ok(result.stance&&result.late)
   assert.equal(result.swing,false)
+  assert.equal(result.staleLighting,false)
   assert.equal(result.mirrored,false)
   assert.equal(result.before.filter(t=>t===-.51).length,1)
   assert.ok(result.maxError<=.08,'fresh load should stay within the renderer’s 80 ms tolerance')
@@ -88,4 +93,59 @@ try{
   assert.ok(result.before.every(t=>t>=0||!result.next.includes(t)))
   assert.equal(result.total,25)
   console.log('Cold load, stance reuse, flight pause and fresh ball tracking passed.')
+
+  const follow=await page.evaluate(async()=>{
+    const jobs=[],closed=[],used=[]
+    let worker
+    window.MockFollow=class {
+      constructor(){worker=this}
+      postMessage(job){jobs.push(structuredClone(job))}
+      finish(){
+        const {job,index}=jobs.shift()
+        const bitmap={job,close(){closed.push(job)}}
+        this.onmessage({data:{job,index,bitmap}})
+        return job
+      }
+    }
+    const {drawFollow}=await import('/followFrames.js')
+    const {pitcherFrame}=await import('/pitcher.js')
+    const {PitchView}=await import('/scene.js')
+    const {makePitch}=await import('/physics.js')
+    const view=Object.assign(new PitchView(),{w:1280,h:720,drawFollow})
+    const c={drawImage(image){used.push(image.job)}}
+    const settings={camera:'Plate',lights:'Sunset'}
+    const pitch=makePitch({mph:95,seed:.3})
+    const next=makePitch({mph:95,seed:.3,target:{x:6,y:8}})
+    function draw(pitch,t){
+      view.configure(settings,pitch)
+      const {p,lens,aim}=pitcherFrame(view,{pitch,t,settings},0)
+      return view.drawFollow(c,p,lens,aim,pitch)
+    }
+    draw(pitch,-1)
+    const initial=jobs.length
+    const first=jobs[0].pose
+    const live=pitcherFrame(view,{pitch,t:first.t,settings},0).p
+    draw(next,-1)
+    for(let i=0;i<initial;i++)worker.finish()
+    const discarded=closed.length
+    const current=worker.finish()
+    const release=draw(next,0),early=draw(next,first.t)
+    settings.lights='Floodlights'
+    const stale=draw(next,first.t)
+    draw(next,-1)
+    const invalidated=closed.includes(current)
+    const soft=makePitch({mph:55,seed:.3})
+    draw(soft,-1)
+    for(let i=0;i<20&&jobs.length;i++)worker.finish()
+    const softWhip=draw(soft,.099)
+    return {initial,discarded,release,early,stale,invalidated,current,used,softWhip,
+      matches:first.wrist.x===live.wrist.x&&first.departing.z===live.departing.z&&!first.holdingBall}
+  })
+  assert.ok(follow.initial>0&&follow.initial<=3)
+  assert.equal(follow.discarded,follow.initial)
+  assert.ok(!follow.release&&follow.early&&follow.matches)
+  assert.ok(!follow.stale&&follow.invalidated)
+  assert.equal(follow.softWhip,false)
+  assert.deepEqual(follow.used,[follow.current])
+  console.log('Pitcher cache follows the release and discards old pitches and lighting.')
 }finally{await browser.close()}

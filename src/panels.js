@@ -12,6 +12,7 @@ import { pitchPair, tunnelMarkup, movePlane } from './tunnel.js'
 import { trajectory } from './trajectory.js'
 import { SWING_LEAD, swingTiming, timingLabel } from './pitchTiming.js'
 import { runnerTime } from './infield.js'
+import { graphicsModes, lightModes } from './renderQuality.js'
 import { locations, pitchNames, profileSize, heights } from './practice.js'
 import baseball from './baseball.svg'
 import audioCredits from './audioCredits.html?raw'
@@ -411,6 +412,9 @@ export class Panels {
       select('batter','Batting side',s.batter,hands)+
       link('box',icon('feet')+' Batter’s box <small>'+boxSummary(s)+'</small>')+
       select('camera','Camera',s.camera,cameras)+labLink()+
+      select('graphics','Graphics',s.graphics,graphicsModes)+
+      select('lights','Stadium lights',s.lights,lightModes)+
+      desc('Auto adjusts before release. Performance reuses prepared poses and simplifies shadows. Detail keeps finer motion and shading. Pitch speed stays the same.')+
       (this.p.tracked||this.p.season?'':select('hand','Pitching hand',this.p.hand,hands))+
       strategyLink()+
       select('windup','Windup to release',s.windup,[[1,'1.0 s'],[1.6,'1.6 s'],[2,'2.0 s'],[2.5,'2.5 s']])+
@@ -506,7 +510,8 @@ export class Panels {
       flightStats(p)+
       (display?.retries>0?desc(`${Number(display.retries)} skipped attempt${display.retries===1?'':'s'} · Only this delivery counted.`):'')+
       (display?desc(`At ${Number(display.speed)}× the game drew ${Number(display.frames)} pitch frames. Longest gap was ${Number(display.gapMs)} ms.`+
-        (display.gapMs>40?' For smoother flight, turn off the hitter in Practice settings.':'')):'')+
+        (display.graphics==='Performance'?' Performance graphics were active.':
+          display.gapMs>55?' Try Performance in Practice settings for smoother flight.':'')):'')+
       (p.trackId?desc(`The fitted path covers ${p.release.z.toFixed(2)} ft from release to the front of the plate. MLB lists ${Math.round(p.plateTime*1000)} ms, apparently using a fixed starting distance. Arm slot is estimated.`):'')+
       (p.savant?gameDetails(p):statGrid([['Spin rate',number(p.rpm)],['Arm slot',p.armSlot+'°'],['Horizontal',signed(p.breakX)+'″'],['Vertical',signed(p.breakY)+'″']]))+
       (compare?tunnelMarkup(previous,p,this.pair):'')+
@@ -538,7 +543,7 @@ export class Panels {
     if(!key)return
     if(this.box)return this.box.update({[key]:el.value})
     const p=this.p
-    const v=['hand','size','batter','mode','camera','delivery','calling','fatigue'].includes(key)?el.value:Number(el.value)
+    const v=['hand','size','batter','mode','camera','delivery','calling','fatigue','graphics','lights'].includes(key)?el.value:Number(el.value)
     if(key in p.settings) p.settings[key]=v
     else if(key in p)p[key]=v
     else (p.tuning[p.id]??={})[key]=v
@@ -552,7 +557,7 @@ export class Panels {
     }
     if(this.view==='tune')this.breaks()
     if(this.view==='lab')this.previewLens()
-    if(!['volume','batMph','speed','windup'].includes(key)){
+    if(!['volume','batMph','speed','windup','graphics','lights'].includes(key)){
       const keepRetry=['screenWidth','eyeDistance','mode','camera'].includes(key)
       if(!keepRetry&&key!=='batter')p.prepare()
       this.clear({keepRetry})

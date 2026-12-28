@@ -4,6 +4,8 @@
 
 Practice batting in a desktop browser with a controller or keyboard. Time your swing against a BP coach, learn to pick up a slider, or face **26,248 pitches from real MLB games**. Review the ball’s path, your timing and the result of each swing. No installation or account required.
 
+See the [roadmap](ROADMAP.md) for planned fielding improvements, hitting drills, situational play and the first **Major Moments** challenge.
+
 [![A right-handed hitter tracks an incoming pitch from behind home plate in BatterBox](screenshots/batting.jpg)](https://scomofo.github.io/batterbox/)
 
 ## First at-bat
@@ -264,9 +266,21 @@ Each adjustable profile uses the same origin for every pitch in its mix. Adjusti
 
 ## Ball flight and rendering
 
+Press **O** to open Practice settings. **Stadium lights** switches between the warm **Sunset** view and **Floodlights** at night. The field, player highlights and shadows change together. Replays and saved videos use the selected lighting.
+
+| Graphics | How it draws a pitch |
+| --- | --- |
+| Auto | Checks for slow frames during the first windup and between pitches. Uses Performance after a rough delivery or a skipped pitch. Tries Detail again after three smooth pitches. |
+| Detail | Keeps both ground shadows, the finer pitcher rendering and the bat’s motion blur. |
+| Performance | Prepares the hitter’s stride during the windup, uses one ground shadow per player and allows nearby poses during the pitcher’s follow-through. |
+
+These options leave the pitch clock, swing timing and contact calculations unchanged. **Pitch review** reports how many times the game drew the incoming ball, the longest gap between frames and whether Performance was active.
+
 All three cameras use a 3D pitcher. The hips start down the slope while the shoulders stay closed. Watch the front knee bend on landing, then brace as the chest comes forward and the back knee folds. The simulator estimates joint motion from the delivery style and matches the ball to the throwing hand at release. **Behind home plate** uses WebGL 2 for the hitter and falls back to a 2D view of the same pose when necessary.
 
 Between pitches, the hitter glances down at the plate, shifts weight and resets the hands. The **Custom pitcher** and **BP Coach** lean in for a sign and check the grip inside the glove. During the stride, the lead heel reaches down the slope, the hips open ahead of the chest and the front knee braces through the follow-through. The players blink at different times and their jerseys rise and fall as they breathe. These gestures settle before the pitch reaches the hitting zone and give no clue to the next pitch in Blind Mix.
+
+Watch the sleeves and waist as each player turns. The cloth follows the rotation with a slight delay. The eyes track the action and the brows draw together as the delivery builds. The cleats cast tight contact shadows while the shadow edges soften farther from the ground.
 
 To compare deliveries, try a 95 mph **Custom pitcher** and the 60 mph **BP Coach**. The coach takes a shorter stride and keeps the rear cleat closer to the dirt. On softer throws the arm takes longer to finish across the body. The windup setting stretches the early gather and keeps the final 320 ms of these deliveries at the same pace.
 
@@ -348,6 +362,8 @@ node checks/swingtiming.mjs
 The infield check compares a shortstop catch, a pickup at third and a single through the gap across live play, review and replay. The swing timing check changes speed between pitches and verifies takes, early inputs, stance adjustments and saved timing.
 
 Run `node checks/skipped.mjs` after a build to force two missed 105.5 mph deliveries with two strikes, swing with a simulated controller, and check pitch order, workload and replay. Run `node checks/warmup.mjs` to check the hitter cache with a controlled worker. Use `node checks/cadence.mjs` to compare the first two pitches at real speed with the 1.6-second and 1-second windups.
+
+Run `node checks/graphics.mjs` to test lighting, saved preferences and the graphics mode recorded with a pitch. Set `GRAPHICS_OUT` to a folder to save screenshots. Run `CPU_RATE=3 node checks/cadence.mjs` to repeat the fastball check with Chromium CPU throttling. Set `BUILD_PATH` to compare a previous standalone HTML build on the same machine. Frame counts vary with hardware and system load.
 
 For a hardware check, open **Pitch lab** with the right stick, select the **105.5 mph** four-seamer at **1×** and take the first pitch. Open **Pitch review** to check the 357 ms flight time, frame count and longest gap. Repeat with **RT** or **R2** to check swing response. The automated tests simulate button presses.
 

@@ -204,7 +204,10 @@ export class Scene extends PitchView {
     const pan=fieldPan(this,game)
     if(pan!==this.pan){
       this.pan=pan
-      if(this.park)this.park.style.backgroundPositionX=pan?`calc(50% - ${pan}px)`:''
+      if(this.park){
+        this.park.style.backgroundPositionX=pan?`calc(50% - ${pan}px)`:''
+        this.park.style.setProperty('--park-pan',-pan+'px')
+      }
     }
     drawPitcher(c,this,game,now,pan)
     const follow=result?.contact&&!game.resolved

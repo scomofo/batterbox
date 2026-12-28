@@ -1,5 +1,5 @@
 import { pt,bindPart,placePart } from './mesh.js'
-import { skinHead } from './headRig.js'
+import { placeEyes, skinHead } from './headRig.js'
 
 const equipment=[]
 const tau = Math.PI*2
@@ -19,17 +19,8 @@ export function sculptHead(m,p){
   const at=(r,y,f)=>pt(head.x+r*z+x*(f*c-y*s),head.y+y*c+f*s,head.z-r*x+z*(f*c-y*s))
 
   skinHead(m,p,axes)
-  // Recess the cornea in the lid opening. The irises track slightly
-  // farther across the plate than the bill does.
-  const {eyeX,eyeY}=p,recess=.065*(p.blink??0)
+  placeEyes(m,head,side,down,front,p)
   for(const dir of [-1,1]){
-    const eye=1.21*dir
-    m.ball(at(eye,-.18,2.9-recess),.514,.45,.585,'#cdb7a1','skin',axes,16)
-    const iris=(dx,dy,f)=>at(eye+eyeX+dx,-.16+eyeY+dy,f-recess)
-    m.ball(iris(0,0,3.43),.213,.217,.068,'#2d1713','skin',axes,12)
-    m.ball(iris(0,0,3.46),.18,.18,.054,'#744427','skin',axes,10)
-    m.ball(iris(0,0,3.483),.112,.116,.048,'#100d13','rubber',axes,9)
-    m.ball(iris(-.064,-.051,3.529),.033,.026,.015,'#eee6d1','skin',axes,6)
     // Thin eye black laid along the cheekbone, tapering at both ends.
     const stripe=[[.82,.36,3.48],[1.2,.433,3.408],[1.65,.46,3.267],[1.93,.397,3.1]]
     m.grid(3,2,(u,v)=>{

@@ -103,13 +103,16 @@ export function sculptJersey(m,p) {
     const inhale=breath*chestBand
     const time=p.tau-.044*a
     const lag=smooth((time+.093)/.088)-1.35*smooth((time-.002)/.092)+.35*smooth((time-.102)/.168)
+    // The lead knee gathers a little slack before the swing. A pull
+    // travels down the side panels, rebounds and dies out at the tuck.
+    const ride=smooth((y-5)/6)*smooth((16.4-y)/3.4)*(.69*lag+.26*(p.lift??0))
     const angle=mix(p.turn,p.hips,smooth((a-.21)/.79))+chestBand*(bias-.079*lag)
     const lean=mix(slope*mix(1,.53,neckBlend),beltSlope,smooth(a))
     const belly=waistShape(y)
     const blades=yoke(y)
     const cap=.62*smooth((width-2.85)/4.65)*(1-smooth((y+1.37)/4))
     const wrinkle=smooth((y+.5)/3)*(1-smooth((y-15.25)/1.08))
-    return {y,width,depth,axis,lean,cap,belly,blades,inhale,lag,wrinkle,
+    return {y,width,depth,axis,lean,cap,belly,blades,inhale,lag,ride,wrinkle,
       co:Math.cos(angle),si:Math.sin(angle),vertical:Math.sqrt(1-lean*lean)}
   })
 
@@ -136,7 +139,8 @@ export function sculptJersey(m,p) {
       +.53*pleat((diagonal-12.4+front*.8)*1.43))*taper
     // Shorter oblique folds at the tuck bunch up on the compressed side
     // and straighten when the shoulders pull away from that hip.
-    const gather=piece.gather+.67*tension+.44*slack+.17*inhale
+    const rise=sections[row].ride*side2*(1+.3*slack+.25*side-.24*raised)
+    const gather=piece.gather+.67*tension+.44*slack+.17*inhale+.37*rise
     const crease=(1-.48*raised)*piece.tuck*
       (-.48*pleat(gather*1.92)+.24*pleat((gather+.97)*2)+piece.pleats)
     // The rib cage expands and raises the fabric under the yoke,
@@ -145,11 +149,11 @@ export function sculptJersey(m,p) {
     // Preserve the broad flat center of the sewn lettering.
     const cross=y-10.5+5.3*side2+1.38*raised-1.13*tension
     const flank=side2*(.57*pleat(cross)-.43*pleat(1.39*(cross-1.55)))
-    const drape=((taut+crease+flank)*(1.13+.44*slack-.19*inhale)+.15*slack*piece.tuck)*wrinkle
+    const drape=((taut+crease+flank)*(1.13+.44*slack-.19*inhale)+.15*slack*piece.tuck+.4*rise)*wrinkle
     const lateral=(width+.12*inhale+drape+extra)*side*vertical*(1+.09*front*front)
     const across=(depth+(.16+.054*front)*inhale+drape+extra+form)*front*(1+.14*side2)
     const q=pt(axis.x+co*across-si*lateral,
-      axis.y+side*width*lean+vneck*1.05-cap*side2-.47*raised*(blades+belly)-.105*inhale,
+      axis.y+side*width*lean+vneck*1.05-cap*side2-.47*raised*(blades+belly)-.105*inhale-rise,
       axis.z+si*across+co*lateral)
     // The trapezius rises into the collar on the high side of the swing.
     // Fill out the yoke here instead of leaving a valley beside the neck.

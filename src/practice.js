@@ -4,10 +4,12 @@ import { TRACKED } from './statcast.js'
 import { MAJORS, AA, BP_COACH } from './roster.js'
 import { callPitch, scouting, workload, tiredPitch } from './duel.js'
 import { boxPosition, reachCenter } from './box.js'
+import { graphicsModes, lightModes } from './renderQuality.js'
 
 export const defaults = {
   batter:'R', boxIn:0, boxUp:0, camera:'Plate', batMph:74, contactPhysics:false, speed:1, windup:1.6, auto:false, volume:80,
   screenWidth:60, eyeDistance:60, calibratedTrail:false, fadeGuides:true,
+  graphics:'Auto', lights:'Sunset',
   delivery:'Signature', variation:false, calling:'Mix', fatigue:'Off',
   zone:true, aim:true, trail:true, bat:true, gloves:true, tips:true, vibration:true, umpire:true, mode:'Simple',
 }
@@ -74,6 +76,8 @@ export class Practice {
       }
     } catch {}
     Object.assign(this.settings,boxPosition(this.settings))
+    if(!graphicsModes.includes(this.settings.graphics))this.settings.graphics=defaults.graphics
+    if(!lightModes.includes(this.settings.lights))this.settings.lights=defaults.lights
   }
   save(){
     try{localStorage.setItem('batterbox.options',JSON.stringify({...this.settings,extensions:this.extensions}))}catch{}
