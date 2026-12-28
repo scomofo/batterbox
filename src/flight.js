@@ -1,8 +1,12 @@
 import { contactInset, traceField } from './contactInset.js'
 import { plateScale } from './swing.js'
-import { FRONT, groundSpeed } from './aero.js'
+import { FRONT, G, ZONE_HEIGHT, groundSpeed } from './aero.js'
+import { fielders } from './infield.js'
 import { impactTime } from './box.js'
 import { playPosition } from './battedFlight.js'
+import { outfieldInset } from './outfieldInset.js'
+import { fielderAt, throwAt } from './outfield.js'
+import { drawOutfielder } from './outfielder.js'
 
 // Samples from the same physics integration are used for the sky, inset and
 // scoring. In particular, do not project a non-clearing ball through the wall.
@@ -52,6 +56,17 @@ export function flightClock(r,elapsed,replay){
     time=seconds(elapsed-pause)
     if(time<r.wallTime)return {time:r.wallTime,finished:false}
   }
+  return {time:Math.min(end,time),finished:time>=end}
+}
+
+// Keep the original airborne timing. After a bounce or a carom, continue
+// the same play through the return throw. Replays use regulation seconds.
+export function playClock(r,elapsed,replay){
+  const flight=flightClock(r,elapsed,replay)
+  if(!r.outfield||!flight.finished)return flight
+  const end=r.outfield.endTime
+  const airborne=replay?flight.time:Math.min(2.55,flight.time)
+  const time=flight.time+Math.max(0,elapsed-airborne)*(replay?1:1.8)
   return {time:Math.min(end,time),finished:time>=end}
 }
 export function sprayLabel(angle){
@@ -159,6 +174,13 @@ function flightFrame(result,behind){
 
 export function flightPoint(view, pitch, result, t){
   const end=flightEnd(result)
+  if(result.outfield&&!result.roll&&t>end){
+    const seconds=Math.min(t,result.fielding.time)
+    if(seconds>end){
+      const q=playPosition(result,seconds)
+      return fieldPoint(view,result,{x:q.x/12,z:q.z+FRONT},(q.y+ZONE_HEIGHT)/12,seconds)
+    }
+  }
   const {w,h,scale,center}=view
   const {range,fieldScale,startFt,endFt,peak,lens,start:origin,finishZ,close,direct,low,camera,
     across,along,rebound}=flightFrame(result,view.behind)
@@ -227,12 +249,16 @@ export function flightPoint(view, pitch, result, t){
 
 function displayTime(game){
   const {result:r,flightTime}=game
+  if(r.outfield)return flightTime
   if(grounder(r)&&flightTime>=flightEnd(r))return Math.max(flightTime,game.t-impactTime(game.pitch))
   return flightTime
 }
 
 export function trackedBall(game){
-  return playPosition(game.result,displayTime(game)??game.t-impactTime(game.pitch))
+  const t=displayTime(game)??game.t-impactTime(game.pitch)
+  const ball=game.result.outfield&&throwAt(game.result,t)
+  if(ball)return {x:ball.x*12,y:throwHeight(game.result,t)*12-ZONE_HEIGHT,z:ball.z-FRONT}
+  return playPosition(game.result,t)
 }
 
 export function fieldPan(view,game){
@@ -240,8 +266,75 @@ export function fieldPan(view,game){
   if(!result?.contact || view.w>=view.h*1.58)return 0
   const reset=resetAt==null?0:clamp((t-resetAt)/.42)
   if(reset===1)return 0
-  const frame=flightPoint(view,pitch,result,Math.min(displayTime(game),result.wallTime??Infinity))
+  const time=displayTime(game)
+  const ball=result.outfield&&throwAt(result,time)
+  const frame=ball?fieldPoint(view,result,ball,0,time)
+    :flightPoint(view,pitch,result,result.outfield?time:Math.min(time,result.wallTime??Infinity))
   return frame.pan*(1-reset*reset*(3-2*reset))
+}
+
+// Continue on the same ground plane at the end of the camera's flight
+// arc. Perspective depends on field depth, even if the ball reverses.
+function fieldPoint(view,result,q,high,seconds){
+  const {w,h,center}=view, span=Math.max(w,1.58*h)
+  const {start,finishZ,fieldScale,camera,direct}=flightFrame(result,view.behind)
+  const z=q.z-FRONT-start.z, side=q.x-start.x/12
+  const perspective=(finishZ+camera)/(z+camera)
+  // Ease the return throw back to the painted bags. The flight lens
+  // alone would put third base past the left edge of the panorama.
+  const radius=Math.hypot(q.x,q.z)
+  const nearBase=smooth((160-radius)/70)
+  const depth=lerp(z*fieldScale*perspective,(.987-.546)/.482,nearBase)
+  const track=smooth(depth/(direct?.39:.8))
+  const width=lerp(chalkAtHome+chalkSlope*depth,.49,nearBase)
+  const lateral=lerp(side*fieldScale*perspective*.566,width*q.x/q.z,track)
+  const pan=(span-w)*clamp(lateral+.5)-(span-w)/2
+  const ground=h*((w/h<.95?.893:.987)-.482*depth)
+  const scale=h*.025/8*Math.min(2.6,(result.wallDistance+camera)/(radius+camera))
+  const r=Math.max(2.2,h*.0035)
+  return {x:center.x+span*lateral-pan,y:ground-r*direct-high*scale,r,high,ground,pan,scale,
+    d:Math.hypot(side,z),across:q.x,forward:q.z,seconds}
+}
+
+function throwHeight(result,t){
+  const {throws}=result.outfield
+  if(t<throws[0].release){
+    const pickup=result.fielding.time
+    const high=(playPosition(result,pickup).y+ZONE_HEIGHT)/12
+    return lerp(high,5,smooth((t-pickup)/(throws[0].release-pickup)))
+  }
+  const leg=throws.find(l=>t>=l.release&&t<=l.arrival)
+  return leg?5+G/2*(t-leg.release)*(leg.arrival-t):5
+}
+
+export function drawDefense(c,view,game,pan){
+  const {result:r,flightTime:t}=game
+  if(!r?.outfield||game.resolved||t<=.12)return
+  const {start,glove,throws}=r.outfield
+  function player(from,to,pos,arrival,high,next,side){
+    const at=fieldPoint(view,r,pos,0,t)
+    const reach=smooth(1+(t-arrival)/.35)*(1-smooth((t-arrival)/.38))
+    const run=Math.hypot(pos.x-from.x,pos.z-from.z)
+    const remaining=Math.hypot(pos.x-to.x,pos.z-to.z)
+    drawOutfielder(c,{x:at.x+at.pan-pan-2*side*at.scale*reach,y:at.ground,
+      scale:at.scale,run,speed:clamp(Math.min(run,remaining)/5),side,reach,high,
+      throwing:next?t-next.release:null,night:game.settings.lights==='Floodlights'})
+  }
+  c.save()
+  c.globalAlpha=clamp((t-.12)/.25)
+  const high=(playPosition(r,r.fielding.time).y+ZONE_HEIGHT)/12
+  player(start,glove,fielderAt(r,t),r.fielding.time,high,throws[0],glove.x<start.x?-1:1)
+  // The cutoff and covering infielder move into line before the throw.
+  for(const [i,leg] of throws.entries()){
+    const from=fielders.find(f=>f.position===leg.position)
+    const {to,arrival}=leg
+    const d=Math.hypot(to.x-from.x,to.z-from.z)
+    const u=clamp((t-.4)/Math.min(arrival-.55,d/21))
+    const pos={x:lerp(from.x,to.x,u),z:lerp(from.z,to.z,u)}
+    const facing=u<1||leg.position==='3B'?to.x-from.x:leg.from.x-to.x
+    player(from,to,pos,arrival,5,throws[i+1],facing<0?-1:1)
+  }
+  c.restore()
 }
 
 function tracer(c,point,elapsed,trail,fair){
@@ -410,6 +503,13 @@ function kickDirt(c,impact,age,side){
 
 export function drawFlight(c,view,game){
   const {result,pitch,flightTime,settings}=game
+  if(result.outfield&&flightTime>result.fielding.time){
+    const leg=result.outfield.throws.find(l=>flightTime>=l.release&&flightTime<l.arrival)
+    if(!leg)return null
+    const point=t=>fieldPoint(view,result,throwAt(result,t),throwHeight(result,t),t)
+    tracer(c,dt=>point(leg.release+dt),flightTime-leg.release,settings.trail,true)
+    return point(flightTime)
+  }
   const point=t=>flightPoint(view,pitch,result,t)
   const seconds=displayTime(game)
   const p=point(seconds)
@@ -440,6 +540,11 @@ export function drawFlightChart(c,view,game){
   if(flightTime<=0)return
   const point=t=>flightPoint(view,pitch,result,t)
   const elapsed=game.t-impactTime(pitch)
+  if(result.outfield){
+    const opacity=clamp((elapsed-.16)/.13)
+    if(opacity>0)outfieldInset(c,view,game,flightTime,opacity)
+    return
+  }
   const end=flightEnd(result)
   if(!result.fair||grounder(result)||result.infieldEnd!=null){
     const opacity=clamp((elapsed-.16)/.13)

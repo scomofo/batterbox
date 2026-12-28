@@ -4,6 +4,7 @@ import { FPS, FRONT, RAD, ZONE_HEIGHT } from './aero.js'
 export const infield = [[55, 0, 'P'], [100, -37, '3B'], [138, -14, 'SS'], [138, 14, '2B'], [100, 37, '1B']]
 export const positionNames = {
   P: 'Pitcher', '3B': 'Third base', SS: 'Shortstop', '2B': 'Second base', '1B': 'First base',
+  LF: 'Left field', CF: 'Center field', RF: 'Right field',
 }
 export const fielders = infield.map(([range, angle, position]) => ({
   position,
@@ -13,10 +14,14 @@ export const base = 90 / Math.SQRT2
 export const runnerTime = 4.25
 export const infieldDepth = 165
 
-export function fieldingLabel({fielding, hit}) {
+export function fieldingLabel({fielding, hit, outfield}) {
   if (!fielding) return ''
   const { position, distance, firstTime } = fielding
   const name = positionNames[position]
+  if (outfield?.throws.length) {
+    const route = [position, ...outfield.throws.map(t=>t.position)].join(' → ')
+    return route + ' · ' + outfield.throws.at(-1).arrival.toFixed(2) + ' s'
+  }
   if (firstTime == null) return name + ' · Caught at ' + Math.round(distance) + ' ft'
   const margin = Math.abs(runnerTime - firstTime)
   return name + ' · ' + (hit ? 'Safe' : 'Out') + ' by ' + (margin < .01 ? '<0.01' : margin.toFixed(2)) + ' s'

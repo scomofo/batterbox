@@ -261,6 +261,14 @@ export class BallparkAudio {
     if (!sampled) this.sound(t, .083, depth * 1.5, 3050, 640, { noiseQ: .78, attack: .0004 })
   }
 
+  wallImpact(point) {
+    if (!this.audible) return
+    const x=point.x/12, distance=Math.hypot(x,point.z)
+    const pan=x/distance, t=this.context.currentTime+distance/1125
+    this.sound(t, .13, .085, 131, 61, {pan})
+    this.sound(t, .088, .065, 970, 245, {noiseQ:.72, pan})
+  }
+
   fieldCatch({distance, sprayAngle, fieldAngle, fielding}) {
     if (!this.audible) return
     distance = fielding?.distance ?? distance

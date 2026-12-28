@@ -51,6 +51,18 @@ function bendDetail(bend){
   if(!Number.isFinite(bend)||Math.abs(bend)<.1)return ''
   return desc(`Curved ${Math.abs(bend).toFixed(1)} ft ${bend>0?'right':'left'} of the initial line.`)
 }
+function outfieldDetail({fielding,outfield}){
+  if(!outfield?.throws.length)return ''
+  const {base,bases,runnerTime,tagTime,throws}=outfield
+  const target=base===2?'second':'third'
+  const route=[fielding.position,...throws.map(t=>t.position)].join(' → ')
+  const held=bases<base
+  const gap=Math.abs(runnerTime-tagTime)
+  const margin=gap<.01?'less than 0.01 s':gap.toFixed(2)+' s'
+  const verdict=held?`Held at ${bases===1?'first':'second'}. The tag at ${target} would beat the runner by ${margin}.`
+    :`Safe at ${target} by ${margin}.`
+  return desc(`<b>${route}</b> · Tag ${tagTime.toFixed(2)} s · ${held?'Projected runner':'Runner'} ${runnerTime.toFixed(2)} s<br>${verdict}`)
+}
 function impactDetail(impact){
   if(!Number.isFinite(impact?.along)||!Number.isFinite(impact.batSpeed))return ''
   // The bat runs from knob to end cap at ten SVG units per inch.
@@ -503,6 +515,7 @@ export class Panels {
       (record.pitch.boxIn||record.pitch.boxUp?desc('Batter’s box · '+boxSummary(record.pitch)):'')+
       (p.savant?action('repeatGame','Face this exact pitch again'):'')+
       trajectory(p,r)+
+      outfieldDetail(r)+
       (r.fielding?.firstTime!=null?desc(`At first · Defense ${r.fielding.firstTime.toFixed(2)} s · Runner ${runnerTime.toFixed(2)} s`):'')+
       (r.heightAtWall!=null?desc(`At the ${Math.round(r.wallDistance)} ft fence, the ball was ${r.heightAtWall.toFixed(1)} ft high. The fence is ${r.wallHeight} ft high.`):'')+
       (r.contact?statGrid([['Exit velo',r.exitMph+' mph'],['Launch',r.launchAngle+'°'],[distanceLabel(r),playDistance(r)+' ft'],['Off bat',esc(sprayLabel(r.sprayAngle))]]):'')+

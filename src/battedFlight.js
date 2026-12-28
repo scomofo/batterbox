@@ -1,5 +1,7 @@
 import { FRONT, ZONE_HEIGHT, RAD, FPS, G, R, clamp, drag, lift, interpolate, groundSpeed } from './aero.js'
 import { infieldDepth, intercept, runnerTime } from './infield.js'
+import { resolveOutfield, setAtFence } from './outfield.js'
+import { fenceDistance as fence } from './outfieldPath.js'
 
 // Flight is measured from contact. Chalk, bases and the wall are fixed to
 // the BACK tip of the plate, even when the hitter moves in the box.
@@ -8,12 +10,12 @@ const fieldAngle = p => Math.atan2(p.x / 12, p.z + FRONT) / RAD
 const fieldRange = p => Math.hypot(p.x / 12, p.z + FRONT)
 const alongLine = p => (p.z + FRONT + Math.abs(p.x / 12)) / Math.SQRT2
 const fair = p => (p.z + FRONT - Math.abs(p.x / 12)) / Math.SQRT2 >= -R
-const fence = p => 398 - 68 * Math.min(1, Math.abs(fieldAngle(p)) / 45) ** 1.7
 const carry = (p, origin) => Math.hypot((p.x - origin.x) / 12, p.z - (origin.z ?? 0))
 
 // Share the piecewise flight and roll between the players, ball and charts.
 // The airborne clock stops at the first bounce. The play clock continues.
 export function playPosition(result, seconds) {
+  if (result.outfield) return (result.travel??result.flight)(Math.min(seconds,result.fielding.time))
   if (result.roll && seconds > result.flightTime) {
     return result.roll(Math.min(result.rollTime, seconds - result.flightTime))
   }
@@ -128,7 +130,26 @@ export function battedFlight(origin, contact, impact, canCatch, model) {
       path.heightAtWall = height(point)
       path.clearsWall = path.heightAtWall - R > 8
     }
-  } else if (launchAngle < 10 && distance < 160) {
+    if(model>=6 && path.wallTime!=null && !path.clearsWall && path.heightAtWall<=7.5){
+      const time=crossing(t/2,boundary,s=>height(flight(s))<=7.5)
+      const glove=flight(time)
+      if(fair(glove)&&setAtFence(glove,time)){
+        point=glove
+        path.catchTime=time
+        path.wallTime=path.heightAtWall=null
+        delete path.wallCarry
+      }
+    }
+  } else if (launchAngle >= 10 || distance >= 160) {
+    const glove = Math.min(launchAngle < 25 ? 4 : 5.5, height(flight(t/2)) * .9)
+    const time = crossing(t/2, t, s => height(flight(s)) <= glove)
+    const catchPoint = flight(time)
+    if (fair(catchPoint) && canCatch(catchPoint,time)) {
+      path.catchTime = time
+      point = catchPoint
+    }
+  }
+  if (boundary==null && path.catchTime==null && distance<160 && (launchAngle<10 || model>=6&&fair(landing))) {
     const ground = groundPath(landing,vx,vy,vz,contact)
     point = ground.point
     path.roll = ground.roll
@@ -145,18 +166,10 @@ export function battedFlight(origin, contact, impact, canCatch, model) {
         path.fielding = {...pickup, distance:carry(glove,origin)}
         if (early) point = glove
       } else if (fair(point)) {
-        // A ball through the infield stays visible until it reaches the
-        // grass beyond the middle infielders or the runner reaches first.
-        path.rollTime = crossing(0, runnerTime - t, s => fieldRange(ground.roll(s)) >= infieldDepth)
+        // A grounder that reaches the grass before the runner gets to
+        // first can continue on the outfield clock in model 6.
+        path.rollTime = crossing(0, Math.max(0, runnerTime - t), s => fieldRange(ground.roll(s)) >= infieldDepth)
       }
-    }
-  } else {
-    const glove = Math.min(launchAngle < 25 ? 4 : 5.5, height(flight(t/2)) * .9)
-    const time = crossing(t/2, t, s => height(flight(s)) <= glove)
-    const catchPoint = flight(time)
-    if (fair(catchPoint) && canCatch(catchPoint,time)) {
-      path.catchTime = time
-      point = catchPoint
     }
   }
   path.fair = fair(point)
@@ -171,5 +184,6 @@ export function battedFlight(origin, contact, impact, canCatch, model) {
   // lateral position of the bat relative to home.
   const end = path.roll ? landing : point
   path.bendFt = dz * (end.x-origin.x)/12 - dx * (end.z - (origin.z??0))
+  if (model >= 6) resolveOutfield(path, contact, {vx,vy,vz})
   return path
 }

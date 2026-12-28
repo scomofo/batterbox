@@ -4,7 +4,7 @@
 
 Practice batting in a desktop browser with a controller or keyboard. Time your swing against a BP coach, learn to pick up a slider, or face **26,248 pitches from real MLB games**. Review the ball’s path, your timing and the result of each swing. No installation or account required.
 
-See the [roadmap](ROADMAP.md) for planned fielding improvements, hitting drills, situational play and the first **Major Moments** challenge.
+See the [roadmap](ROADMAP.md) for outfield play, upcoming hitting drills, situational play and the first **Major Moments** challenge.
 
 [![A right-handed hitter tracks an incoming pitch from behind home plate in BatterBox](screenshots/batting.jpg)](https://scomofo.github.io/batterbox/)
 
@@ -169,6 +169,8 @@ The result, pitch history and review keep the original speed even after you chan
 
 **Read an infield play.** On a low drive, look for the blue fielder on the live diamond. A catch ends the trace at the glove. Projected carry shows how far the ball would have traveled without the catch. On a grounder, **First bounce** shows where the ball landed and **ft out** shows how far it traveled from contact. The dashed blue line in review connects the pickup to first base. Compare the defense and runner times below the chart to see who got there first.
 
+**Follow a drive into the gap.** The green line follows the hit, the blue marker tracks the outfielder and the amber marker follows the batter around the bases. Watch the ball kick off the wall or skip across the grass. On a long throw, the cutoff man receives the ball and relays it to the bag. **At third** tells you where the throw arrived. **Held at second** tells you where the runner stopped. Open **Pitch review** with **V** to see the route, the time of each throw and the margin on the tag.
+
 In **Flight & replay**, **Off bat** gives the initial direction. Follow the curve on the overhead diamond to see where the ball went relative to the foul lines. For bends of at least 0.1 ft, review shows how far left or right the ball drifted from that line by the catch, fence crossing or first bounce. It excludes ground travel.
 
 Foul replays slow the first 150 ms after contact to quarter speed. Replays reconstruct the play from the saved pitch, swing and contact model. Earlier recordings keep their original flight paths, fielding calls and roll lengths. Watching a replay leaves your count and stats unchanged.
@@ -309,7 +311,8 @@ The ball leaves the bat on the next live frame. The first 120 ms run at the simu
 - The contact response estimates the rebound and spin from the two surface velocities, the contact normal and the impact location. It assumes a 32 oz maple bat with energy loss away from the sweet spot. The hollow end is treated as closed. The plate camera follows the simulated bat. The close-up view uses its own grip animation aligned to the impact.
 - The [batted-ball model](src/battedFlight.js) updates gravity, drag and spin forces 120 times per second. **3D contact** uses the spin axis and rate from the simulated collision. Standard contact estimates spin from the launch angle, direction and quality of contact. In Game pitches and Pitch lab samples, MLB tracking describes the incoming pitch. The game simulates your hit.
 - Contact and fielding outcomes are estimates based on timing, barrel placement, bat speed, attack angle, pitch velocity, projected flight and generic defenders. An uncaught drive in the gap can earn a triple if an estimated runner beats the outfield relay to third. The foul lines at 45° either side of center are fair.
-- For launches below 10°, the [infield model](src/infield.js) checks the ball against five defenders 120 times per second, including rising liners. For short grounders it follows the hop and roll to a pickup, 165 ft from home or the runner’s arrival at first. It assumes 4.25 seconds to first, a 0.55-second transfer and a 74 mph throw. The first baseman can run to the bag when that is quicker. The diamond illustrates the play with markers. The defenders’ positions, reach and speed are estimates.
+- For launches below 10°, the [infield model](src/infield.js) checks the ball against five defenders 120 times per second, including rising liners. It follows short grounders to a pickup or the runner’s arrival at first. A grounder that gets through to the grass 165 ft from home continues into the outfield. The infield model assumes 4.25 seconds to first, a 0.55-second transfer and a 74 mph throw. The first baseman can run to the bag when that is quicker.
+- The [outfield model](src/outfield.js) estimates routes for three defenders. A ball can [rebound off the curved fence](src/outfieldPath.js) in the air or after bouncing. Throws up to 185 ft go directly to the bag at 82 mph. Longer throws travel in two legs at 74 mph with a 0.75-second transfer at the cutoff. The batter takes an estimated 7.65 seconds to reach second and 11.15 seconds to reach third. On a hold, review shows the projected race to the next bag. Only the current batter advances. Older saved swings keep their original fielding rules.
 - The park has 330–398 ft fences. A home run requires the entire ball to cross above the 8 ft fence in fair territory. Carry measures projected distance to first ground contact. Drives that strike the wall show distance to the fence instead. Baserunners and team scoring are outside this batting drill.
 - The swing takes 120 ms in simulation time. At half speed that gives you 240 ms of real time. Long flights are compressed in live play. Replays slow down the incoming pitch, hold the impact briefly and show the full flight. Fence clearance is shown at the crossing.
 
@@ -356,10 +359,13 @@ node checks/viewtiming.mjs
 node checks/curved.mjs
 node checks/contact.mjs
 node checks/infield.mjs
+node checks/outfield.mjs
 node checks/swingtiming.mjs
 ```
 
 The infield check compares a shortstop catch, a pickup at third and a single through the gap across live play, review and replay. The swing timing check changes speed between pitches and verifies takes, early inputs, stance adjustments and saved timing.
+
+The outfield check compares a catch and two doubles in live play, review and replay. It reloads a saved wall hit and checks the catch, pickup, relay and arrival times. Set `OUTFIELD_OUT` to a folder to save screenshots.
 
 Run `node checks/skipped.mjs` after a build to force two missed 105.5 mph deliveries with two strikes, swing with a simulated controller, and check pitch order, workload and replay. Run `node checks/warmup.mjs` to check the hitter cache with a controlled worker. Use `node checks/cadence.mjs` to compare the first two pitches at real speed with the 1.6-second and 1-second windups.
 

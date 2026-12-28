@@ -29,7 +29,8 @@ test('the pitcher can catch a rising liner, but a drive above the glove gets thr
   const high = hit(0,{y:.75})
   assert.ok(high.flight(.35).y>8*12-30)
   assert.equal(high.outcome,'Single')
-  assert.ok(!high.fielding)
+  assert.equal(high.fielding.position,'CF')
+  assert.ok(high.fielding.time>high.flightTime && high.infieldEnd==null)
 })
 
 test('mirrored low liners end at the intercept, preserving carry beyond the glove', () => {
@@ -61,7 +62,7 @@ test('a fair touch before third can save a roller that would have crossed the ch
   near((foul.fieldPoint.z+FRONT+Math.abs(foul.fieldPoint.x/12))/Math.SQRT2,90)
 })
 
-test('a pickup still needs to beat the runner at first and a gap single has no pickup', () => {
+test('a pickup still needs to beat the runner at first and a gap single continues into left field', () => {
   const slow = hit(-59,{batMph:45})
   assert.equal(slow.outcome,'Single')
   assert.equal(slow.fielding.position,'3B')
@@ -73,8 +74,12 @@ test('a pickup still needs to beat the runner at first and a gap single has no p
   assert.match(fieldingLabel(hard),/Out by/)
   const gap = hit(-32,{batMph:88})
   assert.equal(gap.outcome,'Single')
-  assert.ok(!gap.fielding)
-  const last = gap.roll(gap.rollTime)
+  assert.equal(gap.fielding.position,'LF')
+  assert.equal(gap.infieldEnd,undefined)
+  assert.ok(gap.fielding.distance>165)
+  const old = hit(-32,{batMph:88},makePitch({contactModel:5}))
+  assert.ok(!old.fielding && !old.outfield)
+  const last = old.roll(old.rollTime)
   near(Math.hypot(last.x/12,last.z+FRONT),165)
 })
 

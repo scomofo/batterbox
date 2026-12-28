@@ -70,7 +70,7 @@ try{
     const saved=await records()
     assert.equal(saved.length,i+1)
     const {pitch,swing,result:r,count}=saved[i]
-    assert.equal(pitch.contactModel,5)
+    assert.equal(pitch.contactModel,6)
     assert.equal(pitch.mode,'Simple')
     assert.equal(pitch.mph,95)
     assert.deepEqual(pitch.target,{x:0,y:0})
@@ -114,8 +114,11 @@ try{
         assert.match(chart,/First bounce/)
       }
     }else{
-      assert.ok(!r.fielding&&r.rollTime>0)
-      assert.equal(live.distance,164)
+      assert.equal(r.fielding.position,'LF')
+      assert.equal(live.distance,Math.round(r.fielding.distance))
+      assert.ok(r.fielding.distance>165 && r.rollTime>0)
+      assert.equal(r.outfield.throws.at(-1).position,'2B')
+      assert.ok(chart.includes(r.outfield.throws.at(-1).arrival.toFixed(2)+' s'),chart)
       assert.ok(chart.includes((r.flightTime+r.rollTime).toFixed(2)+' s'),chart)
       assert.match(chart,/First bounce/)
     }

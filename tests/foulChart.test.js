@@ -99,13 +99,13 @@ test('review and live diamonds follow each bend, catch and roll on both sides of
       // and still fail every intermediate point on a slicing drive.
       let path, diamond
       const c = {
-        save(){}, restore(){}, translate(){}, scale(){}, roundRect(){}, fill(){},
+        save(){}, restore(){}, translate(){}, scale(){}, roundRect(){}, fill(){}, clip(){},
         fillRect(){}, fillText(){}, arc(){}, closePath(){}, quadraticCurveTo(){},
         setLineDash(){}, moveTo(){}, beginPath(){ path=[] },
         lineTo(x,y){ path.push([x,y]) },
-        stroke(){ if (this.lineWidth===2.3 && path.length>2) diamond=path },
+        stroke(){ if (this.lineWidth===(result.outfield?2.5:2.3) && path.length>2) diamond=path },
       }
-      drawFlightChart(c,view,{pitch,result,flightTime:end,t:pitch.duration+duration})
+      drawFlightChart(c,view,{pitch,result,settings:{batter},flightTime:end,t:pitch.duration+duration})
       const [, overhead] = paths(chart)
       for (const samples of [diamond,overhead]) {
         const scale = Math.hypot(...samples.at(-1)) / Math.hypot(...field(1))

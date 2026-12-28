@@ -7,7 +7,7 @@ import { makeBat, renderBat } from './maple.js'
 import { drawBaseball } from './ball.js'
 import { pitchExposure } from './pitchExposure.js'
 import { swingPose, plateScale } from './swing.js'
-import { drawFlight, drawFlightChart, fieldPan, trackedBall } from './flight.js'
+import { drawDefense, drawFlight, drawFlightChart, fieldPan, trackedBall } from './flight.js'
 import { grip, gripPose } from './grip.js'
 
 const clamp = (n, a=0, b=1) => Math.max(a, Math.min(b,n))
@@ -209,6 +209,7 @@ export class Scene extends PitchView {
         this.park.style.setProperty('--park-pan',-pan+'px')
       }
     }
+    drawDefense(c,this,game,pan)
     drawPitcher(c,this,game,now,pan)
     const follow=result?.contact&&!game.resolved
     const contact=follow&&game.flightTime===0

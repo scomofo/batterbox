@@ -22,7 +22,8 @@ import { $, byId, icon, number } from './icons.js'
 import { Controller } from './controller.js'
 import { boxPosition, impactTime, reachCenter } from './box.js'
 import { PitchRecorder, CONTACT_HOLD_MS } from './recorder.js'
-import { caught, distanceLabel, flightClock, foulReplaySeconds, grounder, offWall, playDistance } from './flight.js'
+import { caught, distanceLabel, playClock, foulReplaySeconds, grounder, offWall, playDistance } from './flight.js'
+import { playPosition } from './battedFlight.js'
 
 const practice=new Practice()
 const session=new Session()
@@ -415,19 +416,32 @@ function advanceFlight(now){
   }
   const real=(now-flightStarted)/1000
   const elapsed=replay&&!r.fair?foulReplaySeconds(real):real
-  const clock=flightClock(r,elapsed,!!replay)
+  const clock=playClock(r,elapsed,!!replay)
   game.t=impactTime(pitch)+elapsed
+  const previous=game.flightTime
   game.flightTime=clock.time
+  if(r.outfield){
+    const crossed=t=>previous<t&&clock.time>=t
+    if(grounder(r)&&r.distance<35&&crossed(r.flightTime))audio.dirtBounce(r)
+    const rebound=r.outfield.reboundTime
+    if(rebound!=null&&crossed(rebound))audio.wallImpact(playPosition(r,rebound))
+    if(crossed(r.fielding.time))audio.fieldCatch(r)
+    for(const leg of r.outfield.throws)if(crossed(leg.arrival)){
+      audio.fieldCatch({distance:Math.hypot(leg.to.x,leg.to.z),fieldAngle:Math.atan2(leg.to.x,leg.to.z)*180/Math.PI})
+    }
+  }
   if(!clock.finished)return
   // Show even short, low drives at their last valid point before calling them.
   if(landedAt==null){
     landedAt=elapsed
-    if(caught(r))audio.fieldCatch(r)
-    else if(grounder(r)&&r.distance<35)audio.dirtBounce(r)
+    if(caught(r)&&!r.outfield)audio.fieldCatch(r)
+    else if(!r.outfield&&grounder(r)&&r.distance<35)audio.dirtBounce(r)
   }
   // The first frame beyond the pickup can be late on slow devices.
   // Show the end of the play before the result replaces the chart.
-  if(r.infieldEnd!=null){
+  if(r.outfield){
+    if(elapsed-landedAt<.55)return
+  }else if(r.infieldEnd!=null){
     if(elapsed<r.infieldEnd)return
     if(fieldedAt==null){
       fieldedAt=elapsed

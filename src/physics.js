@@ -1,6 +1,7 @@
 import { AERO, BALL_RADIUS, FRONT, ZONE_HEIGHT, RAD, FPS, G, R, clamp, drag, lift, DT, interpolate, groundSpeed } from './aero.js'
 import { battedFlight } from './battedFlight.js'
 import { infield, runnerTime } from './infield.js'
+import { outfield } from './outfield.js'
 export { BALL_RADIUS, ZONE_HEIGHT, groundSpeed } from './aero.js'
 import { trackedPitch, savantPitch } from './statcast.js'
 import { crossingTime, positionBatter, reachCenter } from './box.js'
@@ -67,9 +68,9 @@ export function releasePoint(hand = 'R', armSlot = 55, stature = 1, fit) {
  */
 export function makePitch(options = {}) {
   const pitch=buildPitch(options)
-  // Model 5 checks the low flight and roll against each infielder.
+  // Model 6 extends fair balls through the outfield pickup and throw.
   // Unversioned pre-model saves have a duration but no tracking metadata.
-  pitch.contactModel=options.contactModel??(options.duration!=null&&!options.trackId&&!options.savant?1:5)
+  pitch.contactModel=options.contactModel??(options.duration!=null&&!options.trackId&&!options.savant?1:6)
   // Animation is independent of the trajectory. Old recordings continue
   // to use their original windup if they lack these optional fields.
   if(options.delivery)pitch.delivery=options.delivery
@@ -225,7 +226,6 @@ function planarFlight(origin, exitMph, launchAngle, sprayAngle, legacy, impact) 
 
 // Approximate defensive coverage from standard fielder depths and angles.
 // These are training estimates, with no baserunners or team-specific shifts.
-const outfield = [[287, -31], [317, 0], [287, 31]]
 // Use the point of interception on the descent, not the projected
 // landing point, when deciding whether the nearest fielder can catch it.
 function reachable(point, time) {
@@ -241,6 +241,7 @@ function projectPlay(path, legacy) {
   const angle = Math.abs(sprayAngle)
   if (!(path.fair ?? (angle <= 45))) return 'Foul ball'
   if (clearsWall) return 'Home run'
+  if (path.outfield?.bases) return ['','Single','Double','Triple'][path.outfield.bases]
   if (heightAtWall !== null && !legacy) return 'Double'
   if (path.catchTime != null) return launchAngle < 25 ? 'Lineout' : launchAngle < 55 ? 'Flyout' : 'Popout'
   if (path.infieldEnd != null) return path.fielding?.firstTime < runnerTime ? 'Groundout' : 'Single'

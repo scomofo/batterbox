@@ -1,10 +1,10 @@
 # BatterBox roadmap
 
-These proposed phases build toward a chance to win the World Series in one half-inning.
+These phases build toward a chance to win the World Series in one half-inning.
 
-## Phase 3 · Fielding
+## Phase 3 · Fielding · Complete
 
-Extend the infield diamond to show outfield routes, wall rebounds and relay throws. Let hitters replay a drive into the gap and see where a defender reached it. Check that the live play, review and replay agree on the catch or pickup point and the time the throw arrived.
+Follow an outfielder through the catch or pickup, including rebounds off the wall. The live diamond shows the batter’s progress against a direct throw or relay. Pitch review explains the margin at the bag. The [browser check](checks/outfield.mjs) compares the live play, review and saved replay.
 
 ## Phase 4 · Hitting development
 

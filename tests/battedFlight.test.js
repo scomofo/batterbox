@@ -120,7 +120,7 @@ test('a real 3D slice and hook cross the chalk and retain their old straight out
 test('fresh and saved curves agree across manual, tracked and season pitches',()=>{
   for(const options of [...PITCHES,{trackId:'r-ff'},{savant:SEASONS[0].rows[0]}]){
     const p=makePitch({...options,seed:.15})
-    assert.equal(p.contactModel,5)
+    assert.equal(p.contactModel,6)
     const replay=makePitch(copy(p))
     assert.equal(makePitch({...copy(p),contactModel:3}).contactModel,3)
     for(const ms of [-65,-24,0,15,42,64,77,85]){
