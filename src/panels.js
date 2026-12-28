@@ -10,6 +10,7 @@ import { pitchCue } from './tips.js'
 import { guide, lesson } from './guide.js'
 import { pitchPair, tunnelMarkup, movePlane } from './tunnel.js'
 import { trajectory } from './trajectory.js'
+import { drillReport } from './drillReport.js'
 import { SWING_LEAD, swingTiming, timingLabel } from './pitchTiming.js'
 import { runnerTime } from './infield.js'
 import { graphicsModes, lightModes } from './renderQuality.js'
@@ -24,6 +25,7 @@ const names={
   seasons:['Game pitches','pulse'],lab:['Pitch lab','focus'],box:['Batter’s box','feet'],
   pitches:['Choose pitch','target'],tune:['Pitch settings','sliders'],settings:['Practice settings','settings'],
   strategy:['Pitch strategy','pulse'],
+  drill:['Five-swing drill','target'],
   study:['Pitcher profiles','shirt'],roster:['Pitcher profiles','shirt'],aa:['Pitcher profiles','shirt'],controls:['Controls','gamepad'],
   stats:['Session stats','stats'],log:['Pitch history','history'],progress:['Progress','trend'],
   guide:['Pitch recognition','book'],record:['Pitch review','pulse'],new:['New session','reset'],
@@ -244,6 +246,7 @@ export class Panels {
       case 'stats':content=this.stats();break
       case 'log':content=this.log();break
       case 'progress':content=this.progress();break
+      case 'drill':content=this.drillSummary();break
       case 'record':content=this.review();break
       case 'new':content=desc('Save your current totals in Progress and start with a fresh count. Individual pitch replays will be cleared.')+action('reset','Save and start fresh','primary')+action('stats','Keep practicing');break
       case 'controls':content=this.controls();break
@@ -251,9 +254,16 @@ export class Panels {
     this.el.dataset.view=view
     this.el.innerHTML=`<div class="panel-top">${back?action(back,icon('back'),'squared'):icon(ico)}<h2 id="panelTitle">${title}</h2><button data-action="close" class="squared" aria-label="Close">${icon('x')}</button></div>
       <div class="panel-body">${content}</div>
-      ${['tune','settings','strategy'].includes(view)?'<div class="panel-bottom">'+action('close','Done','primary')+'</div>':''}`
+      ${['tune','settings','strategy'].includes(view)?'<div class="panel-bottom">'+action('close','Done','primary')+'</div>':''}
+      ${view==='drill'?'<div class="panel-bottom">'+action('resumeDrill',p.blind?'Resume matchup':'Resume practice','primary')+action('againDrill','Five more swings')+'</div>':''}`
     if(!this.el.open)this.el.showModal()
     this.el.querySelector('.panel-body').scrollTop=0
+    if(view==='drill'){
+      const resume=this.el.querySelector('[data-action=resumeDrill]')
+      if(this.padMode)this.focus(resume)
+      else resume.focus({preventScroll:true})
+      return
+    }
     if(view==='box'){
       this.box=new BoxPanel(this.el,p.settings,()=>{this.clear();this.refresh()},()=>this.close(),this.padMode)
       return
@@ -490,11 +500,18 @@ export class Panels {
     const {history,totals,records}=this.s
     const rows=[{totals,date:null},...history]
     const recent=records.filter(r=>r.result.swung).slice(-20)
-    return statTabs('progress')+`<h3>Timing · Last 20 swings</h3>`+
+    return statTabs('progress')+(this.lastDrill?link('drill',icon('target')+' Last five-swing drill'):'')+`<h3>Timing · Last 20 swings</h3>`+
       (recent.length?`<div class="timing-bars">${recent.map(r=>`<span><b style="--off:${Math.min(100,Math.max(0,50+r.result.timingMs/2))}%;--color:${r.result.contact?'var(--accent)':'#f8a67d'}" title="${timingLabel(r.result.timingMs)}"></b></span>`).join('')}</div>`+desc('All swings use the 1× clock for comparison. Above the line is late. Below it is early. Green dots show contact.'):desc('Swing at a pitch to see your timing chart.'))+
       `<h3>Session history</h3><div class="progress-line caps"><span>Session</span><span>Pitches</span><span>Hits</span><span>Contact</span><span>AVG</span></div>`+
       rows.map(({totals:t,date})=>`<div class="progress-line" tabindex="0"><span>${date?new Date(date).toLocaleDateString(undefined,{month:'short',day:'numeric'}):'Current'}</span><span>${t.pitches}</span><span>${t.hits}</span><span>${t.contactPct}%</span><span>${t.avg}</span></div>`).join('')+
       desc('Start a new session to archive these totals for comparison. History stays in this browser.')+(totals.pitches?action('new',icon('reset')+' New session'):'')
+  }
+  drillSummary(){
+    const {source,settings,records}=this.lastDrill
+    const {pitch}=source
+    return `<div class="drill-info"><b>${pitchNames[pitch.id]} · ${pitch.mph} mph</b>
+      <span>${esc(settings.mode)} · ${settings.speed}× · ${settings.contactPhysics?'3D':'Standard'} contact</span></div>`+
+      drillReport(records)+desc('Practice swings leave the count, stats and pitch sequence unchanged.')
   }
   review(){
     const record=this.s.records[this.index]
@@ -509,6 +526,9 @@ export class Panels {
       <div class="verdict">${record.call||r.outcome}</div>`+
       desc(esc(record.pitch.profile)+' · '+p.hand+'HP · '+esc(record.pitch.mode??'Hard')+' · '+r.description)+
       timingStrip(record)+
+      action('startDrill',icon('target')+'<span>Five-swing drill<small>'+
+        (record.swing?'Compare this swing with four more on the same pitch.':'Take five swings at this exact pitch.')+
+        '</small></span>'+icon('right'),'panel-link drill-entry')+
       (callPlan?desc(`Adaptive · ${callPlan.balls}–${callPlan.strikes} · ${esc(callPlan.reason)}`+(callPlan.spot?'':' · Your location setting')):'')+
       (work?desc(`${esc(work.role)} · Pitch ${work.number} · ${work.energy}% energy`+(work.loss>0?` · −${work.loss} mph`:'')):'')+
       (rhythm||delivery&&delivery!=='Signature'?desc(esc(delivery??'Signature')+' delivery'+(rhythm?' · Variable tempo':'')):'')+
@@ -541,6 +561,7 @@ export class Panels {
       ['Blind Mix','B / ○','B'],['Pitch strategy','X / □ → A / ×','Q'],['Pitch settings','X / □','P'],['Session stats','Y / △','T'],['Pitch history','—','H'],['Last pitch review','—','V'],['Center aim','—','X'],
       ['Pitcher profiles','D-pad ↑','R'],['Pitch guide','D-pad ↓','G'],['Change pitch','LB / RB','[ / ]'],
       ['Batter’s box','Click left stick','J'],['Pitch lab','Click right stick','K'],
+      ['Five-swing drill','Pitch review','5'],['Exit drill','B / ○','Esc'],
       ['Settings','Start','O'],['Controls','View','C'],['Mute / fullscreen','—','M / F'],['Navigate','D-pad','Tab / arrows'],['Select or back','A / B','Enter / Esc']]
     return `<div class="device">${icon('gamepad')}${this.connected?'Controller connected':'Keyboard ready · Press a gamepad button to connect'}</div>`+
       desc('Press Enter to start a pitch and Space to swing. Simple aims for you. Press D for Hard, then use the arrows to aim. Hold W to swing up or S to swing down. Press X to center the barrel.')+
@@ -587,6 +608,13 @@ export class Panels {
     if(!el||el.getAttribute('aria-disabled')==='true')return
     const {action:a,toggle,pitch,profile,review,track}=el.dataset
     const p=this.p
+    if(a==='resumeDrill')return this.close()
+    if(a==='startDrill'||a==='againDrill'){
+      const fresh=a==='againDrill'
+      const source=fresh?this.lastDrill.source:this.s.records[this.index]
+      this.close()
+      return this.startDrill(source,fresh)
+    }
     if(a==='centerBox')return this.box.reset()
     if(el.dataset.study)return this.study.click(el)
     if(el.dataset.lesson)return this.selectLesson(el.dataset.lesson)
@@ -650,6 +678,7 @@ export class Panels {
       this.close()
       this.replay(this.s.records[this.index],a==='save')
     }else if(a==='reset'){
+      this.lastDrill=null
       this.s.reset();this.clear();this.refresh();this.close()
     }else if(a==='close')this.close()
     else if(a)this.show(a)

@@ -4,7 +4,7 @@
 
 Practice batting in a desktop browser with a controller or keyboard. Time your swing against a BP coach, learn to pick up a slider, or face **26,248 pitches from real MLB games**. Review the ball’s path, your timing and the result of each swing. No installation or account required.
 
-See the [roadmap](ROADMAP.md) for outfield play, upcoming hitting drills, situational play and the first **Major Moments** challenge.
+Try a [five-swing drill](#five-swing-drill) after a miss. See the [roadmap](ROADMAP.md) for situational play and the first **Major Moments** challenge.
 
 [![A right-handed hitter tracks an incoming pitch from behind home plate in BatterBox](screenshots/batting.jpg)](https://scomofo.github.io/batterbox/)
 
@@ -39,9 +39,22 @@ Connect a standard controller and press a button with the game tab active. A gre
 | Practice settings | Menu | Options | O |
 | Session stats and progress | Y | △ | T |
 | Review last pitch | Y → Review last pitch | △ → Review last pitch | V |
+| Five-swing drill | Pitch review → Five-swing drill | Pitch review → Five-swing drill | 5 or **5-swing drill** |
+| Exit drill | B | ○ | Esc or **Exit drill** |
 | Pitch history | Y → Pitch history | △ → Pitch history | H |
 
 In menus, move with the D-pad, adjust with left or right, select with **A / ✕** and close with **B / ○**. On the keyboard use **Tab**, arrow keys, **Enter** and **Esc**. Press **F** for fullscreen, **M** for mute or **Esc** to stop auto pitch. On a touch screen, drag the reticle and tap **Swing**.
+
+## Five-swing drill
+
+Press **5** after a pitch or select **5-swing drill** on its result. To work on an earlier pitch, open **H → Pitch history**, choose a pitch and select **Five-swing drill**.
+
+1. **Start with your last swing.** The original swing counts as swing 1. A pitch you took gives you five fresh swings. The drill repeats the recorded release, movement, windup, stance and playback speed. After a take, the drill uses your current bat speed and contact setting.
+2. **Make one adjustment.** Use the timing cue between pitches. In Hard mode, a well-timed miss can also give you an aiming cue. Start each pitch when ready. Letting one pass keeps the same swing number.
+3. **Compare five swings.** Contact includes fouls. Median timing error measures how far you were from the target start in milliseconds, whether early or late. The report compares your first error with the median for swings 2–5. The blue dot shows where you aimed the barrel relative to the ball at your hitting depth. Centered aim can still miss if the timing is off.
+4. **Resume or repeat.** Resume returns you to the next pitch in the matchup. **Five more swings** starts a fresh set on the same delivery. **Exit drill** leaves early. The last completed report is available under **T → Progress** until you reload the page or start a new session.
+
+The original pitch stays on your scorecard. Drill attempts leave the count, stats, pitcher workload and hidden pitch order unchanged. Auto pitch pauses during the drill and resumes after your next normal pitch.
 
 ## Game pitches
 
@@ -360,12 +373,16 @@ node checks/curved.mjs
 node checks/contact.mjs
 node checks/infield.mjs
 node checks/outfield.mjs
+node checks/drill.mjs
+node checks/drillControls.mjs
 node checks/swingtiming.mjs
 ```
 
 The infield check compares a shortstop catch, a pickup at third and a single through the gap across live play, review and replay. The swing timing check changes speed between pitches and verifies takes, early inputs, stance adjustments and saved timing.
 
 The outfield check compares a catch and two doubles in live play, review and replay. It reloads a saved wall hit and checks the catch, pickup, relay and arrival times. Set `OUTFIELD_OUT` to a folder to save screenshots.
+
+The drill checks use a recorded sequence and an archived 3D swing. They verify the five-swing report, controller navigation, a tab switch during contact, and the next hidden pitch after resuming. Set `DRILL_OUT` to an existing folder to save desktop and phone screenshots.
 
 Run `node checks/skipped.mjs` after a build to force two missed 105.5 mph deliveries with two strikes, swing with a simulated controller, and check pitch order, workload and replay. Run `node checks/warmup.mjs` to check the hitter cache with a controlled worker. Use `node checks/cadence.mjs` to compare the first two pitches at real speed with the 1.6-second and 1-second windups.
 

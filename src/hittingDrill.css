@@ -1,0 +1,88 @@
+#game:not(.drilling) :is(#drillStatus,#drillCard,#exitDrill),
+#game.drilling :is(.difficulty,#count,#box,#lab,#controls,#settings,.setup-card,.stats-card,#read) { display:none; }
+#game.drilling nav #exitDrill.hud-tool { pointer-events:auto; opacity:1; }
+#game.drilling #exitDrill { gap:.42rem; padding:0 .95rem; font-size:.94rem; }
+#exitDrill svg { width:1.25rem; }
+#drillStatus {
+  display:flex; align-items:center; gap:.92rem; padding:.77rem 1.05rem;
+  background:#0b1422dc; border:1px solid #ffffff30; border-radius:2rem;
+  font-size:.95rem; letter-spacing:-.01em; font-weight:620;
+}
+#drillStatus b { color:var(--accent); font-variant-numeric:tabular-nums; }
+#drillStatus span { border-right:1px solid var(--line); padding-right:.92rem; }
+#game.drilling .hud { flex-direction:row; justify-content:flex-end; }
+#game.drilling[data-hitter=L] .hud { justify-content:flex-start; }
+#drillCard { width:clamp(270px,24vw,420px); padding:1rem 1.2rem; }
+#drillCard div { display:flex; align-items:center; justify-content:space-between; color:var(--muted); font-size:.82rem; }
+#drillCard strong { display:flex; align-items:center; gap:.48rem; font-size:1.08rem; color:white; }
+#drillCard svg { width:1.23rem; height:1.23rem; color:var(--accent); }
+#drillCard ol { display:flex; gap:.38rem; list-style:none; margin:.82rem 0; padding:0; }
+#drillCard li {
+  flex:1; display:grid; justify-items:center; padding:.32rem 0 .43rem; gap:.15rem;
+  border-radius:.55rem; border:1px solid #ffffff18; background:#03091455; color:#94a1b4;
+  font-size:.76rem; font-weight:650; font-variant-numeric:tabular-nums;
+}
+#drillCard li.next { border-color:var(--accent); color:var(--accent); }
+#drillCard li.contact,.drill-key span:first-child::before { color:var(--accent); }
+#drillCard li.miss,.drill-key span:nth-child(2)::before { color:#ffb387; }
+#drillCard li b { font:600 1.52rem/1 'Barlow Condensed',sans-serif; }
+#drillCard li small { font-size:.71rem; color:white; font-weight:520; }
+#drillCard li span { color:var(--muted); }
+#drillCard li.next span { color:inherit; }
+#drillCard .drill-key { gap:.8rem; font-size:.78rem; }
+.drill-key span:nth-child(-n+2)::before { content:"●"; margin-right:.3rem; }
+.drill-key span:last-child { margin-left:auto; }
+#game.drilling #result { min-width:19rem; }
+#game.drilling #result strong { font-size:1.65rem; margin:.52rem 0 .55rem; }
+#result .drill-pitch { font-weight:680; margin:0; }
+#result .drill-miss { color:#ffb387; }
+#result .drill-mode { color:var(--muted); font-size:.79rem; }
+.result-actions { display:flex; align-items:center; justify-content:center; margin-top:.46rem; }
+.result-actions #review, #startDrill { margin:0; padding:.34rem 0; white-space:nowrap; }
+#startDrill { pointer-events:auto; color:#b4e6ff; font-size:.8rem; border-left:1px solid #ffffff42; margin-left:.8rem; padding-left:.8rem; }
+#startDrill svg { height:1rem; width:1rem; }
+#startDrill:hover { text-decoration:underline; }
+#game.live #startDrill { visibility:hidden; pointer-events:none; }
+#panel .drill-entry { color:var(--accent); font-weight:670; }
+#panel .drill-entry small { color:var(--muted); display:block; margin-top:.3rem; font-size:.85em; font-weight:470; }
+#panel[data-view=drill] .panel-bottom { padding:.95rem 1.35rem; }
+#panel[data-view=drill] .panel-bottom button { margin:0; font-size:.93rem; padding:.85rem .4rem; }
+#panel .drill-info { margin:1rem 0 .75rem; display:flex; flex-wrap:wrap; gap:.3rem 1rem; justify-content:space-between; align-items:center; }
+.drill-info span { color:var(--muted); font-size:.85rem; }
+@media (max-aspect-ratio:19/20) {
+  #game.drilling .hud { justify-content:center; }
+  #drillStatus { position:absolute; top:3.55rem; left:50%; transform:translateX(-50%); white-space:nowrap; padding:.58rem .95rem; }
+  #drillCard { flex:0 1 32rem; padding:.8rem 1rem; }
+  #drillCard ol { margin:.6rem 0; }
+  #game.drilling .play { bottom:13.4rem; }
+  .result-actions #review, #startDrill { padding-block:.56rem; }
+}
+@media (max-aspect-ratio:19/20) and (max-width:365px) {
+  #game #stopAuto { bottom:calc(var(--bottom) + 16.6rem); }
+}
+@media (max-width:740px) {
+  #game.drilling #exitDrill { font-size:.86rem; padding:0 .78rem; }
+  #game.drilling #exitDrill svg { display:none; }
+}
+@media (max-width:640px) and (min-aspect-ratio:19/20) {
+  #drillStatus span { display:none; }
+  #drillCard { width:192px; padding:.62rem; }
+  #drillCard ol { margin:.42rem 0; gap:.2rem; }
+  #drillCard li b { font-size:1.22rem; }
+  #drillCard .drill-key span:last-child { display:none; }
+}
+@media (max-height:570px) and (min-aspect-ratio:19/20) {
+  #drillCard { width:225px; padding:.64rem .84rem; }
+  #drillCard ol { margin:.5rem 0; }
+  #game.drilling #result strong { font-size:1.38rem; }
+  #startDrill { margin-left:.48rem; padding-left:.48rem; }
+  .result-actions button { gap:.3rem; }
+  .result-actions #review svg:last-child { display:none; }
+}
+@media (max-height:450px) and (max-width:665px) {
+  #drillCard { width:191px; padding:.58rem; }
+}
+@media (max-height:365px) and (min-aspect-ratio:19/20) {
+  #drillCard li { padding:.22rem 0; }
+  #drillCard .drill-key { display:none; }
+}

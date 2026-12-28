@@ -35,7 +35,9 @@
       </div>
       </div>
       <button class="score" id="count" title="Count and session stats (T)" aria-label="Balls, strikes, outs"></button>
+      <div id="drillStatus" role="status"></div>
       <nav>
+        <button class="hud-tool" id="exitDrill" aria-keyshortcuts="Escape" title="Exit drill (Esc or B)"><i data-icon="back"></i> Exit drill</button>
         <button class="hud-tool controls" id="box" title="Batter’s box (J or L3)" aria-label="Batter’s box" aria-keyshortcuts="J" aria-haspopup="dialog" aria-controls="panel"><i data-icon="feet"></i><span>Stance</span></button>
         <button class="hud-tool controls" id="lab" title="Pitch lab (K)" aria-label="Pitch lab" aria-keyshortcuts="K" aria-haspopup="dialog" aria-controls="panel"><i data-icon="focus"></i><span>Pitch lab</span></button>
         <button class="hud-tool controls" id="controls" title="Controls (C)" aria-label="Controls"><i data-icon="gamepad"></i><span>Controls</span><b class="status"></b></button>
@@ -47,6 +49,7 @@
     <div id="result" aria-live="polite" hidden></div>
     <button id="read" hidden></button>
     <div class="hud">
+      <section id="drillCard" class="glass" aria-label="Drill swings"></section>
       <section class="glass setup-card">
         <div class="modes">
           <button id="roster" title="Choose pitcher profile (R)" aria-keyshortcuts="R" aria-haspopup="dialog" aria-controls="panel">

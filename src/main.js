@@ -24,6 +24,10 @@ import { boxPosition, impactTime, reachCenter } from './box.js'
 import { PitchRecorder, CONTACT_HOLD_MS } from './recorder.js'
 import { caught, distanceLabel, playClock, foulReplaySeconds, grounder, offWall, playDistance } from './flight.js'
 import { playPosition } from './battedFlight.js'
+import { HittingDrill } from './hittingDrill.js'
+import { displayDrill } from './drillDisplay.js'
+import './hittingDrill.css'
+import './drillReport.css'
 
 const practice=new Practice()
 const session=new Session()
@@ -35,13 +39,18 @@ const lighting=new ParkLighting(scene.park)
 const recorder=new PitchRecorder($('#field'),lighting,audio)
 const settings=practice.settings
 const quality=new RenderQuality()
+let drill=null
 const game={
   settings, playbackSpeed:1, live:false, pitch:null, result:null, swing:null, aim:{x:0,y:0}, path:0, t:-1,
-  get pitchOptions(){return practice.pitchOptions},
-  get coach(){return replay?replay.pitch.profile===BP_COACH.name:practice.profile===BP_COACH}
+  get pitchOptions(){return drill?.source.pitch??practice.pitchOptions},
+  get coach(){
+    const recorded=replay??drill?.source
+    return recorded?recorded.pitch.profile===BP_COACH.name:practice.profile===BP_COACH
+  }
 }
 const panels=new Panels(practice,session,refresh,clearPlay,setVolume)
 panels.replay=replayPitch
+panels.startDrill=startDrill
 panels.canRecord=()=>recorder.supported
 let replay=null, replayUntil=0, playedSwing=false
 let impactAt,flightStarted,landedAt,fieldedAt
@@ -65,6 +74,7 @@ const pad=new Controller({
     audio.unlock()
     input('pad')
     if(activePanel()){ panels.input(button); return }
+    if(drill&&button===1)return exitDrill()
     switch(button){
       case 0: game.live?swing():start(); break
       case 1: if(!game.live)toggleMix(); else stopAuto(); break
@@ -103,7 +113,7 @@ function hints(){
   $('#rosterKey').textContent=pad?'↑':'R'
   $('#box').title='Batter’s box ('+(pad?'L3':'J')+')'
   $('.a-key').textContent=replay?'▶':pad?(game.live?'RT':'A'):game.live?'Space':'Enter'
-  $('#aimHint').innerHTML=settings.mode==='Simple'?icon('target')+' Auto aim'
+  $('#aimHint').innerHTML=game.settings.mode==='Simple'?icon('target')+' Auto aim'
     :pad?'<kbd class="stick">LS</kbd> Aim <kbd class="stick">RS</kbd> Path'
     :touch?'Drag to aim':'<kbd>← ↑ ↓ →</kbd> Aim <kbd>W / S</kbd> Path'
   $('#swingHint').innerHTML=pad?'<kbd class="trigger">RT</kbd> Swing'
@@ -134,17 +144,18 @@ function showCamera(){
   const calibrated=game.settings.camera==='Calibrated'
   root.dataset.hitter=game.settings.camera==='Plate'&&game.settings.bat?game.settings.batter:''
   root.classList.toggle('calibrated',calibrated)
-  const speed=replay?game.playbackSpeed:settings.speed
+  const speed=replay?game.playbackSpeed:game.settings.speed
   $('#lab span').textContent=(calibrated?'Calibrated':'Pitch lab')+(calibrated||speed!==1?' · '+speed+'×':'')
 }
 let castBarrel, loadingContact
 function prepareContact(){
-  if(!settings.contactPhysics||loadingContact||castBarrel)return
+  if(!game.settings.contactPhysics||loadingContact||castBarrel)return
   panels.setContactStatus('loading')
   loadingContact=initJolt().then(cast=>{
     castBarrel=cast
     panels.setContactStatus('ready')
   }).catch(()=>{
+    if(drill?.settings.contactPhysics)exitDrill()
     settings.contactPhysics=false
     panels.setContactStatus('unavailable')
     practice.save()
@@ -153,6 +164,7 @@ function prepareContact(){
 }
 function refresh(){
   prepareContact()
+  if(drill)return
   lighting.set(settings.lights)
   if(!game.live)game.fast=settings.graphics==='Performance'
   const pitch=practice.pitchOptions
@@ -165,8 +177,8 @@ function refresh(){
   $('#profileName').textContent=season?season.name:practice.tracked?'Statcast '+pitch.hand+'HP':practice.profile?.name||'Custom '+practice.hand+'HP'
   $('#mix').setAttribute('aria-pressed',String(blind))
   $('#pitchName').textContent=blind?'Hidden pitch':pitchNames[pitch.id]
-  const drill=varies&&!blind?season.pitches.find(group=>group.id===pitch.id):null
-  $('#mph').textContent=blind?'—':drill?drill.mph.toFixed(1):pitch.mph
+  const group=varies&&!blind?season.pitches.find(item=>item.id===pitch.id):null
+  $('#mph').textContent=blind?'—':group?group.mph.toFixed(1):pitch.mph
   $('#rpm').textContent=blind||varies||season&&pitch.savant.spin==null?'—':number(pitch.rpm)
   $('#attributes small').textContent=varies&&!blind?'Median':'Release'
   $('#slotLabel').textContent=varies?'Source':recorded?'To plate':'Arm slot'
@@ -197,14 +209,14 @@ function setPhase(live) {
     impactAt=flightStarted=landedAt=fieldedAt=null
   }
   hints()
-  $('#actionText').textContent=live?'Swing':pendingPitch?'Retry Pitch':session.totals.pitches?'Next Pitch':'Start Pitch'
+  $('#actionText').textContent=live?'Swing':pendingPitch?'Retry Pitch':drill?'Next pitch':session.totals.pitches?'Next Pitch':'Start Pitch'
   action.disabled=false
 }
 function clearPlay({keepRetry=false}={}){
   if(!keepRetry)pendingPitch=null
   cancelAuto()
   replay=null
-  game.settings=settings
+  game.settings=drill?.settings??settings
   recorder.cancel()
   game.pitch=game.result=game.swing=game.record=null
   game.t=-1
@@ -222,7 +234,7 @@ function stopAuto(){
   practice.save()
 }
 function open(view){
-  if(game.live)return
+  if(game.live||drill)return
   cancelAuto()
   keys.clear()
   game.path=0
@@ -231,7 +243,7 @@ function open(view){
   panels.show(view,view==='guide'&&game.result&&game.resolved?game.record:null)
 }
 function changePitch(delta) {
-  if(game.live||practice.blind)return
+  if(game.live||drill||practice.blind)return
   if(practice.tracked){
     const i=TRACKED.indexOf(practice.tracked)
     practice.useTrack(TRACKED[(i+TRACKED.length+delta)%TRACKED.length].key,false)
@@ -244,57 +256,99 @@ function changePitch(delta) {
   clearPlay();refresh()
 }
 function toggleMix(){
-  if(game.live)return
+  if(game.live||drill)return
   practice.toggleBlind()
   clearPlay();refresh()
   notify(practice.adaptive?'Adaptive pitching on · Read the count':practice.blind?'Blind mix on · Pitches revealed after delivery':'Blind mix off')
 }
 function switchMode(to=settings.mode==='Simple'?'Hard':'Simple'){
-  if(game.live||to===settings.mode)return
+  if(game.live||drill||to===settings.mode)return
   settings.mode=to
   game.path=0
   clearPlay({keepRetry:true})
   refresh()
   notify(to==='Simple'?'Auto aim · Time your swing':lastInput==='pad'?'Left stick to aim · Right stick for path':lastInput==='touch'?'Drag to aim':'Arrows to aim · W / S for path · X to center')
 }
+function startDrill(record,fresh=false){
+  if(drill||game.live||!record)return
+  const set=new HittingDrill(record,settings,{fresh})
+  if(set.settings.contactPhysics&&panels.contactStatus==='unavailable'){
+    notify('This drill needs 3D contact')
+    return
+  }
+  // A paused delivery belongs to the matchup, even if we drill a
+  // different pitch from history before retrying it.
+  set.pausedPitch=pendingPitch
+  drill=set
+  root.classList.add('drilling')
+  keys.clear()
+  game.path=0
+  clearPlay()
+  showCamera()
+  prepareContact()
+  displayDrill(drill)
+}
+function exitDrill(){
+  if(!drill)return
+  audio.stopPitch()
+  pendingPitch=drill.pausedPitch
+  drill=null
+  root.classList.remove('drilling')
+  keys.clear()
+  game.path=0
+  clearPlay({keepRetry:true})
+  refresh()
+}
+function finishAttempt(){
+  drill.add(game.pitch,game.result,game.swing)
+  if(drill.done){
+    panels.lastDrill=drill
+    exitDrill()
+    open('drill')
+    return
+  }
+  setPhase(false)
+  displayDrill(drill,!game.result.swung)
+}
 function start(){
   if(game.live||activePanel())return
   audio.unlock()
   // Compile WebAssembly before the windup. Never delay a live pitch.
-  if(settings.contactPhysics&&!castBarrel){
-    loadingContact.then(start)
+  if(game.settings.contactPhysics&&!castBarrel){
+    const waiting=drill
+    loadingContact.then(()=>{if(drill===waiting)start()})
     return
   }
   if(settings.volume>0&&audio.context?.state==='suspended'&&lastInput==='pad'){
     notify('Click the field once to enable audio')
   }
-  const pitch=pendingPitch??practice.next(session)
+  const pitch=pendingPitch??(drill?drill.next():practice.next(session))
   beginDelivery(pitch,pendingPitch?.display.retries??0)
 }
 function selectGraphics(){
   const {display}=game.pitch
-  game.fast=quality.start(settings.graphics,display.retries,settings.bat&&settings.camera==='Plate'&&slowHitter())
+  game.fast=quality.start(settings.graphics,display.retries,settings.bat&&game.settings.camera==='Plate'&&slowHitter())
   display.graphics=game.fast?'Performance':'Detail'
 }
 function beginDelivery(pitch,retries){
   cancelAuto()
   pendingPitch=replay=null
-  game.settings=settings
-  game.playbackSpeed=settings.speed
+  const config=game.settings
+  game.playbackSpeed=config.speed
   banner.hidden=read.hidden=true
   game.pitch=pitch
-  pitch.mode=settings.mode
-  pitch.camera=settings.camera
-  pitchTiming=new PitchTiming(pitch,settings.speed,retries)
+  pitch.mode=config.mode
+  pitch.camera=config.camera
+  pitchTiming=new PitchTiming(pitch,config.speed,retries)
   pitch.display=pitchTiming.display
   selectGraphics()
   game.result=game.swing=game.record=null
   game.t=windupTime(-pitchDelay())
-  if(settings.mode==='Simple'||(lastInput==='pad'&&!pad.moving)) game.aim={x:0,y:0}
+  if(config.mode==='Simple'||(lastInput==='pad'&&!pad.moving)) game.aim={x:0,y:0}
   released=false
   releaseTime=performance.now()+pitchDelay()*1000
   setPhase(true)
-  $('#stopAuto').hidden=!settings.auto
+  $('#stopAuto').hidden=!config.auto
 }
 // Keep the selected throw, including the exact tracked row, fatigue,
 // rhythm and seed. Never pull a second pitch from practice for a retry.
@@ -314,7 +368,7 @@ function missedDelivery(){
     banner.hidden=false
   }
 }
-function pitchDelay(){return game.pitch.windup??settings.windup}
+function pitchDelay(){return game.pitch.windup??game.settings.windup}
 function windupTime(dt){
   const {motion,delivery,rhythm}=game.pitch
   return deliveryTime(dt,pitchDelay(),motion,delivery,rhythm)
@@ -380,9 +434,10 @@ function swing(){
   const now=performance.now()
   const t=timeAt(now)
   if(t>impactTime(game.pitch)+.04)return
-  game.swing={time:t+SWING_LEAD,triggerMs:now-releaseTime,batter:settings.batter,batMph:settings.batMph}
-  if(settings.contactPhysics)game.swing.swept=true
-  updateContact(barrel(game.pitch,settings.mode,game.aim,game.path))
+  const {batter,batMph,contactPhysics,mode}=game.settings
+  game.swing={time:t+SWING_LEAD,triggerMs:now-releaseTime,batter,batMph}
+  if(contactPhysics)game.swing.swept=true
+  updateContact(barrel(game.pitch,mode,game.aim,game.path))
   audio.swing()
   action.disabled=true
   $('#actionText').textContent='Swinging'
@@ -458,6 +513,7 @@ function complete(){
   game.resolved=true
   if(r.contact)audio.crowdReaction(r)
   root.classList.remove('in-play')
+  if(drill)return finishAttempt()
   const record=replay||session.add(pitch,r,swing)
   game.record=record
   const {call,count}=record
@@ -482,7 +538,11 @@ function complete(){
     ${r.fielding?`<p class="wall-read">${fieldingLabel(r)}</p>`:''}
     <p class="reveal">${pitchNames[pitch.id]} · ${pitch.mph} mph · ${pitch.savant&&pitch.savant.spin==null?'Spin unavailable':number(pitch.rpm)+' rpm'}</p>
     ${game.settings.camera==='Calibrated'||pitch.trackId||pitch.savant?`<p class="arrival">${pitch.plateMph.toFixed(1)} mph at plate · ${Math.round(pitch.duration*1000)} ms flight</p>`:''}
-    <button id="review">${icon('pulse')} Flight &amp; replay ${icon('right')}</button>`
+    <div class="result-actions">
+      <button id="review">${icon('pulse')} Flight &amp; replay ${icon('right')}</button>
+      <button id="startDrill" aria-keyshortcuts="5" title="Start a five-swing drill (5)">${icon('target')} 5-swing drill</button>
+    </div>`
+  $('#startDrill').onclick=()=>startDrill(record)
   $('#review').onclick=()=>{
     panels.index=session.records.indexOf(record)
     open('record')
@@ -501,8 +561,8 @@ function complete(){
   }
 }
 function aim(x,y){
-  if(replay||settings.mode!=='Hard')return
-  const center=reachCenter(settings)
+  if(replay||game.settings.mode!=='Hard')return
+  const center=reachCenter(game.settings)
   game.aim={x:clamp(x,Math.max(-15,center-15),Math.min(15,center+15)),y:clamp(y,-18,18)}
 }
 let last=performance.now()
@@ -533,7 +593,7 @@ function frame(now){
         // Commit the path as the bat enters the hitting zone. Later
         // inputs cannot turn an already passed ball into contact.
         const cut=game.swing
-        if(!replay&&cut&&settings.mode==='Hard'&&game.t<=cut.time-(cut.swept?SWEEP_WINDOW:0)){
+        if(!replay&&cut&&game.settings.mode==='Hard'&&game.t<=cut.time-(cut.swept?SWEEP_WINDOW:0)){
           const aim=barrel(game.pitch,'Hard',game.aim,game.path)
           if(aim.x!==cut.x||aim.y!==cut.y||aim.attack!==cut.attack)updateContact(aim)
         }
@@ -573,6 +633,7 @@ $('#mix').onclick=toggleMix
 $('#simple').onclick=()=>switchMode('Simple')
 $('#hard').onclick=()=>switchMode('Hard')
 $('#stopAuto').onclick=stopAuto
+$('#exitDrill').onclick=exitDrill
 $('#sound').onclick=()=>{
   settings.volume=settings.volume?0:lastVolume
   setVolume();practice.save()
@@ -645,6 +706,14 @@ document.addEventListener('keydown',e=>{
     case 'KeyO': open('settings');break
     case 'KeyJ': open('box');break
     case 'KeyK': open('lab');break
+    case 'Digit5':
+    case 'Numpad5':
+      if(!game.live&&!drill){
+        const record=game.record??session.records.at(-1)
+        if(record)startDrill(record)
+        else notify('Face a pitch first')
+      }
+      break
     case 'KeyV':
       if(session.records.length){
         panels.index=session.records.length-1
@@ -661,7 +730,7 @@ document.addEventListener('keydown',e=>{
     case 'KeyD': switchMode();break
     case 'KeyG': open('guide');break
     case 'KeyR': open('roster');break
-    case 'Escape': stopAuto();break
+    case 'Escape': drill?exitDrill():stopAuto();break
   }
 })
 function keyboardPath(){
@@ -678,6 +747,14 @@ document.addEventListener('visibilitychange',()=>{
     audio.stopPitch()
     audio.setVolume(0)
     if(game.live){
+      if(drill){
+        if(game.result?.contact)complete()
+        else{
+          clearPlay()
+          displayDrill(drill)
+        }
+        return
+      }
       if(!replay&&game.result?.contact&&!game.resolved){
         session.add(game.pitch,game.result,game.swing)
         score()

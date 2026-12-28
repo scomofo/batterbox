@@ -6,9 +6,9 @@ These phases build toward a chance to win the World Series in one half-inning.
 
 Follow an outfielder through the catch or pickup, including rebounds off the wall. The live diamond shows the batter’s progress against a direct throw or relay. Pitch review explains the margin at the bag. The [browser check](checks/outfield.mjs) compares the live play, review and saved replay.
 
-## Phase 4 · Hitting development
+## Phase 4 · Hitting development · Complete
 
-Turn a missed pitch into a five-swing drill. Repeat the same release and movement, compare the first swing with the next four, then resume the hidden sequence. Show contact rate, median timing error and where the barrel passed the ball. Keep drill attempts separate from matchup stats.
+Press **5** after a pitch to [practice the same delivery](README.md#five-swing-drill). Compare your first swing with the next four using contact rate, median timing error and barrel aim at hitting depth. Return to the hidden sequence with your matchup stats intact. The [recorded-pitch check](checks/drill.mjs) and [controller check](checks/drillControls.mjs) cover repeat attempts, interruptions and resuming play.
 
 ## Phase 5 · Situational play
 
