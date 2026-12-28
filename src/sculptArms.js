@@ -1,3 +1,4 @@
+import { cuffWave } from './playerDynamics.js'
 import {armRelief,tintArm} from './sculptMuscle.js'
 import {pt,add,sub,mul,unit,cross,lerp,dot} from './mesh.js'
 
@@ -86,12 +87,15 @@ function jerseySleeve(m,shoulder,upper,inside,side,lead,pose){
   const time=pose.tau+(lead?.018:0)
   const lag=ease((time+.1)/.109)-1.44*ease((time-.009)/.107)+.44*ease((time-.116)/.163)
   const drift=add(pt(.33*lag*Math.sin(pose.turn),.18,-.33*lag*Math.cos(pose.turn)),upper,-.27*lag)
-  const girth=1+pose.style.mass
+  const girth=1+pose.style.mass,flutter=.036*cuffWave(time)
   for(const {cols,rows,at,color,wrap} of sleeves[+lead]){
     const dye=color===royal?pose.style.kit.accent:color===midnight?pose.style.kit.strap:color
     m.grid(cols,rows,(u,v)=>{
       const rest=at(u,v)
-      const p=add(add(add(shoulder,upper,rest.x),inside,rest.y*girth),side,rest.z*girth)
+      // The free cuff relaxes through an ellipse without changing
+      // the trim length appreciably. The sleeve cap stays sewn down.
+      const oval=flutter*rest.loose
+      const p=add(add(add(shoulder,upper,rest.x),inside,rest.y*(girth+oval)),side,rest.z*(girth-oval))
       p.y+=rest.flatten*Math.max(0,shoulder.y-p.y)
       const q=lerp(p,pose.world.chest,rest.blend)
       q.x+=rest.loose*drift.x

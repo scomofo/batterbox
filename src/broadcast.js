@@ -1,3 +1,4 @@
+import { commentary } from './gameReel.js'
 import { impactTime } from './box.js'
 import { distanceLabel,playDistance } from './flight.js'
 import { swingTiming } from './pitchTiming.js'
@@ -36,6 +37,7 @@ function text(c,label,color,font,x,y,maxWidth,align='left'){
 function matchup(c,w,h,game,now){
   const {settings:s,pitch,liveSince,scoreState:state}=game
   const left=(game.releaseTime-now)/1000
+  if(state?.league&&!state.top&&state.bases.some(Boolean))return
   if(!s.broadcast||left<.09||game.reducedMotion||s.camera==='Calibrated'||w<570||h<340)return
   const enter=clamp((now-liveSince)/200)
   const k=Math.min(w/990,h/568,1.32)
@@ -73,7 +75,7 @@ function tag(c,game,w,h){
   const pinned=hit&&game.flightTime===0
   const slow=hit?delta<.05:game.playbackSpeed<.126
   block(c,lime,0,0,101,30)
-  text(c,'HIGHLIGHT',navy,bold(15),10,20,82)
+  text(c,game.reel?'PLAY  '+(game.reel.index+1)+' / '+game.reel.clips.length:'HIGHLIGHT',navy,bold(15),10,20,82)
   block(c,'#07172cf5',101,0,117,30)
   const label=pinned?'CONTACT':slow?'⅛ SPEED':hit?'BALL IN PLAY':game.t<0?'PLATE CAM':game.playbackSpeed<.5?'SLOW MOTION':'½ SPEED'
   text(c,label,white,info(12),159.5,20,101,'center')
@@ -103,14 +105,15 @@ function finish(c,w,h,game){
   text(c,title.toUpperCase(),white,bold(48),0,-30,430,'center')
   text(c,footer,ice,info(14),0,-3,400,'center')
   block(c,'#253c57',-213,13,426,1)
-  const metrics=[['EXIT SPEED',r.exitMph+' mph'],['LAUNCH',r.launchAngle+'°'],[distanceLabel(r).toUpperCase(),playDistance(r)+' ft']]
+  const metrics=!r.contact?[['PITCH SPEED',pitch.mph+' mph'],['SPIN',pitch.rpm+' rpm'],['RESULT',r.swung?'Miss':'Take']]:[['EXIT SPEED',r.exitMph+' mph'],['LAUNCH',r.launchAngle+'°'],[distanceLabel(r).toUpperCase(),playDistance(r)+' ft']]
   for(let i=0;i<3;i++){
     const x=(i-1)*148
     text(c,metrics[i][0],ice,info(11),x,35,128,'center')
     text(c,metrics[i][1],white,'700 28px "Barlow Condensed",sans-serif',x,65,135,'center')
   }
   block(c,'#142c48',-240,81,480,34)
-  text(c,(pitch.name+'   /   '+pitch.mph+' mph   /   '+swingTiming(record).label).toUpperCase(),white,info(12),0,102,450,'center')
+  const call=game.reel?commentary(record):pitch.name+'   /   '+pitch.mph+' mph   /   '+swingTiming(record).label
+  text(c,game.reel?call:call.toUpperCase(),white,info(game.reel?15:12),0,102,450,'center')
 }
 
 export function broadcast({ctx:c,w,h,canvas},game,now){

@@ -1,13 +1,14 @@
+import { cpuSwing } from './pitching.js'
 import { evaluateSwing } from './physics.js'
 import { boxPosition } from './box.js'
-import { stances, venueSettings } from './presentation.js'
+import { stances } from './presentation.js'
 import { playerSettings } from './playerStyle.js'
 import { LeagueGame } from './leagueGame.js'
 import { Bracket, club, clubs } from './leagueSchedule.js'
 
 const modes=['league','playoffs']
 const saveKey='batterbox.league.v1'
-const setup=seed=>({home:clubs[0].code,away:clubs[1].code,format:'full',seed,player:null,games:[]})
+const setup=seed=>({home:clubs[0].code,away:clubs[1].code,format:'full',play:'bat',sky:'auto',seed,player:null,games:[]})
 function hitter(settings){
   return {...playerSettings(settings),stance:stances.includes(settings.stance)?settings.stance:stances[0],
     batter:settings.batter==='L'?'L':'R'}
@@ -27,7 +28,9 @@ export class League {
   choose(mode,side,id){
     if(!modes.includes(mode)||this.current(mode))return false
     const entry=this[mode]
-    if(mode==='playoffs'&&side==='format'&&['full','late'].includes(id))entry.format=id
+    if(side==='play'&&['bat','pitch','both'].includes(id))entry.play=id
+    else if(side==='sky'&&['auto','live','clear'].includes(id))entry.sky=id
+    else if(mode==='playoffs'&&side==='format'&&['full','late'].includes(id))entry.format=id
     else if(club(id)&&(side==='home'||mode==='league'&&side==='away')){
       const other=side==='home'?'away':'home'
       if(entry[other]===id)entry[other]=entry[side]
@@ -41,16 +44,15 @@ export class League {
     if(!modes.includes(mode))return null
     const entry=this[mode],current=this.current(mode)
     if(current&&!current.done){
-      const {park,lights}=club(entry.home)
-      const {kit}=current.home.order[current.home.slot]
-      current.settings=venueSettings({...current.settings,...settings,...kit,park,lights,auto:false})
+      current.configure(settings)
       return current
     }
     if(mode==='league'&&current)this.reset(mode)
     const fixture=mode==='league'?{away:entry.away,game:1,round:1,wins:0,losses:0}:this.bracket.next
     if(!fixture)return null
     entry.player??=hitter(settings)
-    const game=new LeagueGame(settings,mode,entry,fixture,(game,won)=>{
+    const sky=entry.sky==='auto'&&(entry.play!=='bat'||settings.weather==='Live')?'live':entry.sky
+    const game=new LeagueGame(settings,mode,{...entry,sky},fixture,(game,won)=>{
       if(mode!=='playoffs'||this.current(mode)!==game)return
       this.bracket.advance(won)
       game.wins=fixture.wins+Number(won)
@@ -79,16 +81,17 @@ export class League {
 // Save only input decisions and replay metadata. Credit for this run is
 // derived by replaying it once, including the game that earned each trophy.
 function compact({pitch,swing}){
-  const {windup,delivery,mode,camera,display}=pitch
-  return {...boxPosition(pitch),windup,delivery,mode,camera,display,swing}
+  const {windup,delivery,mode,camera,display,command,defense,coach}=pitch
+  return {...boxPosition(pitch),windup,delivery,mode,camera,display,command,defense,coach,swing}
 }
 
 export function saveLeague(league,storage){
   try{
     const data={honors:{...league.honors}}
     for(const mode of modes){
-      const {home,away,seed,format,player,games}=league[mode]
-      data[mode]={home,away,seed,format,player,games:games.map(game=>game.records.map(compact))}
+      const {home,away,seed,format,play,sky,player,games}=league[mode]
+      data[mode]={home,away,seed,format,play,sky,player,
+        live:games.map(game=>game.controls.weather==='Live'),games:games.map(game=>game.records.map(compact))}
     }
     for(const game of league.games('playoffs')){
       if(!game.clinched)continue
@@ -129,21 +132,26 @@ export function loadLeague(settings={},storage){
       league.honors[key]=n
     }
     for(const mode of modes){
-      const {home,away,seed,format,player,games}=data[mode]
+      const {home,away,seed,format,play='bat',sky='auto',live=false,player,games}=data[mode]
+      if(!['bat','both','pitch'].includes(play)||!['auto','live','clear'].includes(sky))return null
       if(!club(home)||!club(away)||home===away||!Number.isInteger(seed)||seed<1||seed>1e9||
         !Array.isArray(games)||games.length>(mode==='league'?1:21)||
         (format!=='full'&&(mode!=='playoffs'||format!=='late')))return null
-      league[mode]={home,away,seed,format,player:player?hitter(player):null,games:[]}
+      league[mode]={home,away,seed,format,play,sky,player:player?hitter(player):null,games:[]}
       if(mode==='playoffs')league.bracket=new Bracket(home,seed)
       for(const inputs of games){
         const current=league.current(mode)
         if(!player||current&&!current.done||!Array.isArray(inputs))return null
-        const game=league.start(settings,mode)
+        const dynamic=Array.isArray(live)?live[league.games(mode).length]:live
+        const game=league.start({...settings,weather:dynamic?'Live':settings.weather==='Live'?'Clear':settings.weather},mode)
         if(!game)return null
         for(const input of inputs){
           if(game.done||!validInput(input))return null
-          const {swing,display}=input
+          const {display}=input
           const pitch=game.next(input)
+          const swing=pitch.command?cpuSwing(game,pitch):input.swing
+          if(input.coach)pitch.coach=input.coach
+          if(input.defense&&pitch.command)pitch.defense=input.defense
           if(display)pitch.display=display
           if(swing?.impact)pitch.hitTime=swing.impact.time
           const result=evaluateSwing(pitch,swing)

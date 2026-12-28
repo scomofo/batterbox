@@ -2,8 +2,8 @@ import { randomStream } from './harbor.js'
 
 // Drift in panorama coordinates. The shadow moves east across the field
 // with the same cloud, displaced away from the setting sun.
-export function outdoorLight(seconds,venue,night){
-  const drift=(seconds*13+478)%2250
+export function outdoorLight(seconds,venue,night,travel=seconds*13){
+  const drift=((travel+478)%2250+2250)%2250
   const west=venue!=='Harbor'
   const dusk=(1-Math.cos(seconds*.043))*.5
   return {
@@ -35,8 +35,8 @@ function cloudBank(){
 }
 let wisps
 
-export function skyAndShade(c,seconds,venue,weather,night){
-  const {x,shade,angle,veil,reach}=outdoorLight(seconds,venue,night)
+export function skyAndShade(c,seconds,venue,weather,night,travel){
+  const {x,shade,angle,veil,reach}=outdoorLight(seconds,venue,night,travel)
   c.save()
   c.globalAlpha=veil
   const sky=c.createLinearGradient(0,0,0,355)
@@ -84,6 +84,90 @@ export function skyAndShade(c,seconds,venue,weather,night){
       c.lineTo(x-78,y+33)
     }
     c.lineTo(0,650);c.fill()
+  }
+  c.restore()
+}
+
+// Reflections stay anchored to the light banks as the field dries.
+// Cache a narrow strip, then mirror it across the playing surface.
+let sheen
+function reflections(){
+  const strip=document.createElement('canvas')
+  strip.width=356;strip.height=460
+  const c=strip.getContext('2d'),rand=randomStream(5131)
+  for(let i=0;i<1650;i++){
+    const depth=rand()**2
+    const x=114+(rand()+rand()-1)*(110+depth*135)
+    c.globalAlpha=(1-depth)*rand()*.24
+    c.fillStyle=rand()<.78?'#badeff':'#ffe6a8'
+    c.fillRect(x,depth*460,rand()*19,.55+rand())
+  }
+  return strip
+}
+
+// Clear a narrow patch of the haze over the existing lamps and scatter
+// their light into the humid air. Mount points follow the park artwork.
+const banks={
+  Classic:[[122,133,196,.31]],
+  Harbor:[[125,138,202,.27]],
+  Canyon:[[100,136,150,.24],[328,225,94,.24]],
+}
+function scatter(c,venue,cloud){
+  const light=c.createRadialGradient(0,0,0,0,0,1)
+  light.addColorStop(0,'#dff8ff85')
+  light.addColorStop(.53,'#8adaff47')
+  light.addColorStop(1,'#4583ff00')
+  for(const [x,y,w,angle] of banks[venue])for(const side of [-1,1]){
+    c.save()
+    c.translate(side<0?x:1672-x,y)
+    c.rotate(-side*angle)
+    c.scale(w*.93,80)
+    c.globalAlpha=cloud
+    c.fillStyle=light
+    c.globalCompositeOperation='destination-out'
+    c.fillRect(-1,-1,2,2)
+    c.globalCompositeOperation='source-over'
+    c.globalAlpha=cloud*.66
+    c.fillRect(-1,-1,2,2)
+    c.restore()
+  }
+}
+
+export function paintLiveSky(c,{cloud,wet,rain},night,venue){
+  c.save()
+  // A low bank of warm mist gives way to blue-gray rain clouds. Keep
+  // the field legible even when the front crosses under floodlights.
+  const veil=c.createLinearGradient(0,0,0,625)
+  veil.addColorStop(0,night?'#06122eb3':'#123354d6')
+  veil.addColorStop(.42,night?'#27386478':'#577592ad')
+  veil.addColorStop(.68,night?'#aecceb55':'#ffe5cb7a')
+  veil.addColorStop(.84,'#b4c8e218')
+  veil.addColorStop(1,'#b4c8e200')
+  c.globalAlpha=cloud
+  c.fillStyle=veil
+  c.fillRect(0,0,1672,625)
+  if(rain){
+    const shade=c.createLinearGradient(0,0,0,941)
+    shade.addColorStop(0,'#040e265e')
+    shade.addColorStop(.45,'#374f6959')
+    shade.addColorStop(.7,'#0a25402e')
+    shade.addColorStop(1,'#08223955')
+    c.globalAlpha=rain
+    c.fillStyle=shade
+    c.fillRect(0,0,1672,941)
+  }
+  if(cloud>.12)scatter(c,venue,cloud)
+  if(wet){
+    c.globalAlpha=wet
+    const turf=c.createLinearGradient(0,450,0,492)
+    turf.addColorStop(0,'#0a213100')
+    turf.addColorStop(1,'#0a213122')
+    c.fillStyle=turf
+    c.fillRect(0,450,1672,491)
+    sheen??=reflections()
+    c.drawImage(sheen,0,481)
+    c.translate(1672,0);c.scale(-1,1)
+    c.drawImage(sheen,0,481)
   }
   c.restore()
 }

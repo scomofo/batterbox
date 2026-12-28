@@ -166,3 +166,8 @@
   .lg-table :is(th,td) { min-width:1.1rem; }
   .lg-recap summary span { font-size:.73rem; }
 }
+.lg-roles { grid-template-columns:repeat(3,minmax(0,1fr)) }
+#panel .lg-weather { color:#c0d4e7; font-size:.86rem; margin-top:.7rem; padding:.52rem .66rem; border:1px solid var(--line); border-radius:.6rem; gap:.88rem; flex-wrap:wrap }
+#panel .lg-weather[aria-pressed=true] { color:#93eaff; background:#04405d75 }
+#panel .lg-weather span { color:#cad9e7; font-size:.8rem }
+#weatherRead { color:#a0e9fd; font-size:.82rem; display:block; margin-top:.2rem }

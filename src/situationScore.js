@@ -1,17 +1,18 @@
 import { base } from './infield.js'
-import { outPlay } from './runnerPlays.js'
+import { extraBase, outPlay } from './runnerPlays.js'
+import { runnerCall, trySteal } from './baseCoach.js'
 
 const move=(from,to,end,out=null,start=0)=>({from,to,start,end,out})
 export const batterTimes=[0,4.25,7.65,11.15,15]
 const hits=['','Single','Double','Triple','Home run']
 const baseNames=['home','first','second','third','home']
 
-function onHit(before,r){
+function onHit(before,r,coach){
   const moves=[]
   const homer=r.bases===4
   // With two outs the runners are moving on contact. Send an extra
   // base on a deep pickup when there is no runner blocking the path.
-  const extra=before.outs===2&&r.fielding?.distance>=250
+  const extra=!coach?.run&&before.outs===2&&r.fielding?.distance>=250
   for(let from=3;from>0;from--){
     if(!before.bases[from-1])continue
     let to=Math.min(4,from+r.bases)
@@ -21,7 +22,12 @@ function onHit(before,r){
   // A game-ending hit is credited only for the bases needed to bring
   // the winning runner home, except on a home run over the fence.
   const needed=before.away-before.home+1
-  const crossing=before.inning<9?null:moves.filter(m=>m.to===4)[needed-1]
+  let crossing=before.inning<9?null:moves.filter(m=>m.to===4)[needed-1]
+  // Only challenge the throw with the first runner who isn't already
+  // scoring. A preceding walk-off run ends the play before that decision.
+  const runner=moves.find(m=>m.to<4)
+  const race=coach?.run==='send'&&runner&&!crossing?extraBase(before,r,runner,coach):null
+  if(race&&before.inning>=9)crossing=moves.filter(m=>m.to===4&&!m.out)[needed-1]
   const bases=homer||!crossing?r.bases:Math.min(r.bases,4-crossing.from)
   if(crossing&&!homer){
     for(const m of moves){
@@ -31,12 +37,12 @@ function onHit(before,r){
     }
   }
   moves.push(move(0,bases,batterTimes[bases]))
-  const throws=homer||crossing?[]:r.outfield?.throws??[]
+  const throws=race?.throws??(homer||crossing?[]:r.outfield?.throws??[])
   const detail=homer?'Everyone scores on a home run over the fence.':
     crossing?'The runner from '+baseNames[crossing.from]+' scored the winning run.':
     moves.some(m=>m.to===4)?'The hit brought a runner home.':
     moves.length===1?'The batter reached '+baseNames[bases]+'.':'The runners advanced on the hit.'
-  return {title:hits[bases],detail,moves,throws}
+  return {title:hits[bases],detail:race?race.detail:detail,moves,throws}
 }
 
 function onPitch(before,pitch,r){
@@ -116,15 +122,17 @@ export function settlePlay(before,action,count={balls:0,strikes:0}){
 
 export function scorePlay(before,pitch,result){
   if(before.status!=='live')throw new Error('The inning is over')
+  const coach=runnerCall(before,pitch?.coach)
   if(result.fair){
-    return settlePlay(before,result.hit?onHit(before,result):outPlay(before,result))
+    const signs=coach?.run||coach?.hook?coach:undefined
+    return settlePlay(before,result.hit?onHit(before,result,signs):outPlay(before,result,signs))
   }
   if(result.contact){
     return settlePlay(before,{title:'Foul ball',moves:[],throws:[],
       detail:before.strikes===2?'The count holds at two strikes.':'The foul adds a strike.'},
       {balls:before.balls,strikes:Math.min(before.strikes+1,2)})
   }
-  const action=onPitch(before,pitch,result)
+  const action=trySteal(before,pitch,onPitch(before,pitch,result),coach)
   const strikes=before.strikes+Number(result.strike)
   const balls=before.balls+Number(!result.strike)
   return settlePlay(before,action,balls===4||strikes===3?undefined:{balls,strikes})

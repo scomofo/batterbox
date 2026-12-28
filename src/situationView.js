@@ -1,3 +1,5 @@
+import { weatherAt, weatherLabel } from './weather.js'
+import { releaseLabel } from './pitching.js'
 import { $, icon, esc } from './icons.js'
 import { pitchNames } from './practice.js'
 import { swingTiming } from './pitchTiming.js'
@@ -63,17 +65,24 @@ export function displaySituation(attempt,record=attempt.records.at(-1),replaying
     state.moment&&state.status==='live'?
     'Hitter '+state.hitter+' · '+(state.batter==='L'?'Left':'Right')+'-handed':summary
   const line=career&&!replaying?attempt.stats:null
-  const today=line&&line.pa?'Today · '+line.hits+' for '+line.atBats+' · '+line.rbi+' RBI':name
+  const weather=weatherLabel(replaying?record.pitch.conditions:weatherAt(settings,records.length))
+  const today=state.league&&weather?weather:line&&line.pa?'Today · '+line.hits+' for '+line.atBats+' · '+line.rbi+' RBI':name
   $('#situationCard').innerHTML=`<span>${icon('trophy')}${esc(today)}</span><b>${esc(headline)}</b>
     <span>${icon('history')} Pitch log · ${records.length} ${icon('right')}</span>`
   const banner=$('#result')
   if(!record){
+    if(state.top){
+      banner.innerHTML=`<strong class="accent">${esc(name)}</strong><p>${esc(scenario.goal)}</p>
+        <p class="reveal">Pick a pitch · Aim · Release in the green</p>`
+      banner.hidden=false
+      return
+    }
     const hand=matchup(state).hand??'R'
     banner.innerHTML=`<strong class="accent">${esc(name)}</strong><p>${esc(career?career.scouting:scenario.goal)}</p>
       <p class="reveal">${hand}HP · ${esc(settings.mode)} · ${settings.speed}× · ${settings.contactPhysics?'3D':'Standard'} contact</p>`
   }else{
     const {pitch,play,result}=record
-    const timing=result.swung?' · '+swingTiming(record).label:''
+    const timing=pitch.command?' · '+releaseLabel(pitch.command):result.swung?' · '+swingTiming(record).label:''
     const runs=play.runs?' · +'+play.runs:''
     const type=state.moment?'':pitchNames[pitch.id]+' · '
     const branch=(career||state.league)&&play.between&&!replaying?

@@ -114,6 +114,12 @@ export class ParkLighting {
     paintWeather(c,this.weather,night)
   }
   update(game,now,pan){
+    // A replay may have been recorded before the weather preference
+    // changed. Avoid compositing a saved rain front over a static one.
+    const weather=game.replay&&game.pitch?.conditions?'Live':game.settings.weather
+    if(!this.indoor&&weather&&weather!==this.weather){
+      this.set(this.mode,false,this.venue,weather,this.moment)
+    }
     if(this.key)this.air.update(game,now,pan)
   }
   // The clip recorder caches this static panorama, including the roof.

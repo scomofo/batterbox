@@ -1,3 +1,4 @@
+import { cuffWave } from './playerDynamics.js'
 import { sleeveBadge } from './sculptJersey.js'
 import { fold,contactShade,uniformDyes } from './canvasCloth.js'
 
@@ -46,7 +47,7 @@ function cylinder(c,r,palette,light){
   return g
 }
 
-function along(c,a,b,mirror,fn,bare,style){
+function along(c,a,b,mirror,fn,bare,style,flutter=0){
   const dx=b.x-a.x,dy=b.y-a.y
   const scale=(a.k+b.k)*.5
   const length=Math.hypot(dx,dy)
@@ -56,7 +57,7 @@ function along(c,a,b,mirror,fn,bare,style){
   c.translate(a.x,a.y)
   c.rotate(angle)
   c.scale(scale,scale*(fn===strap?1:1+style.mass))
-  fn(c,Math.max(.04,length/scale),light,bare,style)
+  fn(c,Math.max(.04,length/scale),light,bare,style,flutter)
   c.restore()
 }
 
@@ -84,14 +85,14 @@ function upper(c,h,l,bare,style){
 }
 
 // The shoulder cap keeps its volume when the arm is foreshortened.
-function shortSleeve(c,h,l,bare,style){
-  const end=Math.max(1.45,h*.59)
+function shortSleeve(c,h,l,bare,style,flutter){
+  const end=Math.max(1.45,h*.59-.18*flutter)
   const cloth=new Path2D()
   cloth.moveTo(0,-3.25)
   cloth.bezierCurveTo(end*.33,-3.41,end*.54,-3.12,end-.5,-3.09)
-  cloth.quadraticCurveTo(end+.25,-3.29,end+.17,-2.67)
+  cloth.quadraticCurveTo(end+.25,-3.29-.14*flutter,end+.17,-2.67-.13*flutter)
   cloth.bezierCurveTo(end+.62,-.74,end+.38,1.73,end,2.89)
-  cloth.quadraticCurveTo(end-.21,3.28,end-.84,3.09)
+  cloth.quadraticCurveTo(end-.21,3.28+.14*flutter,end-.84,3.09+.13*flutter)
   cloth.bezierCurveTo(end*.53,3.33,end*.4,2.97,0,3.15)
   cloth.bezierCurveTo(-4.37,3.15,-4.74,-3.16,0,-3.25)
   fill(c,cloth,cylinder(c,3.29,uniformDyes(style)?.sleeve??jersey,l))
@@ -179,7 +180,7 @@ export function arm(c,p,lead){
   const sleeve=()=>{
     // Ease the upper edge of the sleeve into the jersey yoke.
     const cap={x:shoulder.x+.18*(p.chest.x-shoulder.x),y:shoulder.y+.32,k:shoulder.k}
-    along(c,cap,elbow,p.mirror,shortSleeve,!lead,p.style)
+    along(c,cap,elbow,p.mirror,shortSleeve,!lead,p.style,cuffWave(p.tau+(lead?.018:0)))
   }
   if(wrist.z>elbow.z){fore();sleeve()}
   else {sleeve();fore()}

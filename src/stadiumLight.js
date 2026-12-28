@@ -1,8 +1,11 @@
 // Inch coordinates match the hitter's joints. Clip W is the distance to
 // the eye, normalized to one at the plate. Depth testing lets the barrel,
 // gloves and sleeves pass behind one another without swapping 2D layers.
-const lightSpace=`
+const sideBank=`
 uniform float side;
+vec3 stadiumFill(){return normalize(vec3(.96*side,-.8,.58));}`
+const lightSpace=`
+${sideBank}
 uniform bool night;
 vec3 stadiumKey(){return normalize(vec3(-.82*side,-1.,-.52));}
 vec3 stadiumRim(){return normalize(vec3(-1.*side,night?-1.:-.34,.85));}
@@ -25,13 +28,14 @@ layout(location=1) in vec3 normal;
 layout(location=2) in vec3 albedo;
 layout(location=3) in float surface;
 layout(location=4) in vec2 tex;
+${sideBank}
 uniform vec4 box;
 uniform float exposure;
 uniform vec3 knobDelta,tipDelta;
 uniform vec3 head,chest,waist,elbowA,elbowB,grip,kneeA,kneeB;
 out vec3 world,n,base;
 centroid out vec2 uv;
-out float ambientVisibility;
+out float ambientVisibility,bankVisibility;
 flat out int mat;
 // Broad joint occlusion varies gradually across a panel. Evaluate it
 // once per vertex and interpolate in perspective, leaving crisp cast
@@ -53,9 +57,27 @@ float ambientAt(vec3 N){
   }
   return clamp(1.-.69*occ,.22,1.)*(1.-smoothstep(19.,26.2,world.y)*.39);
 }
+// Soft shadows from the wide row of lamps above the opposite dugout.
+// Project the moving head and arms toward the bank. The farther a
+// blocker is from the shirt, the more of the row remains visible.
+float blocker(vec3 center,float radius,vec3 L){
+  vec3 d=center-world;
+  float forward=dot(d,L);
+  float width=.63+.23*max(0.,forward);
+  float range=length(d-L*forward);
+  return smoothstep(.25,radius,forward)*(1.-smoothstep(radius-width,radius+width,range));
+}
+float bankAt(){
+  vec3 L=stadiumFill();
+  float a=max(blocker(head,4.18,L),blocker(grip,2.53,L));
+  a=max(a,max(blocker(elbowA,2.48,L),blocker(elbowB,2.48,L)));
+  a=max(a,max(blocker(mix(elbowA,grip,.5),2.39,L),blocker(mix(elbowB,grip,.5),2.39,L)));
+  return 1.-.67*a;
+}
 void main(){
   world=point+exposure*mix(knobDelta,tipDelta,tex.y);
   ambientVisibility=exposure>0.?1.:ambientAt(normalize(normal));
+  bankVisibility=surface<.5?bankAt():1.;
   float d=1.+world.z/112.;
   vec2 xy=vec2(world.x,world.y-16.*world.z/112.);
   gl_Position=vec4((xy-box.xy*d)*box.zw,world.z/130.,d);
@@ -76,7 +98,7 @@ uniform sampler2DShadow depth;
 uniform float exposure;
 uniform bool finePass;
 in vec3 world,n,base;
-in float ambientVisibility;
+in float ambientVisibility,bankVisibility;
 centroid in vec2 uv;
 flat in int mat;
 out vec4 color;
@@ -174,7 +196,7 @@ void main(){
 
   vec3 light=stadiumKey();
   vec3 back=stadiumRim();
-  vec3 stands=normalize(vec3(.96*side,-.8,.58));
+  vec3 stands=stadiumFill();
   float ao=ambientVisibility;
   vec3 fabric=base;
   vec2 local=uv;
@@ -207,10 +229,11 @@ void main(){
   // The knit repeats 24 by 16 times per tile. Fade its relief as
   // either stitch direction gets smaller than two screen pixels.
   vec2 stitches=fwidth(tile)*vec2(24.,16.);
-  float knit=1.-smoothstep(.15,.41,max(stitches.x,stitches.y));
+  float knit=1.-smoothstep(.13,.39,length(stitches));
   float grain=map.a;
-  if(mat==0&&uv.x< -20.){
-    fabric*=1.+.48*grain;
+  bool hair=mat==0&&uv.x< -20.;
+  if(hair){
+    fabric*=1.+.23*grain;
   }else if(mat==0){
     fabric*=1.+knit*(.026*map.b+.004*grain);
   }else if(mat==1||mat==2){
@@ -219,7 +242,7 @@ void main(){
   // A thread can change a highlight, but should never shift the edge
   // of a cast shadow. Offset the shadow lookup from the actual surface.
   vec3 surfaceN=N;
-  float relief=uv.x< -20.?.155:.052*knit;
+  float relief=hair?.083:.048*knit;
   vec2 slopes=mat==0?map.rg*relief:mat==1?map.ar*.074:mat==2?map.ar*.103:vec2(0.);
   N=fibres(N,thread,slopes);
   if(mat==6){
@@ -257,7 +280,7 @@ void main(){
   float direct=.11+.89*visibility(surfaceN,true);
   float key=max(0.,dot(light,N)),fill=max(0.,dot(N,stands)),rear=max(0.,dot(N,back));
   vec3 white=(night?vec3(1.24,1.25,1.29):vec3(1.11,.97,.90))*shadow;
-  vec3 blue=(night?vec3(.43,.59,.87):vec3(.31,.49,.86))*ao;
+  vec3 blue=(night?vec3(.46,.66,.95):vec3(.34,.54,.91))*ao*bankVisibility;
   vec3 edge=(night?vec3(.66,1.06,1.85):vec3(2.16,.84,.27))*ao*direct;
   // A woven surface scatters across the terminator. This gives the
   // folded shirt a rounder shoulder and retains detail in white cloth.
@@ -275,9 +298,19 @@ void main(){
   // Soft light scattered by short fibres, especially at grazing angles.
   float rim=pow(1.-nv,2.);
   if(mat==0){
-    float nap=pow(1.-nv,2.6);
-    lit+=nap*ao*(.021+.005*grain*knit)+rim*(rear*edge*.36+fill*blue*.39);
-    lit+=fabric*ao*pow(1.-nv,1.6)*vec3(.044,.073,.139);
+    // The lamps form one soft lobe on cloth and separate glints on
+    // the curved locks. Reduce highlights on subpixel silhouettes.
+    float resolved=1.-smoothstep(.31,1.24,length(footprintN));
+    float bank=max(0.,dot(reflect(-eye,surfaceN),stands));
+    float sheen=bank*bank*(.4+.6*resolved);
+    if(hair){
+      lit+=.037*sheen*sheen*blue+.055*rim*rear*edge*resolved;
+    }else{
+      float nap=pow(1.-nv,2.6);
+      lit+=nap*ao*(.021+.005*grain*knit)+rim*(rear*edge*.36+fill*blue*.39);
+      lit+=fabric*ao*pow(1.-nv,1.6)*vec3(.044,.073,.139);
+      lit+=sheen*blue*(.016+.11*fabric);
+    }
   }
   vec3 ray=reflect(-eye,N);
   float footprint=length(fwidth(ray));

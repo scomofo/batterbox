@@ -1,4 +1,5 @@
 import { FRONT, ZONE_HEIGHT, RAD, FPS, G, R, clamp, drag, lift, interpolate, groundSpeed } from './aero.js'
+import { surfaceResponse } from './weather.js'
 import { infieldDepth, intercept, runnerTime } from './infield.js'
 import { resolveOutfield, setAtFence } from './outfield.js'
 import { fenceDistance as fence } from './outfieldPath.js'
@@ -49,14 +50,15 @@ function crossing(lo, hi, passed) {
 // After dirt contact use the actual landing tangent, a small first hop
 // and rolling resistance. A bounding ball near a line may still change
 // sides until it passes first/third or stops short of the bag.
-function groundPath(landing, vx, vy, vz, {exitMph, launchAngle}) {
+function groundPath(landing, vx, vy, vz, {exitMph, launchAngle}, wet) {
   const rollAngle = Math.atan2(vx, vz) / RAD
   const dx = Math.sin(rollAngle * RAD), dz = Math.cos(rollAngle * RAD)
   const speed = Math.min(Math.hypot(vx,vz), groundSpeed(exitMph, launchAngle))
-  const stop = speed / 6, bounce = clamp(-vy * .32, 0, 7)
+  const {resistance,restitution} = surfaceResponse(wet)
+  const stop = speed / resistance, bounce = clamp(-vy * .32, 0, 7) * restitution
   const roll = seconds => {
     const t = clamp(seconds, 0, stop)
-    const d = t * (speed - 3 * t)
+    const d = t * (speed - resistance / 2 * t)
     const h = Math.max(0, seconds * (bounce - G * seconds / 2))
     return {x:landing.x + 12*d*dx, y:12*h - ZONE_HEIGHT, z:landing.z + d*dz}
   }
@@ -70,7 +72,9 @@ function groundPath(landing, vx, vy, vz, {exitMph, launchAngle}) {
   return {roll, rollAngle, rollTime, point, decision}
 }
 
-export function battedFlight(origin, contact, impact, canCatch, model) {
+export function battedFlight(origin, contact, impact, canCatch, model, conditions) {
+  const windX = (conditions?.cross ?? 0) * FPS, windZ = (conditions?.out ?? 0) * FPS
+  const wet = conditions?.wet ?? 0
   const {exitMph, launchAngle, sprayAngle} = contact
   const {spin, spinAxis:axis} = rotation(contact, impact)
   const dt = 1 / 120
@@ -83,14 +87,18 @@ export function battedFlight(origin, contact, impact, canCatch, model) {
   const flight = seconds => interpolate(samples, clamp(seconds, 0, t), dt)
   let boundary = null
   while (h > 0) {
-    const speed = Math.hypot(vx,vy,vz)
+    // The grandstand shelters low drives. Compute drag and lift in the
+    // moving air, but integrate position and wall crossings in field space.
+    const exposure = .2 + .8 * Math.min(1, h / 50)
+    const rx = vx - windX * exposure, rz = vz - windZ * exposure
+    const speed = Math.hypot(rx,vy,rz)
     const d = drag(speed)
     // omega cross velocity. Only transverse spin generates lift.
     // Retain the pop-up taper as the launch approaches vertical.
-    const mx = axis.y*vz - axis.z*vy, my = axis.z*vx - axis.x*vz, mz = axis.x*vy - axis.y*vx
+    const mx = axis.y*rz - axis.z*vy, my = axis.z*rx - axis.x*rz, mz = axis.x*vy - axis.y*rx
     const transverse = Math.hypot(mx,my,mz)
     const m = transverse > 1e-9 ? lift(speed, spin * cos * transverse / speed) * speed / transverse : 0
-    const ax = d*vx + m*mx, ay = d*vy + m*my - G, az = d*vz + m*mz
+    const ax = d*rx + m*mx, ay = d*vy + m*my - G, az = d*rz + m*mz
     const last = h + dt * (vy + dt * ay / 2) <= 0
     const step = last ? 2*h / (Math.sqrt(vy*vy - 2*ay*h) - vy) : dt
     const before = t
@@ -150,7 +158,7 @@ export function battedFlight(origin, contact, impact, canCatch, model) {
     }
   }
   if (boundary==null && path.catchTime==null && distance<160 && (launchAngle<10 || model>=6&&fair(landing))) {
-    const ground = groundPath(landing,vx,vy,vz,contact)
+    const ground = groundPath(landing,vx,vy,vz,contact,wet)
     point = ground.point
     path.roll = ground.roll
     path.rollAngle = ground.rollAngle
@@ -185,6 +193,6 @@ export function battedFlight(origin, contact, impact, canCatch, model) {
   // lateral position of the bat relative to home.
   const end = path.roll ? landing : point
   path.bendFt = dz * (end.x-origin.x)/12 - dx * (end.z - (origin.z??0))
-  if (model >= 6) resolveOutfield(path, contact, {vx,vy,vz})
+  if (model >= 6) resolveOutfield(path, contact, {vx,vy,vz,wet})
   return path
 }

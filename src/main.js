@@ -39,13 +39,18 @@ import { Situation, situations, situationPitch } from './situations.js'
 import { MajorMoment, loadMoment, saveMoment } from './majorMoment.js'
 import { displaySituation, updateBoard } from './situationView.js'
 import { runnerClock } from './runnerClock.js'
-import { scoreAt } from './situationScore.js'
+import { liveScore as scoreAt } from './defense.js'
 import './situationBoard.css'
 import './situationView.css'
 import './momentView.css'
 import './gameSevenHUD.css'
 import './broadcast.css'
 
+import { weatherAt, weatherLabel } from './weather.js'
+import { BaseCoach } from './baseCoachView.js'
+import { FieldControl } from './fieldControl.js'
+import { cpuSwing } from './pitching.js'
+import { highlights,announcePlay,stopCall } from './gameReel.js'
 const practice=new Practice()
 const session=new Session()
 const audio=new BallparkAudio()
@@ -62,6 +67,11 @@ let drill=null
 let situation=null
 const game={
   settings, playbackSpeed:1, live:false, pitch:null, result:null, swing:null, aim:{x:0,y:0}, path:0, t:-1,
+  get conditions(){
+    if(replay)return this.pitch?.conditions
+    if(drill||situation&&!situation.state.league)return
+    return weatherAt(this.settings,situation?.records.length??session.records.length)
+  },
   get pitchOptions(){return situation?.preview??drill?.source.pitch??practice.pitchOptions},
   get replay(){return !!replay},
   get reducedMotion(){return reducedMotion.matches},
@@ -80,10 +90,17 @@ const game={
 }
 const panels=new Panels(practice,session,refresh,clearPlay,setVolume)
 panels.replay=replayPitch
+panels.reel=()=>{
+  if(!situation||game.live)return
+  const clips=highlights(situation.records)
+  if(!clips.length)return
+  game.reel={clips,index:0}
+  replayPitch(clips[0],false,true)
+}
 panels.flyover=()=>{
   audio.unlock()
   audio.announce('welcome')
-  showFlyover(settings,lighting.current)
+  showFlyover(settings,lighting.current,game.conditions)
 }
 panels.startDrill=startDrill
 panels.startSituation=startSituation
@@ -121,6 +138,11 @@ panels.changeCareer=(nextSeason,deal)=>{
 panels.canRecord=()=>recorder.supported
 let league
 panels.getLeague=()=>league??=loadLeague(settings)??new League()
+panels.pitching=()=>{
+  const season=panels.getLeague()
+  if(!season.current('league'))panels.adjustLeague('league','play','both')
+  open('league')
+}
 panels.arcade=new Arcade(settings)
 function persistLeague(){
   if(!saveLeague(league)&&!league.storageWarning){
@@ -161,9 +183,18 @@ const action=$('#action')
 const read=$('#read')
 const banner=$('#result')
 const root=$('#game')
+const captain=new FieldControl(root,game,()=>situation,audio)
+let fieldStick=null
+const baseCoach=new BaseCoach(root,game,()=>situation)
+$('#profileName').insertAdjacentHTML('afterend','<small id="weatherRead" hidden></small>')
 const activePanel=()=>$('#panel').open
 const pad=new Controller({
-  aim:(x,y)=>{if(!activePanel()){input('pad');aim(x*14,-y*17)}},
+  aim:(x,y)=>{
+    if(activePanel())return
+    input('pad')
+    fieldStick={x,z:-y}
+    if(!game.mound||x||y)aim(x*14,-y*17)
+  },
   path:tilt=>{if(tilt===0||(!activePanel()&&!replay))game.path=tilt},
   press:button=>{
     audio.unlock()
@@ -174,9 +205,11 @@ const pad=new Controller({
       return
     }
     if(activePanel()){ panels.input(button); return }
+    if(captain.input(button))return
     if(game.celebration&&(button===0||button===1||button===7))return endCelebration()
     if(drill&&button===1)return exitDrill()
     if(situation&&button===1)return exitSituation()
+    if(baseCoach.input(button))return
     switch(button){
       case 0: game.live?swing():start(); break
       case 1: if(!game.live)toggleMix(); else stopAuto(); break
@@ -235,11 +268,15 @@ function setVolume(){
   $('#sound').innerHTML=icon(on?'sound':'mute')
   $('#sound').setAttribute('aria-label',on?'Mute':'Enable sound')
   $('#sound').title=(on?'Mute':'Enable sound')+' (M)'
+  if(!on||!settings.commentary)stopCall()
   if(on)lastVolume=settings.volume
 }
 function score(){
   const {balls,strikes,outs,inning}=session.count
   const dots=(label,n,max)=>`<span>${label}${Array.from({length:max},(_,i)=>`<i class="${i<n?'on':''}"></i>`).join('')}</span>`
+  const air=weatherLabel(game.conditions)
+  $('#weatherRead').textContent=air
+  $('#weatherRead').hidden=!air
   $('#count').innerHTML=dots('B',balls,3)+dots('S',strikes,2)+dots('O',outs,2)
   $('#count').setAttribute('aria-label',`Inning ${inning}, ${balls} balls, ${strikes} strikes, ${outs} outs. Session stats`)
   for(const field of ['pitches','swings','hits','hr']) byId(field).textContent=number(session.totals[field])
@@ -261,6 +298,7 @@ function prepareContact(){
   }).catch(()=>{
     if(drill?.settings.contactPhysics)exitDrill()
     if(situation)situation.settings.contactPhysics=false
+    if(situation?.controls)situation.controls.contactPhysics=false
     settings.contactPhysics=false
     panels.setContactStatus('unavailable')
     practice.save()
@@ -322,8 +360,12 @@ function setPhase(live) {
   $('#actionText').textContent=live?'Swing':pendingPitch?'Retry Pitch':situation?.done?'See result':
     situation&&!situation.records.length?'Play ball':drill||situation||session.totals.pitches?'Next Pitch':'Start Pitch'
   action.disabled=false
+  baseCoach.update()
+  captain.update()
 }
 function clearPlay({keepRetry=false,keepAnnouncement=false}={}){
+  captain.cancel()
+  fieldStick=null
   if(!keepRetry)pendingPitch=null
   cancelAuto()
   game.highlight=false
@@ -359,6 +401,7 @@ function open(view){
   keys.clear()
   game.path=0
   tabFocus=false
+  captain.cancel()
   panels.padMode=lastInput==='pad'
   panels.show(view,view==='guide'&&game.result&&game.resolved?game.record:null)
 }
@@ -440,6 +483,7 @@ function enterGame(attempt,resume){
   if(situation.done)open('scorebook')
 }
 function exitSituation(){
+  stopCall()
   if(!situation)return
   audio.stopPitch()
   pendingPitch=situation.pausedPitch
@@ -452,6 +496,7 @@ function exitSituation(){
 }
 function finishSituation(){
   const record=replay??situation.commit(game.pitch,game.result,game.swing,game.runPlay)
+  if(!replay)announcePlay(record,settings)
   game.record=record
   const ruling=umpireCall({...record,call:record.play.title})
   if(ruling&&settings.umpire)audio.umpire(ruling,game.pitch.seed,game.result.swung)
@@ -489,6 +534,7 @@ function finishSituation(){
   if(before.hitter!==after.hitter||record.play.between){
     // Retire the old swing before showing the next hitter on the other side.
     clearPlay({keepAnnouncement:true})
+    prepareContact()
     showCamera()
   }else setPhase(false)
   displaySituation(situation,record)
@@ -554,7 +600,9 @@ function start(){
   if(settings.volume>0&&audio.context?.state==='suspended'&&lastInput==='pad'){
     notify('Click the field once to enable audio')
   }
-  const pitch=pendingPitch??(drill?drill.next():situation?situation.next():practice.next(session))
+  const command=game.mound&&!pendingPitch?captain.command():null
+  if(game.mound&&!pendingPitch&&!command)return
+  const pitch=pendingPitch??(drill?drill.next():situation?situation.next(command?{...situation.settings,command}:undefined):practice.next(session))
   beginDelivery(pitch,pendingPitch?.display.retries??0)
 }
 function selectGraphics(){
@@ -563,6 +611,7 @@ function selectGraphics(){
   display.graphics=game.fast?'Performance':'Detail'
 }
 function beginDelivery(pitch,retries){
+  stopCall()
   cancelAuto()
   audio.setParkMix(settings,situation?.state??session.count)
   if(!game.opened&&!situation&&!drill&&!retries&&(pitch.windup??settings.windup)>=1.6)audio.announce('play')
@@ -587,6 +636,11 @@ function beginDelivery(pitch,retries){
   game.liveSince=performance.now()
   game.releaseTime=releaseTime=game.liveSince+pitchDelay()*1000
   setPhase(true)
+  if(pitch.command){
+    playedSwing=false
+    game.swing=cpuSwing(situation,pitch)
+    game.connects=!!game.swing&&makesContact(pitch,game.swing)
+  }
   $('#stopAuto').hidden=!config.auto
 }
 // Keep the selected throw, including the exact tracked row, fatigue,
@@ -615,14 +669,15 @@ function windupTime(dt){
 function timeAt(now){
   const dt=(now-releaseTime)/1000
   if(game.highlight&&dt>=0){
-    const {time,rate}=approach(dt,game.swing.impact?.time??impactTime(game.pitch))
+    const {time,rate}=approach(dt,game.swing?.impact?.time??impactTime(game.pitch))
     game.playbackSpeed=rate
     return time
   }
   return dt<0?windupTime(dt):dt*game.playbackSpeed
 }
 function replayPitch(record,save=false,highlight=false){
-  if(game.live||!record||highlight&&!record.result.contact)return
+  if(game.live||!record||highlight&&!game.reel&&!record.result.contact)return
+  stopCall()
   cancelAuto()
   audio.unlock()
   audio.stopAnnouncement()
@@ -630,11 +685,17 @@ function replayPitch(record,save=false,highlight=false){
   root.classList.toggle('highlight',highlight)
   $('#closeHighlight span').textContent=save?'Cancel recording':'Close'
   game.pitch=record.play?situationPitch(record.pitch):makePitch(record.pitch)
+  if(record.pitch.command)Object.assign(game.pitch,{command:record.pitch.command,defense:record.pitch.defense})
   if(record.play)updateBoard(record.play.before)
   game.fast=settings.graphics==='Performance'
   game.settings={...(situation?.settings??settings),...boxPosition(record.pitch),...playerSettings(record.pitch),mode:record.pitch.mode,batter:record.pitch.batter??settings.batter,
     camera:record.pitch.camera??settings.camera,stance:record.pitch.stance??'Balanced'}
   if(highlight)Object.assign(game.settings,{camera:'Plate',zone:false,aim:false,bat:true})
+  if(game.reel){
+    const {index,clips}=game.reel
+    $('#closeHighlight span').textContent='Close reel · '+(index+1)+' / '+clips.length
+    game.settings.replayCamera=['Broadcast','Third base','First base'][index]
+  }
   game.swing=record.swing
   game.aim=record.swing&&record.pitch.mode==='Hard'?{x:record.swing.x,y:record.swing.y}:{x:0,y:0}
   game.result=null
@@ -657,6 +718,8 @@ function replayPitch(record,save=false,highlight=false){
   releaseTime=performance.now()+(highlight?480:pitchDelay()*1000)
 }
 function cancelHighlight(){
+  game.reel=null
+  stopCall()
   if(!game.highlight)return
   audio.stopPitch()
   audio.stopAnnouncement()
@@ -665,6 +728,14 @@ function cancelHighlight(){
 }
 async function endReplay(){
   replayUntil=0
+  if(game.reel){
+    const next=game.reel.clips[++game.reel.index]
+    if(next){
+      game.live=false
+      return replayPitch(next,false,true)
+    }
+    game.reel=null
+  }
   replay=null
   const highlight=game.highlight
   const recording=recorder.active?recorder.finish():null
@@ -701,7 +772,7 @@ function updateContact(aim){
   game.connects=makesContact(pitch,swing)
 }
 function swing(){
-  if(!game.live || game.swing || replay || game.result)return
+  if(game.mound || !game.live || game.swing || replay || game.result)return
   const now=performance.now()
   const arcade=!!situation?.state.arcade
   const t=arcade?Math.round(Math.max(0,timeAt(now))*1000)/1000:timeAt(now)
@@ -719,6 +790,8 @@ function atPlate(now){
   if(!replay)quality.finish(settings.graphics,pitch.display,pitch.duration)
   if(swing?.impact)pitch.hitTime=swing.impact.time
   const r=game.result=evaluateSwing(pitch,swing)
+  baseCoach.update()
+  if(replay?.pitch.defense)Object.assign(r,{hit:replay.result.hit,bases:replay.result.bases,outcome:replay.result.outcome})
   if(situation){
     const play=game.runPlay=replay?.play??situation.plan(pitch,r)
     // Send the throw to the same bag in both the stadium and the inset.
@@ -749,6 +822,7 @@ function atPlate(now){
   game.t=impactTime(pitch)
   root.classList.add('in-play')
   audio.contact(r, pitch, swing)
+  if(game.mound&&r.fair&&!r.clearsWall)captain.begin(now)
   if(settings.vibration&&!replay)pad.vibrate(r.quality)
 }
 function advanceRunners(elapsed,clock){
@@ -830,7 +904,8 @@ function complete(){
   root.classList.remove('in-play')
   if(game.highlight){
     game.record=replay
-    replayUntil=performance.now()+2300
+    if(game.reel)announcePlay(replay,settings)
+    replayUntil=performance.now()+(game.reel?1950:2300)
     return
   }
   if(drill)return finishAttempt()
@@ -882,7 +957,7 @@ function complete(){
   }
 }
 function aim(x,y){
-  if(replay||game.settings.mode!=='Hard')return
+  if(captain.aim(x,y)||replay||game.settings.mode!=='Hard')return
   const center=reachCenter(game.settings)
   game.aim={x:clamp(x,Math.max(-15,center-15),Math.min(15,center+15)),y:clamp(y,-18,18)}
 }
@@ -895,6 +970,7 @@ function frame(now){
   last=now
   pad.poll(now)
   if(!activePanel()){
+    captain.frame(now)
     if(keys.size) {
       const dx=Number(keys.has('ArrowRight'))-Number(keys.has('ArrowLeft'))
       const dy=Number(keys.has('ArrowUp'))-Number(keys.has('ArrowDown'))
@@ -902,7 +978,9 @@ function frame(now){
     }
     if(game.pitch){
       if(game.result?.contact){
-        if(!game.resolved)advanceFlight(now)
+        if(captain.run){
+          if(captain.tick(now,keys,fieldStick))complete()
+        }else if(!game.resolved)advanceFlight(now)
         else game.t=impactTime(game.pitch)+(now-flightStarted)/1000
       }else{
         game.t=timeAt(now)
@@ -922,7 +1000,7 @@ function frame(now){
           const aim=barrel(game.pitch,'Hard',game.aim,game.path)
           if(aim.x!==cut.x||aim.y!==cut.y||aim.attack!==cut.attack)updateContact(aim)
         }
-        if(replay&&game.swing&&!playedSwing&&game.t>=game.swing.time-SWING_LEAD){
+        if((replay||game.mound)&&game.swing&&!playedSwing&&game.t>=game.swing.time-SWING_LEAD){
           playedSwing=true
           audio.swing()
         }
@@ -944,6 +1022,8 @@ function frame(now){
     // previous result is on screen or the player uses the eye camera.
     scene.render({settings:{...settings,previewWidth:scene.park.clientWidth,camera:'Plate',bat:true,aim:false},
       pitchOptions:game.pitchOptions,coach:game.coach,aim:{x:0,y:0},path:0,t:-1},now)
+  }else if(captain.run){
+    captain.draw(scene)
   }else if(!activePanel()||scene.resized){
     const drewPitch=scene.render(game,now)
     broadcast(scene,game,now)
@@ -990,6 +1070,8 @@ document.addEventListener('pointerdown',e=>{
 },true)
 const field=$('#field')
 function point(e){
+  if(captain.run){if(e.buttons||e.type==='pointerdown')captain.point(e.clientX,e.clientY);return}
+  if(game.mound&&!e.buttons&&e.type!=='pointerdown')return
   const a=scene.fromScreen(e.clientX,e.clientY)
   if(Math.abs(a.x)<19&&Math.abs(a.y)<22){
     input(e.pointerType==='touch'?'touch':'mouse')
@@ -1026,6 +1108,7 @@ document.addEventListener('keydown',e=>{
   if(e.repeat)return
   tabFocus=false
   input('keyboard')
+  if(captain.input(e.code)||baseCoach.input(e.code)){e.preventDefault();return}
   if(e.code.startsWith('Arrow')){
     keys.add(e.code)
     const dx=Number(e.code==='ArrowRight')-Number(e.code==='ArrowLeft')
@@ -1057,6 +1140,7 @@ document.addEventListener('keydown',e=>{
       }
       break
     case 'KeyK': open('lab');break
+    case 'Digit0': case 'Numpad0': if(!game.live&&!drill)panels.pitching();break
     case 'Digit1': case 'Numpad1': open('league');break
     case 'Digit2': case 'Numpad2': open('playoffs');break
     case 'Digit3': case 'Numpad3': open('daily');break
@@ -1109,10 +1193,13 @@ document.addEventListener('visibilitychange',()=>{
     cancelAuto()
     audio.stopPitch()
     audio.setVolume(0)
+    captain.cancel()
+    stopCall()
     if(game.highlight)return cancelHighlight()
     if(game.live){
       if(situation){
         if(game.celebration)return endCelebration()
+        if(captain.run)captain.resolve(performance.now())
         if(!replay&&game.result&&!game.resolved)complete()
         else{
           clearPlay({keepRetry:true})
@@ -1147,6 +1234,7 @@ setPhase(false)
 function openRoute(){
   if(game.live||drill)return
   const route=location.hash.slice(1)
+  if(route==='pitching')return panels.pitching()
   if(route==='pitch-lab')return open('lab')
   if(['situations','league','playoffs','daily','derby','arena','career'].includes(route))return open(route)
   if(route.startsWith('match/')){

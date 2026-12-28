@@ -1,3 +1,4 @@
+import { cuffWave } from './playerDynamics.js'
 // Sculpt in the pitcher's local frame, in inches. Mirror the entire figure
 // only after building the throwing hand, the thumb and the web of the mitt.
 import {pt,add,sub,mul,cross,dot,unit,basis,lerp,mix,stride,bindPart,placePart} from './mesh.js'
@@ -57,9 +58,11 @@ function jersey(m,shoulder,upper,x,y,p,gloved){
   const lag=(gloved?.62:p.armRate)*(ease((time+.106)/.108)
     -1.4*ease((time-.002)/.116)+.4*ease((time-.118)/.169))
   const drift=add(pt(0,-.18,-.34*lag),upper,-.23*lag)
+  const flutter=.036*cuffWave(time)*(gloved?.62:p.armRate)
   function sew(u,row){
     const s=row[Math.round(u*segments)]
-    const q=lerp(at(s.t,s.x,s.y),chest,s.yoke)
+    const oval=flutter*s.loose
+    const q=lerp(at(s.t,s.x*(1+oval),s.y*(1-oval)),chest,s.yoke)
     q.x+=s.loose*drift.x
     q.y+=s.loose*drift.y
     q.z+=s.loose*drift.z

@@ -1,3 +1,4 @@
+import { exhale } from './playerDynamics.js'
 import { count, data } from './batterHead.js'
 import { add, bindPart, mul, placePart, pt, stride } from './mesh.js'
 
@@ -86,6 +87,16 @@ function clench(x,y,z){
     bell((y-2.13+.25*z)/.92)*smooth((3-y)/.85)*smooth((y-.4)/.84)
 }
 
+// Mandible hinge near the ear. Keep the upper lip fixed and spread
+// the dark lip seam as the chin rotates down and back. Fade out before
+// the throat so the same weights work with either neck transform.
+function jawTravel(x,y,z,neckWeight){
+  const lip=y-2.245-.065*x*x
+  const outer=smooth((Math.abs(x)-.52)/1.6)
+  const hinge=smooth((lip+.046+.93*outer)/(.095+1.63*outer))
+  return .24*hinge*smooth((z-.12)/3.46)*smooth((4.03-y)/.68)*smooth(1-5*neckWeight)
+}
+
 // Build the bony planes and overlying muscle into the shared portrait.
 // The bridge and sockets keep their fit to the moving lids and eyes.
 // Return the displacement along the original normal in inches.
@@ -160,7 +171,7 @@ function unpack(){
   const bytes=Uint8Array.from(atob(data),ch=>ch.charCodeAt(0))
   const src=new DataView(bytes.buffer)
   const bind=new Float32Array(count*10),lids=new Float32Array(count),focus=new Float32Array(count)
-  const jaw=new Float32Array(count)
+  const jaw=new Float32Array(count),open=new Float32Array(count)
   for(let i=0;i<count;i++){
     const j=13*i,k=10*i
     const length=Math.hypot(src.getInt8(j+6),src.getInt8(j+7),src.getInt8(j+8))
@@ -175,6 +186,7 @@ function unpack(){
     lids[i]=lidTravel(bind[k],bind[k+1],bind[k+2])
     focus[i]=tension(bind[k],bind[k+1],bind[k+2])
     jaw[i]=clench(bind[k],bind[k+1],bind[k+2])
+    open[i]=jawTravel(bind[k],bind[k+1],bind[k+2],bind[k+9])
   }
   const indices=new Uint16Array((bytes.length-count*13)/8*6)
   for(let j=count*13,k=0;j<bytes.length;j+=8,k+=6){
@@ -183,15 +195,16 @@ function unpack(){
     indices[k]=a;indices[k+1]=b;indices[k+2]=c
     indices[k+3]=a;indices[k+4]=c;indices[k+5]=d
   }
-  return {bind,indices,lids,focus,jaw}
+  return {bind,indices,lids,focus,jaw,open}
 }
-const {bind,indices,lids,focus,jaw}=unpack()
+const {bind,indices,lids,focus,jaw,open}=unpack()
 
 // Blend the head transform into the collar. The lower neck turns with
 // the shoulders and the jaw is free to move as the eyes follow the pitch.
 export function skinHead(mesh,p,[X,Y,Z]){
   const [red,green,blue]=p.style.skin.ratio
   const {head,neck}=p.world,blink=p.blink??0,set=p.stride??0
+  const breath=exhale(p.sinceImpact??p.tau)
   const {count:base,vertices:v,elements}=mesh
   if((base+count)*stride>v.length||elements+indices.length>mesh.indices.length)
     throw Error('Hitter geometry exceeds mesh capacity')
@@ -199,7 +212,9 @@ export function skinHead(mesh,p,[X,Y,Z]){
   const s=Math.sin(a),c=Math.cos(a)
   for(let i=0,j=base*stride;i<bind.length;i+=10,j+=stride){
     const t=bind[i+9],u=1-t
-    const x=bind[i]+set*jaw[i/10],y=bind[i+1]+blink*lids[i/10]+set*focus[i/10],z=bind[i+2]
+    const drop=breath*open[i/10]
+    const x=bind[i]+set*jaw[i/10]*(1-breath),z=bind[i+2]-.42*drop
+    const y=bind[i+1]+blink*lids[i/10]+set*focus[i/10]+drop
     const r=bind[i+3],h=bind[i+4],f=bind[i+5]
     const xx=X.x*u+s*t,xz=X.z*u-c*t,zx=Z.x*u+c*t,zz=Z.z*u+s*t
     const px=head.x*u+(neck.x+.79*c)*t+xx*x+Y.x*u*y+zx*z
@@ -210,7 +225,7 @@ export function skinHead(mesh,p,[X,Y,Z]){
     v[j]=px;v[j+1]=py;v[j+2]=pz
     v[j+3]=nx*inv;v[j+4]=ny*inv;v[j+5]=nz*inv
     v[j+6]=bind[i+6]*red;v[j+7]=bind[i+7]*green;v[j+8]=bind[i+8]*blue
-    v[j+9]=1;v[j+10]=bind[i]+.43*z;v[j+11]=bind[i+1]-.48*z
+    v[j+9]=1;v[j+10]=bind[i]+.43*bind[i+2];v[j+11]=bind[i+1]-.48*bind[i+2]
     const scale=112/(112+pz),sx=px*scale,sy=(py+16)*scale-16
     if(sx<mesh.left)mesh.left=sx
     if(sx>mesh.right)mesh.right=sx
@@ -247,12 +262,14 @@ export function moundPortrait(){
   const verts=new Float32Array(points.length*10)
   const lids=new Float32Array(points.length),arc=new Float32Array(points.length)
   const focus=new Float32Array(points.length),jaw=new Float32Array(points.length)
+  const open=new Float32Array(points.length)
   for(const {values,index,n} of points){
     for(let i=0;i<10;i++)values[i]/=n
     const [x,y,z]=values
     lids[index]=lidTravel(x,y,z)
     focus[index]=tension(x,y,z)
     jaw[index]=clench(x,y,z)
+    open[index]=jawTravel(x,y,z,values[9])
     // Wrap skin grain around both cheeks instead of stretching it where
     // the jaw curves away from the camera. Hide the seam under the hair.
     arc[index]=3.4*Math.atan2(x,z)
@@ -278,5 +295,5 @@ export function moundPortrait(){
     const a=map[indices[i]],b=map[indices[i+1]],c=map[indices[i+2]]
     if(a!==b&&a!==c&&b!==c)faces.push(a,b,c)
   }
-  return {vertices:verts,lids,focus,jaw,arc,indices:Uint16Array.from(faces),count:points.length}
+  return {vertices:verts,lids,focus,jaw,open,arc,indices:Uint16Array.from(faces),count:points.length}
 }

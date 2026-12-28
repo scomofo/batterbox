@@ -1,3 +1,4 @@
+import { exhale } from './playerDynamics.js'
 // Artwork units are tenths of an inch. The ear, visor, vents and number
 // travel separately around the shell as the hitter tracks the pitch.
 const paths = new Map()
@@ -30,13 +31,28 @@ function face(c,f,s,p){
   c.scale(Math.max(.01,f),.63+.37*f)
   const skin=tint(c.createRadialGradient(26,10,1,26,10,42),
     [[0,'#bd7243'],[.27,'#885039'],[.58,'#572c28'],[1,'#251421']],tone)
-  draw(c,'M-23 -8L32 -20Q38 -14 35 -5L34 -1L40 8Q41 11 35 11L35 14L36 16L34 18L35 20L34 23Q37 31 31 34Q24 37 11 32L-13 22Z',skin,'#221422',1)
+  const drop=2.4*exhale(p.sinceImpact??p.tau)
+  const chin=-.42*drop
+  const profile=new Path2D('M-23 -8L32 -20Q38 -14 35 -5L34 -1L40 8Q41 11 35 11L35 14L36 16L34 18')
+  profile.lineTo(35+chin,20+drop)
+  profile.lineTo(34+chin,23+drop)
+  profile.quadraticCurveTo(37+chin,31+drop,31+chin,34+drop)
+  profile.quadraticCurveTo(24+chin,37+drop,11,32+.5*drop)
+  profile.lineTo(-13,22)
+  profile.closePath()
+  draw(c,profile,skin,'#221422',1)
   draw(c,'M32 1L39 8L34 9L29 7Z',tone('#d78e52'))
   draw(c,'M27 9Q31 7 36 11L30 11Z','#331523')
   draw(c,'M28 16Q31 14 36 16L34 18L28 18Z','#6c3430')
-  draw(c,'M24 17L35 17L31 19Z','#2a111b')
+  const mouth=new Path2D('M24 17Q30 16 35 17')
+  mouth.lineTo(34+chin,18.5+drop)
+  mouth.quadraticCurveTo(29,19+drop,24,17)
+  draw(c,mouth,'#2a111b')
+  c.save()
+  c.translate(chin,drop)
   draw(c,'M31 19L35 18L33 21L30 21Z',tone('#bc6e51'))
   draw(c,'M-6 5Q7 6 9 17Q14 27 28 25L34 24Q36 35 29 36Q22 38 7 32L-12 25Z','#17111bd9')
+  c.restore()
   c.save()
   c.translate(0,stride)
   draw(c,'M7 8Q15 15 23 11Q28 9 29 13Q22 13 15 21Q8 19 7 8Z','#ffb47a29')
@@ -181,7 +197,15 @@ export function head(c,p){
   // Short hair and a shadow under the rear helmet rim.
   oval(c,-2*f,3,34,26,'#20161e')
   draw(c,'M-35 -7Q-39 7 -32 24L-27 23L-22 28L-17 27L-13 30L9 30L21 24L28 20L33 -4Z','#120f1a')
-  for(let i=0;i<12;i++)oval(c,-29+i*4.7,18+6*Math.sin(Math.PI*i/11),4,3+(i%3),'#21181b')
+  for(let i=0;i<15;i++){
+    const wave=Math.sin(2.4*i)
+    c.save()
+    c.translate(-32+i*4.23,15+7*Math.sin(Math.PI*i/14)+1.6*wave)
+    c.rotate((i-7)*.045+.22*wave)
+    draw(c,'M-3 -6Q-7 2 1 9Q0 6 3 2Q6 -4 2 -8Z',i%3?'#25191b':'#33211f')
+    draw(c,'M-2 -4Q-4 2 0 7',null,p.night?'#a29aba48':'#ffc89447',.94)
+    c.restore()
+  }
   face(c,f,s,p)
   shell(c,f,s,mirror,p.night,tilt,p.style)
   c.restore()

@@ -71,7 +71,7 @@ export function advance(move,t){
   if(t<start)return from
   // A force ends when the defense gets the ball, often with the runner
   // still short of the bag. Don't speed him up to meet the throw.
-  if(out&&!start)return from+Math.min(1,Math.min(t,end)/advanceTime[from])
+  if(out&&!start&&!move.slide)return from+Math.min(1,Math.min(t,end)/advanceTime[from])
   if(t>=end)return to
   if(!from&&to>1){
     let i=0
@@ -86,10 +86,25 @@ function runnerPath(c,move,t,marks){
   if(out==='catch'&&reached)return
   const progress=advance(move,t)
   const i=Math.min(3,Math.floor(progress))
-  const [x,y]=project(mix(bags[i],bags[i+1],progress-i))
+  let [x,y]=project(mix(bags[i],bags[i+1],progress-i))
   c.beginPath()
   c.moveTo(...project(bags[from]))
-  for(let k=from+1;k<=i;k++)c.lineTo(...project(bags[k]))
+  for(let k=from+1;k<=i&&k<move.to;k++)c.lineTo(...project(bags[k]))
+  // Bend the last few feet around the swipe. Use the same play clock in
+  // live view and on replay so the hand reaches the bag on the ruling.
+  if(move.slide==='hook'&&t>end-.6){
+    const [ax,ay]=project(bags[move.to-1]),[bx,by]=project(bags[move.to])
+    const dx=bx-ax,dy=by-ay
+    const u=clamp((t-end+.6)/.6,0,1)
+    const bend=s=>Math.sin(Math.PI*s)*.085
+    const length=.6*(move.to-from)/(end-move.start)
+    for(let s=0;s<u;s+=.1){
+      const d=length*(1-s)
+      c.lineTo(bx-dx*d-dy*bend(s),by-dy*d+dx*bend(s))
+    }
+    x-=dy*bend(u)
+    y+=dx*bend(u)
+  }
   c.lineTo(x,y)
   c.lineWidth=4;c.strokeStyle=amber;c.stroke()
   if(reached&&out){
@@ -153,6 +168,7 @@ function headline(r,play,throws,t,done){
     if(t>=leg.arrival)return target<0?'CUTOFF':'BALL AT '+names[target].toUpperCase()
     return target<0?'RELAY':target===0?'THROW HOME':'THROW TO '+names[target].toUpperCase()
   }
+  if(play.steal)return 'STEAL ATTEMPT'
   if(!r.contact)return !r.strike&&play.before.balls===3?'BALL FOUR':'IN THE DIRT'
   if(r.clearsWall&&t>=r.wallTime)return 'HOME RUN'
   if(r.catchTime!=null&&t>=r.catchTime)return play.moves.some(m=>m.from>0&&m.start<=t)?'TAGGING UP':'CAUGHT'
@@ -176,6 +192,7 @@ function call(move,t,done,play){
   }
   if(done)return [to===4?'No run · third out':names[from]+' stranded',red]
   if(t<move.start)return [from?'On '+names[from].toLowerCase():'Batter',amber]
+  if(move.slide&&end-t<.6)return [move.slide==='hook'?'Hook slide':'Sliding into '+bag,amber]
   const next=Math.min(to,Math.floor(advance(move,t))+1)
   return [(from?names[from]:'Batter')+' → '+names[next].toLowerCase(),white]
 }

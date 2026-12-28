@@ -1,3 +1,4 @@
+import { clothWave } from './playerDynamics.js'
 // The torso is a continuous set of cloth sections between the belt and
 // the throwing shoulder. All measurements are in the delivery's inches.
 import { pt,add,sub,dot,cross,unit,lerp,length,mix } from './mesh.js'
@@ -77,18 +78,20 @@ function shirt(m,p){
     const side=unit(add(lerp(shoulders,waist,weight),chestFront,.066*lag))
     const fore=unit(cross(side,cross(lerp(chestFront,beltFront,weight),side)))
     const local=frame(center,side,cross(fore,side),fore)
-    return {d,w,r,local,inhale,lag,ride,collar:clamp((4.7-d)/8.87)**1.24,
+    const wave=clothWave(p.t,d)*(p.coach?.52:1)
+    return {d,w,r,local,inhale,lag,ride,wave,collar:clamp((4.7-d)/8.87)**1.24,
       slack:smooth((d-1)/5)*smooth((17.1-d)/1.55)}
   })
   // Gather at the tuck and form diagonal tension lines under the
   // extended arm. The placket and crest sample the same folds.
   function fit(i,s,f,pad=0){
-    const {d,w,r,local,inhale,lag,ride,collar,slack}=rows[i]
+    const {d,w,r,local,inhale,lag,ride,wave,collar,slack}=rows[i]
     const vee=collar*Math.max(0,f)**6
     const compression=mix(driveEase,leadEase,.5+.5*s)
     const raised=s*s*mix(reach,tuck,.5+.5*s)
     const tension=(twist-.41*lag)*s
-    const rise=ride*s*s*(1+.32*compression-.25*s-.2*raised)
+    const roll=wave*(.18+.82*s*s)*(1+.31*compression-.31*raised)
+    const rise=ride*s*s*(1+.32*compression-.25*s-.2*raised)-.29*roll*s
     const pull=s*s*smooth((12-d)/6)
     // Bias fabric toward the loaded side as the shoulders rotate. Short
     // folds fan out below the armpit and gather on the compressed side.
@@ -110,7 +113,7 @@ function shirt(m,p){
     // at the ribs. Carry it around to the back, fading near the placket.
     const sweep=d-8.9+6.1*s*s+1.8*raised-1.67*stretch*s
     const fan=slack*s*s*(.76*fold(sweep)-.49*fold(1.4*(sweep-1.92)))
-    const ripple=(wrinkles+fan)*(1.14+.47*compression-.22*inhale-.16*raised)+.44*rise
+    const ripple=(wrinkles+fan)*(1.14+.47*compression-.22*inhale-.16*raised)+.44*rise+.23*roll
     const pec=clamp(1-((d-2.55)/3.5)**2)*f*f
     const chest=pec*(.16+.43*clamp(1-7.4*(Math.abs(s)-.49)**2))
     const q=local(s*(w+.13*inhale+ripple+pad)*(1+.09*f*f),-3.61*vee+.11*inhale+.48*raised*slack+rise,

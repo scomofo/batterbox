@@ -1,3 +1,4 @@
+import { clothWave } from './playerDynamics.js'
 import {numberPath} from './jerseyDigits.js'
 import { fold,contactShade,uniformDyes } from './canvasCloth.js'
 // Catcher's camera. Jersey points are in inches on the projected body, with
@@ -35,9 +36,10 @@ export function jersey(c,p){
   const at=(u,y)=>{
     const v=clamp(y/18)
     const ribs=v*(1-v)*4
-    const w=mix(shoulders,belt,v)+k*ribs*(.19*breath+.23*lag*u)
+    const roll=clothWave(p.tau,y)*(.27+.73*u*u)
+    const w=mix(shoulders,belt,v)+k*(ribs*(.19*breath+.23*lag*u)+.24*roll)
     const lateral=u*w
-    const rise=k*ribs*(.12*breath+(.38*lift-.71*lag)*u)
+    const rise=k*(ribs*(.12*breath+(.38*lift-.71*lag)*u)+.28*roll*u)
     return [mix(chest.x,hip.x,v)+lateral,chest.y+y*h/18+lateral*slope*(1-v)-rise]
   }
   const along=(x,y,offset=0)=>{
@@ -205,6 +207,14 @@ export function jersey(c,p){
     pleat(-.72,18,-.93,16.12,-.35,15.84,.8,.91)
     pleat(1,8.08,.9,8.74,.58,8.69,.43,.64)
   }
+  // A broad bank rakes across the shoulder facing the stands. Clip it
+  // to the same fabric as the lettering, under the arm and collar shade.
+  const [bx,by]=at(-.87*light,1.16)
+  const bank=c.createRadialGradient(bx,by,0,bx,by,9*k)
+  bank.addColorStop(0,p.night?'#b1ddff4c':'#ffe0a650')
+  bank.addColorStop(.64,p.night?'#759df811':'#ffc78212')
+  bank.addColorStop(1,'#f8faff00')
+  ink(body,bank)
   // Move the shadow over the shirt as the foreground arm comes up.
   const shoulder=turn>half?lead:trail
   const elbow=turn>half?p.leadElbow:p.trailElbow

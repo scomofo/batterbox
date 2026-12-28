@@ -22,3 +22,7 @@
   #game.highlight:has(#field[data-angle]) #closeHighlight { top:max(3.2rem,env(safe-area-inset-top)) }
   .highlight-actions button { font-size:.86rem }
 }
+#panel .reel-button {display:flex;gap:.6rem;background:linear-gradient(115deg,#124751,#133251);color:#b6ffee;border:1px solid #60ffdd66;padding:.88rem 1rem;margin-top:.65rem;border-radius:.8rem;width:100%;font-weight:680}
+#panel .reel-button:hover {filter:brightness(1.25)}
+#panel .reel-button svg {height:1.35rem;width:1.35rem}
+.sb-inning.sb-top b::before {transform:rotate(180deg)}

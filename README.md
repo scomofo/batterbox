@@ -63,10 +63,11 @@ Your choices persist in this browser. Each saved pitch keeps the look you wore f
 
 ## Play menu
 
-Open the trophy or press **9**. The two large cards lead to full games and postseason play. The other events, Career and Major Moments have independent saves in this browser. Scroll down to play a [ninth-inning situation](#situational-play).
+Open the trophy or press **9**. Nine innings and Pitch & field share an exhibition save. Championship keeps a separate bracket. The other events, Career and Major Moments have independent saves in this browser. Scroll down to play a [ninth-inning situation](#situational-play).
 
 | Key | Mode | What you play | URL fragment |
 | --- | --- | --- | --- |
+| 0 | Pitch & field | Open the exhibition with both sides selected for a new game. | `#pitching` |
 | 1 | Nine innings | Pick two clubs. Bat the full home lineup through the ninth and extra innings. | `#league` |
 | 2 | Championship | Take one of eight clubs through three best-of-seven rounds. | `#playoffs` |
 | 3 | Daily challenge | Play the same ten pitches as everyone else today. | `#daily` |
@@ -75,9 +76,21 @@ Open the trophy or press **9**. The two large cards lead to full games and posts
 
 ### Nine innings and Championship
 
-Your hitter leads off. Bat for all nine hitters as their stances and batting sides change. The simulation handles fielding, runners and the visiting team's plate appearances. Pitchers change with inning and workload. A home lead after the top of the ninth ends the game. A tie after nine continues to extras. Open **T** or tap the scoreboard for inning totals, both lineups, the scouting report and individual replays.
+Choose **Both sides** to pitch and defend the visiting half and bat your lineup in the home half. **Pitch only** simulates your team's batting. **Bat only** simulates the visiting half. Your role stays with the saved game or bracket. Opening Pitch & field while an exhibition is underway preserves your game. Pitchers change with inning and workload. A home lead after the top of the ninth ends the game. A tie after nine continues to extras. Open **T** or tap the scoreboard for inning totals, both lineups, the scouting report and individual replays.
 
 Championship keeps your club at home throughout the bracket. Win four games to advance. Choose **All nine** for full games or **Final three** to simulate the first six innings of each game. A reset retires that run’s scorebooks and preserves earned trophies. Exhibition saves are separate.
+
+#### On the mound
+
+Choose one of your pitcher's three offerings with **1–3**, the bumpers or the pitch buttons. Aim with the arrows, left stick or a tap on the zone. Press **Space**, **Enter**, **A / ✕** or **Start pitch** once to start the meter and again in the green to release. Early and late releases shift the target. Repeating a pitch in the same location makes it easier for the hitter to read.
+
+#### In the field
+
+Follow the blue ring. Move with the arrows or left stick, tap the gold ring, or use **Run to ball** (**Space** or **A / ✕**) to chase. Get inside the ring before the clock runs out. A fly is caught on arrival. On a pickup, choose a base quickly. Throw with **1 / 2 / 3 / 4** for **first / second / third / home**, the corresponding D-pad direction, or the on-screen buttons. With a runner on first and fewer than two outs, throw to second for a chance to turn two. The second throw is automatic.
+
+#### On the bases
+
+With runners aboard in your batting half, press **G / LB** to cycle **Auto**, **Send** and **Hold**. Send can take an extra base or tag up on a catch. Hold still advances forced runners. Press **R / RB** to try a steal of an open second or third on a take or miss. A late jump costs time. Choose a straight or hook slide with **J / LT**. A hook can avoid a close tag. It cannot beat a force. Calls reset after each pitch.
 
 ### Daily challenge, Derby and head-to-head
 
@@ -249,6 +262,10 @@ Stepping closer improves outside reach but can jam you on an inside pitch. Movin
 
 Change cameras in **O → Camera**. The pitch keeps the same release, movement and flight time in every view. Switching views preserves the next hidden pitch and any pending retry. Replays start with the original camera and your current display measurements.
 
+### Game highlights
+
+After at least two pitches, open the scorebook with **T** and select **Watch game highlights**. The reel shows up to three key plays in order, cuts to the receiving base on throws and adds a caption to each decision. Press **Esc** to leave early. Playback leaves scores and saves alone. In practice settings, enable **Play-by-play** for spoken calls when your browser provides an on-device English voice.
+
 ### Replay cameras
 
 Use **O → Replay camera** before a game, or change the camera in **Pitch review** after hitting a fair ball. **Broadcast** holds the original view through contact and cuts to an elevated view from the opposite side of the field. Select **First base** or **Third base** to choose the side yourself. **Original** keeps the whole play in the batting view. Takes, misses and fouls stay in that view for every setting.
@@ -397,7 +414,7 @@ Press **O** to open Practice settings. **Stadium lights** switches between the w
 
 **Ballpark** offers Classic, Harbor, Toronto and Canyon. Choose **Stadium flyover** for a 6.4-second tour of the selected park. Click or press **Esc** to return early. Reduced motion gives you a still view.
 
-Outdoors, watch clouds drift and shadows move across the field. **Weather** offers Clear, Mist and Rain and changes visibility only. Toronto always uses a closed roof and floodlights, including in Game 7. Your outdoor choices return when you leave Toronto. Performance and reduced motion keep crowd and rain effects still.
+Outdoors, watch clouds drift and shadows move across the field. **Live** weather in practice and league play changes with each completed pitch. Wind alters carry and drift, and wet grass slows the roll even after the rain stops. The scorebook preserves the conditions on replay. The exhibition and postseason use a repeatable weather pattern for each fixture. Fixed Clear, Mist and Rain settings change visibility only. Daily, Derby and head-to-head rounds keep neutral physics. Toronto always uses a closed roof and floodlights, including in Game 7. Your outdoor choices return when you leave Toronto. Performance and reduced motion keep crowd and rain effects still.
 
 The live boards show the count, score or exit speed. **Live matchup graphic** introduces your hitter during the windup on larger screens. Switch **Stadium announcer** and **Crowd sounds** on or off independently. A home run gets a call when the ball clears the fence. A winning run gets a separate call at home.
 
@@ -513,6 +530,8 @@ node checks/ballparks.mjs
 node checks/presentation.mjs
 node checks/graphicsBudget.mjs
 node checks/broadcast.mjs
+node checks/twoWay.mjs
+node checks/weather.mjs
 node checks/highlightRecording.mjs
 node checks/swingtiming.mjs
 ```

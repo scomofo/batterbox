@@ -1,4 +1,5 @@
 import { AERO, BALL_RADIUS, FRONT, ZONE_HEIGHT, RAD, FPS, G, R, clamp, drag, lift, DT, interpolate, groundSpeed } from './aero.js'
+import { readConditions } from './weather.js'
 import { battedFlight } from './battedFlight.js'
 import { infield, runnerTime } from './infield.js'
 import { outfield } from './outfield.js'
@@ -76,6 +77,8 @@ export function makePitch(options = {}) {
   if(options.delivery)pitch.delivery=options.delivery
   if(options.windup)pitch.windup=options.windup
   if(options.rhythm)pitch.rhythm=options.rhythm
+  const conditions=readConditions(options.conditions)
+  if(conditions)pitch.conditions=conditions
   return pitch
 }
 
@@ -393,7 +396,7 @@ export function evaluateSwing(pitch, swing) {
   }
   if (swing.swept && swing.impact) {
     const {exitVelocity:exitMph, launchAngle, sprayAngle, quality}=swing.impact
-    return scoreContact(result, swing.impact.origin, {exitMph, launchAngle, sprayAngle, quality}, pitch.contactModel, swing.impact)
+    return scoreContact(result, swing.impact.origin, {exitMph, launchAngle, sprayAngle, quality}, pitch.contactModel, swing.impact, pitch.conditions)
   }
   const {dx,dy,timing,error,relativeX,outOfReach}=contactError(pitch,swing)
   if (swing.swept || error > 1) {
@@ -426,14 +429,14 @@ export function evaluateSwing(pitch, swing) {
   const angle = legacy ? tenth(spray) : Math.round(spray * 1e9) / 1e9
   const { exitMph, launchAngle, sprayAngle } = pitch.contactModel >= 3 && Math.abs(angle) > 45
     ? glancingContact(pitch, contact, angle, timing) : { ...contact, sprayAngle: angle }
-  return scoreContact(result, pitch.contactPoint??pitch.target, {exitMph, launchAngle, sprayAngle, quality}, pitch.contactModel)
+  return scoreContact(result, pitch.contactPoint??pitch.target, {exitMph, launchAngle, sprayAngle, quality}, pitch.contactModel, undefined, pitch.conditions)
 }
 
-function scoreContact(result, origin, contact, model, impact) {
+function scoreContact(result, origin, contact, model, impact, conditions) {
   const {exitMph, launchAngle, sprayAngle, quality} = contact
   const legacy = !impact && (model ?? 1) === 1
   const path = model >= 4
-    ? battedFlight(origin, contact, impact, (p,t) => launchAngle >= 55 || reachable(p,t), model)
+    ? battedFlight(origin, contact, impact, (p,t) => launchAngle >= 55 || reachable(p,t), model, conditions)
     : planarFlight(origin, exitMph, launchAngle, sprayAngle, legacy, impact)
   const outcome = projectPlay({ ...path, exitMph, launchAngle, sprayAngle }, legacy)
   const battedType = launchAngle < 10 && !(path.fielding && path.catchTime != null) ? 'Ground ball' : launchAngle < 25 ? 'Line drive'

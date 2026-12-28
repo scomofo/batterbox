@@ -67,7 +67,7 @@ export class ArcadeRound {
     this.name=titles[mode]
     this.scenario={id:mode,name:this.name,goal:mode==='derby'?'Clear the wall on twelve batting practice fastballs.':
       'Earn 100 points per base. Take a ball for 25.'}
-    this.settings={...settings,...rules,batMph:mode==='derby'?90:80}
+    this.settings={...settings,...rules,weather:settings.weather==='Live'?'Clear':settings.weather,batMph:mode==='derby'?90:80}
     this.sequence=drawSequence(seed,mode==='derby')
     this.records=[]
     this.inputs=[]

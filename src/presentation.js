@@ -1,6 +1,6 @@
 export const parkNames={Classic:'Classic Park',Harbor:'Harbor Park',Toronto:'Toronto',Canyon:'Canyon Park'}
 export const parkModes=Object.keys(parkNames)
-export const weatherModes=['Clear','Mist','Rain']
+export const weatherModes=['Clear','Mist','Rain','Live']
 export const stances=['Balanced','Open','High hands']
 export const replayCameras=['Broadcast','First base','Third base','Original']
 export const presentation={park:parkModes,weather:weatherModes,stance:stances,replayCamera:replayCameras}

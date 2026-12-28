@@ -1,4 +1,5 @@
 import { FRONT, G, RAD, ZONE_HEIGHT, clamp, groundSpeed } from './aero.js'
+import { surfaceResponse } from './weather.js'
 
 const depth = 398, curve = 68, exponent = 1.7
 export const fenceRadius = angle => depth - curve * Math.min(1, Math.abs(angle) / 45) ** exponent
@@ -8,15 +9,16 @@ const range = p => Math.hypot(p.x / 12, p.z + FRONT)
 
 // Positions match the flight sampler. Velocities, heights and distances
 // below are in feet, and all public times are seconds since contact.
-function grass(start, point, vx, vz, bounce, roll) {
+function grass(start, point, vx, vz, reboundSpeed, wet, roll) {
+  const {resistance,restitution} = surfaceResponse(wet)
+  const bounce = reboundSpeed * restitution
   const speed = Math.hypot(vx, vz)
-  const stop = speed / 6
+  const stop = speed / resistance
   const hop = 2 * bounce / G
   const stopTime = start + Math.max(stop, hop)
   function sample(seconds) {
     const t = clamp(seconds, start, stopTime) - start
     if (roll) return roll(t)
-    // Uniform rolling resistance of 6 ft/s², as on the infield.
     const u = Math.min(t, stop)
     const advance = stop ? u * (1 - .5 * u / stop) : 0
     const h = Math.max(0, t * (bounce - G * t / 2))
@@ -25,7 +27,7 @@ function grass(start, point, vx, vz, bounce, roll) {
   return {sample, stopTime}
 }
 
-function turf(path, {exitMph, launchAngle}, {vx, vy, vz}) {
+function turf(path, {exitMph, launchAngle}, {vx, vy, vz, wet}) {
   const speed = Math.hypot(vx, vz)
   // A shallow liner skips through the grass. A steep descent gives up
   // much more forward speed at the first bounce. Keep a bounding ball's
@@ -33,13 +35,13 @@ function turf(path, {exitMph, launchAngle}, {vx, vy, vz}) {
   const skip = 1 - .26 * clamp((launchAngle - 10) / 22, 0, 1)
   const scale = speed ? Math.min(skip, groundSpeed(exitMph, launchAngle) / speed) : 0
   const bounce = clamp(-vy * .32, 0, path.roll ? 7 : 13)
-  return grass(path.flightTime, path.flight(path.flightTime), vx * scale, vz * scale, bounce, path.roll)
+  return grass(path.flightTime, path.flight(path.flightTime), vx * scale, vz * scale, bounce, wet, path.roll)
 }
 
 // The local outward normal of r - fenceRadius(theta) has a tangential
 // component -r'(theta)/r. Glancing blows can kick back toward a gap
 // rather than reversing the incoming path toward home.
-function rebound(p, before, dt, start) {
+function rebound(p, before, dt, start, wet) {
   const angle = bearing(p)
   const sin = Math.sin(angle * RAD), cos = Math.cos(angle * RAD)
   const slope = Math.abs(angle) > 45 + 1e-8 ? 0 : Math.sign(angle) * curve * exponent *
@@ -62,7 +64,7 @@ function rebound(p, before, dt, start) {
     return {x:p.x + 12 * dx * t, y:12 * y - ZONE_HEIGHT, z:p.z + dz * t}
   }
   const retain = air > 0 ? .78 : 1
-  const ground = grass(start + air, arc(air), dx * retain, dz * retain, Math.min(13, .32 * fall))
+  const ground = grass(start + air, arc(air), dx * retain, dz * retain, Math.min(13, .32 * fall), wet)
   function sample(t) {
     const q = t < start + air ? arc(t - start) : ground.sample(t)
     // A very shallow carom can run along the curved padding.
@@ -96,7 +98,7 @@ export function outfieldPath(path, contact, velocity) {
     reboundTime = hi
   }
   const dt = Math.min(1 / 240, reboundTime - (ground ? flightTime : 0)) || 1 / 240
-  const carom = rebound(incoming(reboundTime), incoming(reboundTime - dt), dt, reboundTime)
+  const carom = rebound(incoming(reboundTime), incoming(reboundTime - dt), dt, reboundTime, velocity.wet)
   const sample = t => t <= reboundTime ? incoming(t) : carom.sample(t)
   return {sample, reboundTime, stopTime:carom.stopTime}
 }

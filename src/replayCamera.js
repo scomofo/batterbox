@@ -20,7 +20,7 @@ export function fieldPlay(game){
   const {result:r,runPlay:play,t,pitch,flightTime,runTime}=game
   const elapsed=Math.max(0,t-impactTime(pitch))
   const time=play?.endTime?runTime:r.outfield?flightTime:elapsed
-  const pickup=r.fielding?.time??r.catchTime
+  const pickup=pitch.defense?.time??r.fielding?.time??r.catchTime
   const end=pickup??(r.flightTime+(r.rollTime??0))
   const glove=feet(playPosition(r,end))
   const throws=play?.throws??r.outfield?.throws??[]
@@ -35,6 +35,11 @@ export function fieldPlay(game){
     }
     if(s>pickup&&throws.length){
       return {...glove,y:mix(glove.y,5.4,ease((s-pickup)/(throws[0].release-pickup)))}
+    }
+    if(pitch.defense?.missed&&s>pickup){
+      const dt=Math.min(1.7,s-pickup),length=Math.hypot(glove.x,glove.z)||1
+      const scale=1+Math.min(Math.max(0,(r.wallDistance??400)-length),dt*(28-6*dt))/length
+      return {x:glove.x*scale,z:glove.z*scale,y:Math.max(.15,glove.y-16*dt*dt)}
     }
     return feet(playPosition(r,Math.max(0,Math.min(end,s))))
   }
@@ -57,11 +62,11 @@ export function fieldPlay(game){
     if(on&&!moves.some(m=>m.from===i+1))runners.push({...bags[i+1],runner:true})
   })
   const defenders=defense.map(start=>{
-    const fielding=start.position===r.fielding?.position
+    const fielding=start.position===(pitch.defense?.position??r.fielding?.position)
     let target=start,at=0,leg=null
     if(fielding){
       at=pickup
-      target=glove
+      target=pitch.defense?.missed?pitch.defense:glove
       leg=throws[0]
     }else{
       const i=throws.findIndex(leg=>leg.position===start.position)
@@ -71,7 +76,7 @@ export function fieldPlay(game){
         leg=throws[i+1]
       }
     }
-    const p=fielding&&r.outfield?fielderAt(r,time):toward(start,target,at?clamp((time-.15)/Math.max(.05,at-.15)):0)
+    const p=fielding&&r.outfield&&!pitch.defense?.missed?fielderAt(r,time):toward(start,target,at?clamp((time-.15)/Math.max(.05,at-.15)):0)
     const run=distance(start,p)
     const speed=at&&time<at&&run>0?Math.min(1,distance(p,target)/3,run/2):0
     const reach=at>0?ease((time-at+.35)/.35)*ease((at+.48-time)/.48):0
@@ -90,9 +95,13 @@ export function replayLens(w,h,game,play){
   const automatic=choice==='Broadcast'
   const side=automatic?(r.sprayAngle>0?-1:1):choice==='Third base'?-1:1
   const trot=r.clearsWall&&game.runPlay&&play.time>r.flightTime+.1
-  const origin={x:side*(automatic?87:143),z:automatic?-106:-49,y:automatic?147:121}
-  const focus=trot?runners.find(a=>a.run>0)??bags[0]:ball
-  const next=trot?focus:ballAt(ballTime+.085)
+  // During a package cut to a low camera on the receiving bag. Keep the
+  // runner in the shot through the call, then hold on the return throw.
+  const leg=game.reel&&play.throws?.at(-1)
+  const close=leg&&play.time>=leg.release+.48*(leg.arrival-leg.release)
+  const origin=close?{x:leg.to.x+(leg.to.x<0?-65:65),z:leg.to.z-68,y:44}:{x:side*(automatic?87:143),z:automatic?-106:-49,y:automatic?147:121}
+  const focus=close?{...toward(ball,leg.to,.63),y:3}:trot?runners.find(a=>a.run>0)??bags[0]:ball
+  const next=close||trot?focus:ballAt(ballTime+.085)
   const target=toward(focus,next,.45)
   const x=target.x-origin.x,z=target.z-origin.z
   const range=Math.hypot(x,z)
@@ -101,7 +110,7 @@ export function replayLens(w,h,game,play){
   const depth=Math.hypot(height,range)
   const down=height/depth,forward=range/depth
   const zoom=ease((elapsed-.4)/2.2)
-  const span=trot?98:mix(162,96,zoom)+Math.min(80,(focus.y??0)*.68)
+  const span=close?Math.max(46,distance(ball,leg.to)*1.34):trot?98:mix(162,96,zoom)+Math.min(80,(focus.y??0)*.68)
   const scale=Math.min(h,w*1.4)/span
   const focal=depth*scale
   function project(x,z,y=0){
@@ -111,5 +120,5 @@ export function replayLens(w,h,game,play){
     const k=focal/Math.max(4,d)
     return {x:w*.5+(dx*yawZ-dz*yawX)*k,y:h*.47+((origin.y-y)*forward-along*down)*k,k,d}
   }
-  return {project,origin,side,trot,scale,angle:trot?'Home run trot':side>0?'First base':'Third base'}
+  return {project,origin,side,trot,scale,angle:close?'Bag':trot?'Home run trot':side>0?'First base':'Third base'}
 }

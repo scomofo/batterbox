@@ -1,3 +1,5 @@
+import { sculptHair } from './playerHair.js'
+import { exhale } from './playerDynamics.js'
 import {pt,add,sub,mul,cross,unit,lerp,stride,bindPart,placePart} from './mesh.js'
 import {moundPortrait,placeEyes} from './headRig.js'
 
@@ -40,6 +42,7 @@ function skin(m,o,x,y,z,p,axis){
   face??=portrait()
   const blink=p.blink??0,time=p.t??-Infinity
   const set=Math.max(p.sign??0,smooth((time+.84)/.45)*smooth((.62-time)/.48))
+  const breath=exhale(time)
   const {vertices:bind,indices,count}=face
   const v=m.vertices,base=m.count
   if((base+count)*stride>v.length||m.elements+indices.length>m.indices.length)
@@ -47,7 +50,9 @@ function skin(m,o,x,y,z,p,axis){
   const nz=unit(cross(x,axis)),nx=cross(axis,nz)
   const neck=add(add(p.chest,axis,8.18),nz,.71)
   for(let i=0,j=base*stride;i<bind.length;i+=10,j+=stride){
-    const a=bind[i]+set*face.jaw[i/10],b=bind[i+1]-blink*face.lids[i/10]-set*face.focus[i/10],c=bind[i+2]
+    const drop=breath*face.open[i/10]
+    const a=bind[i]+set*face.jaw[i/10]*(1-breath),c=bind[i+2]-.42*drop
+    const b=bind[i+1]-blink*face.lids[i/10]-set*face.focus[i/10]-drop
     const l=bind[i+3],h=bind[i+4],f=bind[i+5]
     const t=bind[i+9],u=1-t
     const xx=u*x.x+t*nx.x,xy=u*x.y+t*nx.y,xz=u*x.z+t*nx.z
@@ -78,6 +83,7 @@ function details(m,cap){
     q.tint=.75+.23*tuft+.22*v
     return q
   },'#30201d','cloth',false)
+  sculptHair(m,true)
   cap(m,pt)
 }
 

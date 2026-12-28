@@ -1,3 +1,4 @@
+import { weatherAt } from './weather.js'
 import { readHitter, exploit } from './scouting.js'
 import { PITCHES, RUBBER_TO_FRONT, makePitch } from './physics.js'
 import { seasonByKey, tunnelStarts } from './seasons.js'
@@ -10,7 +11,7 @@ import { presentation } from './presentation.js'
 import { playerDefaults,playerSettings } from './playerStyle.js'
 
 export const defaults = {
-  ...playerDefaults, announcements:true, crowd:true, broadcast:true,
+  ...playerDefaults, commentary:false, announcements:true, crowd:true, broadcast:true,
   batter:'R', boxIn:0, boxUp:0, camera:'Plate', batMph:74, contactPhysics:false, speed:1, windup:1.6, auto:false, volume:80,
   screenWidth:60, eyeDistance:60, calibratedTrail:false, fadeGuides:true,
   graphics:'Auto', lights:'Sunset',
@@ -246,7 +247,7 @@ export class Practice {
     if(this.season&&!this.fixed&&!this.sequence.length)this.fillSeason(this.nextIndex)
     const load=this.simulated&&this.blind&&fatigue!=='Off'?this.load(session):null
     const adjusted=load?tiredPitch(options,load):options
-    const pitch=makePitch({...adjusted,boxIn,boxUp,batter})
+    const pitch=makePitch({...adjusted,boxIn,boxUp,batter,conditions:weatherAt(this.settings,session?.records?.length)})
     pitch.delivery=delivery
     pitch.windup=windup
     if(this.simulated){

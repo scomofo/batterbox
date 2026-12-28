@@ -122,12 +122,18 @@ function shadowMap(mesh,p,side,detail){
   shadows.fill(-Infinity)
   draw(mesh,p,shadows,size,size,size,null)
 }
-function visible(x,y,z){
+// A finite bank subtends a soft edge. Ease the depth comparison before
+// interpolation to avoid flashing as the bill or hand passes a texel.
+function penumbra(d,scale){
+  const t=Math.max(0,Math.min(1,.5+scale*d))
+  return t*t*(3-2*t)
+}
+function visible(x,y,z,scale){
   const ix=Math.floor(x),iy=Math.floor(y)
   if(ix<0||iy<0||ix>=size-1||iy>=size-1)return 1
   const dx=x-ix,dy=y-iy,k=iy*size+ix
-  return (1-dy)*((1-dx)*(z>=shadows[k])+dx*(z>=shadows[k+1]))+
-    dy*((1-dx)*(z>=shadows[k+size])+dx*(z>=shadows[k+size+1]))
+  return (1-dy)*((1-dx)*penumbra(z-shadows[k],scale)+dx*penumbra(z-shadows[k+1],scale))+
+    dy*((1-dx)*penumbra(z-shadows[k+size],scale)+dx*penumbra(z-shadows[k+size+1],scale))
 }
 
 const gloss=[.018,.056,.091,.54,.68,.022,.14,.026]
@@ -149,7 +155,7 @@ function light(v,i,p,j,side,d,eye,detail,night){
     const fall=Math.max(0,.73*edge+.28*(nx-ny))
     const warm=Math.max(0,-nx+.33*ny-.34)
     const direct=detail?Math.min(1,Math.max(0,3*(-.60*nx+.70*ny+.38*nz))):1
-    const value=detail?215+40*direct*visible(p[j],p[j+1],p[j+2]+.12):255
+    const value=detail?215+40*direct*visible(p[j],p[j+1],p[j+2]+.12,21):255
     p[j+3]=value*r*(1.02-.37*fall+.14*warm)
     p[j+4]=value*g*(1-.32*fall-.21*warm)
     p[j+5]=value*b*(.98-.22*fall-.41*warm)
@@ -162,7 +168,7 @@ function light(v,i,p,j,side,d,eye,detail,night){
   const rear=Math.max(0,night?-.60*nx+.58*ny-.55*nz:-.7*nx+.28*ny-.66*nz)
   const fill=Math.max(0,.68*nx+.53*ny+.5*nz)
   const edge=Math.max(0,1-Math.abs(facing)),rim=edge*edge
-  const lit=key>0?visible(p[j],p[j+1],p[j+2]+(1.1-.62*key)*(detail?.08:1)):1
+  const lit=key>0?visible(p[j],p[j+1],p[j+2]+(1.1-.62*key)*(detail?.08:1),detail?21:1.51):1
   // The jersey and cap scatter a little of the key around their folds.
   // Preserve the sharper terminator on the hard, polished surfaces.
   const direct=(mat===0?.17*key*key+.74*key+.09:key)*(.16+.84*lit)
@@ -177,9 +183,11 @@ function light(v,i,p,j,side,d,eye,detail,night){
   // The bank over first base glints across the far side of the face,
   // leather and cloth. Its reflection is broader than the key light.
   let bank=detail?0:Math.max(0,Math.min(1,2*nz*fill-.5))
-  bank*=bank;bank*=bank;bank*=bank
+  bank*=bank
+  const cloth=mat===0?.048*bank*reflect:0
+  bank*=bank;bank*=bank
   const leather=mat===2?(.33+.67*reflect)*rim*lit:0
-  const sheen=bank*gloss[mat]*reflect*scatter+.083*leather*fill
+  const sheen=bank*gloss[mat]*reflect*scatter+.083*leather*fill+cloth
   const spec=shine*gloss[mat]*lit*reflect*scatter+.095*leather*key
   // Thin skin around the fingers, cheeks and ears picks up warm bounce.
   const skin=mat===1?r*(.039+.14*rear):0

@@ -1,3 +1,4 @@
+import { sculptHair } from './playerHair.js'
 import { pt,bindPart,placePart } from './mesh.js'
 import { playerStyle } from './playerStyle.js'
 import { placeEyes, skinHead } from './headRig.js'
@@ -52,15 +53,17 @@ function buildKit(m,mirror,style){
     const rear=Math.max(0,-cos(angle))
     const wave=sin(44*u+3*v)+.59*cos(67*u-3*v)+.36*sin(29*u+v)
     const curl=sin(113*u+v*3)+.67*sin(87*u-v*5)+.4*cos(169*u+v*3)
-    const a=angle+.017*wave*v
+    const edge=Math.max(0,1-9*Math.min(u,1-u))
+    const a=angle+.017*wave*v+.122*edge*v*v*Math.sign(.5-u)
     const r=1-.104*v*v-.139*v**9+(.015*wave+.019*curl)*v
-    const y=-1.52+v*(2.78+.83*rear-1.56*temple+.139*wave+.103*curl)-.18*v**9
+    const y=-1.52+v*(2.78+.83*rear-1.56*temple+.139*wave+.103*curl)-.18*v**9-.43*edge*edge*v
     const q=at(3.32*r*sin(a),y,3.66*r*cos(a)-.29)
     q.tint=.61+.18*curl+.52*v+.12*wave
     q.uv=[-24+3.65*u+.024*wave,2*v]
     return q
   },hair,'cloth',false)
 
+  sculptHair(m)
   helmet(m,at,axes,mirror,style)
 }
 

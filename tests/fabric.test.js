@@ -9,6 +9,7 @@ import { sculptArms as pitchingArms } from '../src/moundArms.js'
 import { Mesh, stride } from '../src/mesh.js'
 import { playerSurface } from '../src/playerSurface.js'
 import { applyInk } from '../src/moundScript.js'
+import { clothWave,cuffWave } from '../src/playerDynamics.js'
 
 test('the knit has more variation within a stitch than between adjacent stitches',()=>{
   // Resolve each of the 24 by 16 stitches with an integer number of texels.
@@ -100,5 +101,21 @@ test('loose panels and sleeves trail the turn, rebound and replay without slidin
       if(dot<0&&distance(rebound,rest)<motion)returning++
     }
     assert.ok(returning>100,'a broad area of fabric should rebound more softly than the initial pull')
+  }
+})
+
+test('the cloth impulse travels from shoulder to belt and fades before a held finish',()=>{
+  assert.ok(clothWave(.04,6)>.5)
+  assert.equal(clothWave(.04,12),0)
+  assert.ok(clothWave(.08,12)>.8)
+  assert.ok(clothWave(.14,12)<0)
+  assert.ok(cuffWave(.04)>.8&&cuffWave(.1)<0)
+  for(const time of [-Infinity,-.12,0,.04,.1,.23,.4,.51]){
+    assert.equal(clothWave(time,0),0)
+    assert.equal(clothWave(time,17),0)
+    if(time<=0||time>=.51){
+      assert.equal(cuffWave(time),0)
+      assert.equal(clothWave(time,8),0)
+    }
   }
 })

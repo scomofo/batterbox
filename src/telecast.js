@@ -16,7 +16,7 @@ export function fieldCut(game){
     game.settings.replayCamera!=='Original'&&!game.reducedMotion&&game.t-impactTime(game.pitch)>.36
 }
 
-function drawTeam(c,lens,play,night){
+export function drawTeam(c,lens,play,night){
   const players=[...play.defenders,...play.runners].map(p=>({...p,pt:lens.project(p.x,p.z)}))
   players.sort((a,b)=>b.pt.d-a.pt.d)
   for(const p of players){
@@ -34,7 +34,7 @@ function drawTeam(c,lens,play,night){
   }
 }
 
-function track(c,w,h,lens,play,r){
+export function track(c,w,h,lens,play,r){
   const {ball,ballTime,ballAt}=play
   if(lens.trot||r.clearsWall&&ballTime>=r.flightTime)return
   const {project}=lens
@@ -89,7 +89,8 @@ function strip(c,w,h,lens,game,play){
   c.save();c.translate(gap,h-gap);c.scale(scale,scale)
   const leg=play.throws.findIndex(t=>play.time<t.arrival)
   const inFlight=leg>=0&&play.time>=play.throws[leg].release
-  const call=r.clearsWall&&play.ballTime>=r.wallTime?'HOME RUN':
+  const call=game.pitch.defense?.missed&&play.time>=game.pitch.defense.time?'THROUGH THE DEFENSE':
+    r.clearsWall&&play.ballTime>=r.wallTime?'HOME RUN':
     inFlight?leg>0?'RELAY THROW':'THROW TO '+play.throws[leg].position:
     r.fielding&&play.time>=r.fielding.time?r.catchTime!=null?'CAUGHT':'FIELDED':
     play.time>=r.flightTime?'ON THE GROUND':'BALL IN FLIGHT'
@@ -114,15 +115,16 @@ export function drawTelecast(c,{w,h},game){
   c.save()
   drawPark(c,w,h,lens,game.settings,game.fast,play.elapsed)
   drawTeam(c,lens,play,game.settings.lights==='Floodlights')
-  if(game.settings.weather&&game.settings.weather!=='Clear'){
+  const weather=game.pitch?.conditions?.sky??game.settings.weather
+  if(weather==='Rain'||weather==='Mist'){
     c.save()
     c.scale(w/1672,h/941)
-    const mist=game.settings.weather==='Mist'
+    const mist=weather==='Mist'
     const haze=c.createLinearGradient(0,0,0,941)
     haze.addColorStop(0,mist?'#d8e8f890':'#172b466b')
     haze.addColorStop(1,mist?'#b0ceec11':'#1021353b')
     c.fillStyle=haze;c.fillRect(0,0,1672,941)
-    if(!mist&&!game.fast)rain(c,play.elapsed)
+    if(!mist&&!game.fast&&!game.reducedMotion)rain(c,play.elapsed,game.pitch?.conditions)
     c.restore()
   }
   track(c,w,h,lens,play,game.result)

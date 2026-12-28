@@ -286,6 +286,16 @@ export class Scene extends PitchView {
     c.save()
     c.globalAlpha=1-.84*fade
     this.zone(reticle,settings.zone&&!follow,tilt,showAim&&!fade)
+    if(game.mound&&!game.live){
+      const r=Math.max(10,this.aimScale*1.6)
+      c.save()
+      c.translate(this.aimCenter.x+aim.x*this.aimScale,this.aimCenter.y-aim.y*this.aimScale)
+      c.beginPath();c.arc(0,0,r,0,Math.PI*2)
+      c.fillStyle='#c0fa3740';c.fill()
+      c.moveTo(-r*1.4,0);c.lineTo(r*1.4,0);c.moveTo(0,-r*1.4);c.lineTo(0,r*1.4)
+      c.lineWidth=4;c.strokeStyle='#031f25';c.stroke()
+      c.lineWidth=2;c.strokeStyle='#c0fa37';c.stroke();c.restore()
+    }
     c.restore()
     if(fade&&showAim&&(settings.mode==='Hard'||fade<1)){
       c.save()

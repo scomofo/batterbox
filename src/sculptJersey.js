@@ -1,3 +1,4 @@
+import { clothWave } from './playerDynamics.js'
 import {numberPath} from './jerseyDigits.js'
 import { pt, mix, lerp, length, sub, stride } from './mesh.js'
 
@@ -124,6 +125,7 @@ export function sculptJersey(m,p) {
     axis.y=y<0?chest.y+y:mix(chest.y,hip.y,y/17)
     const chestBand=smooth(y/5)*smooth((15-y)/6)
     const inhale=breath*chestBand
+    const wave=clothWave(p.tau,y)
     const time=p.tau-.044*a
     const lag=smooth((time+.093)/.088)-1.35*smooth((time-.002)/.092)+.35*smooth((time-.102)/.168)
     // The lead knee gathers a little slack before the swing. A pull
@@ -138,14 +140,14 @@ export function sculptJersey(m,p) {
     // Taper the build at the collar and belt, keeping the skeletal
     // landmarks and every bat/ball contact calculation unchanged.
     const volume=p.style.mass*smooth((y+2)/4)*(1-smooth((y-10)/6))
-    return {y,width:width*(1+volume),depth:depth*(1+volume),axis,lean,cap,belly,blades,inhale,lag,ride,wrinkle,
+    return {y,width:width*(1+volume),depth:depth*(1+volume),axis,lean,cap,belly,blades,inhale,lag,ride,wave,wrinkle,
       co:Math.cos(angle),si:Math.sin(angle),vertical:Math.sqrt(1-lean*lean)}
   })
 
   // A single turn around both panels with matched side seams. Blend the
   // shoulder slope into the tilt of the belt at the hem.
   function point(row,piece,extra=0) {
-    const {y,width,depth,axis,lean,cap,belly,blades,inhale,lag,wrinkle,co,si,vertical}=sections[row]
+    const {y,width,depth,axis,lean,cap,belly,blades,inhale,lag,wave,wrinkle,co,si,vertical}=sections[row]
     const {side,front,side2,seam,vneck,shade,trap}=piece
     const slack=mix(backEase,frontEase,.5+.5*side)
     const tension=(twist+.38*lag)*side
@@ -170,7 +172,10 @@ export function sculptJersey(m,p) {
       +.53*pleat((diagonal-12.4+front*.8)*1.43))*taper
     // Shorter oblique folds at the tuck bunch up on the compressed side
     // and straighten when the shoulders pull away from that hip.
-    const rise=sections[row].ride*side2*(1+.3*slack+.25*side-.24*raised)
+    // Loose fabric rolls over the ribs as the torso decelerates.
+    // Stretch and the sewn number damp the wave across the back.
+    const roll=wave*(.27+.73*side2)*taper*(1+.31*slack-.31*raised)
+    const rise=sections[row].ride*side2*(1+.3*slack+.25*side-.24*raised)+.28*roll*side
     const gather=piece.gather+.67*tension+.44*slack+.17*inhale+.37*rise
     const crease=(1-.48*raised)*piece.tuck*
       (-.48*pleat(gather*1.92)+.24*pleat((gather+.97)*2)+piece.pleats)
@@ -184,7 +189,11 @@ export function sculptJersey(m,p) {
     // lifted arm. The rib-side panel goes taut as that elbow extends.
     const fan=y-8.9+4.4*side2+1.62*stretch+1.26*protract-.75*lag*side
     const lat=side2*(.58*pleat(fan)-.27*pleat(fan+1.28))
-    const drape=((taut+crease+flank+lat)*(1.13+.44*slack-.19*inhale-.17*protract*belly)+.15*slack*piece.tuck+.4*rise)*wrinkle
+    const raw=((taut+crease+flank+lat)*(1.13+.44*slack-.19*inhale-.17*protract*belly)+.15*slack*piece.tuck+.4*rise+.24*roll)*wrinkle
+    // Conserve slack where several folds converge. Limit the combined
+    // height to about three quarters of an inch without flattening the
+    // smaller creases or producing a sharp edge in the light.
+    const drape=raw/Math.sqrt(1+raw*raw*1.74)
     const lateral=(width+.12*inhale+drape+extra)*side*vertical*(1+.09*front*front)
     const across=(depth+(.16+.054*front)*inhale+drape+extra+form)*front*(1+.14*side2)
     const q=pt(axis.x+co*across-si*lateral,
@@ -195,7 +204,7 @@ export function sculptJersey(m,p) {
     q.y-=trap*(.33+2.9*Math.max(0,-lean*side))
     // Let surface normals carry the highlights. Paint only the valleys
     // deeply enough to occlude ambient light between neighboring folds.
-    q.tint=shade+.26*Math.tanh(2*drape)
+    q.tint=shade+.23*Math.tanh(2*drape)
     return q
   }
 

@@ -35,7 +35,7 @@ function lineScore(game){
   const markInning=i=>i===lines.length-1&&!game.done?' class="lg-live"':''
   const rows=['away','home'].map(side=>{
     const team=game[side]
-    const cells=innings.map(i=>`<td${markInning(i)}>${lines[i]?lines[i][side]??'X':'·'}</td>`).join('')
+    const cells=innings.map(i=>`<td${markInning(i)}>${lines[i]?lines[i][side]??(game.done?'X':'·'):'·'}</td>`).join('')
     return `<tr><th scope="row">${state.league[side+'Code']}</th>${cells}
       <td class="lg-runs">${state[side]}</td><td>${total(team,'hits')}</td><td>${total(team,'walks')}</td></tr>`
   }).join('')
@@ -51,7 +51,7 @@ function box(game,side){
   const name=game.scenario[side+'Name']
   const cells=row=>Object.keys(stats).map(k=>`<td>${row?row[k]:total(team,k)}</td>`).join('')
   const lineup=team.order.map((row,i)=>{
-    const up=side==='home'&&!game.done&&team.slot===i
+    const up=side===(game.state.top?'away':'home')&&!game.done&&team.slot===i
     return `<tr${up?' class="lg-live" aria-current="true"':''}><th scope="row"><span>${i+1}</span>
       ${row.name} <span>${row.position} · ${row.kit.batter}</span></th>${cells(row)}</tr>`
   }).join('')
@@ -72,8 +72,8 @@ function seriesResult(game){
 }
 
 export function leagueRecap(game){
-  const arms=game.staff.filter(arm=>arm.pitches).map(arm=>arm.pitcher+' '+arm.pitches)
-  const skipped=game.lines.at(-1).home==null
+  const arms=[...game.homeStaff,...game.staff].filter(arm=>arm.pitches).map(arm=>arm.pitcher+' '+arm.pitches)
+  const skipped=game.done&&game.lines.at(-1).home==null
   return `<section class="lg-recap">
     ${seriesResult(game)}${lineScore(game)}
     ${skipped?'<p class="lg-note">The lead held through the top of the ninth. No home at-bat needed.</p>':''}
@@ -86,18 +86,26 @@ export function leagueRecap(game){
 function chooser(mode,side,selected){
   const home=side==='home'
   const title=home?'Your club':'Visitors'
-  return headline(title,home?'You bat at home':'Computer lineup')+
+  return headline(title,home?'Home team':'Computer lineup')+
     `<div class="lg-pick" role="group" aria-label="${title}">${clubs.map(team=>
       `<button ${action(mode,'chooseClub')} ${field(side,team.code)} aria-pressed="${selected===team.code}" style="--club:${team.color}">
         ${mark(team)}${team.name}</button>`).join('')}</div>`
 }
 
-function options(mode,setup){
-  const home=chooser(mode,'home',setup.home)
+function options(mode,setup,sky){
+  const controls=headline('Play as','Choose your role')+
+    `<div class="lg-format lg-roles" role="group" aria-label="Play as">
+    ${[['bat','Bat only','Home lineup'],['both','Both sides','Play every half'],['pitch','Pitch only','Pitch & field']].map(([id,label,hint])=>
+      `<button ${action(mode,'chooseClub')} ${field('play',id)} aria-pressed="${setup.play===id}"><b>${label}</b><span>${hint}</span></button>`).join('')}</div>`
+  const live=setup.sky==='live'||setup.sky==='auto'&&(setup.play!=='bat'||sky==='Live')
+  const weather=club(setup.home).park==='Toronto'?'<p class="lg-note">Roof closed · No wind or rain</p>':
+    `<button class="lg-weather" ${action(mode,'chooseClub')} ${field('sky',live?'clear':'live')} aria-pressed="${live}">
+    Live weather · ${live?'On':'Off'} <span>Wind, rain &amp; wet grass</span></button>`
+  const home=controls+weather+chooser(mode,'home',setup.home)
   if(mode==='league')return home+chooser(mode,'away',setup.away)
   return home+headline('Game length','Applies to every round')+
     `<div class="lg-format" role="group" aria-label="Game length">
-    ${[['full','All nine','Bat every home inning'],['late','Final three','Simulate the first six']].map(([id,label,hint])=>
+    ${[['full','All nine','Start in the first'],['late','Final three','Simulate the first six']].map(([id,label,hint])=>
     `<button ${action(mode,'chooseClub')} ${field('format',id)} aria-pressed="${setup.format===id}">
       <b>${label}</b><span>${hint}</span></button>`).join('')}</div>`
 }
@@ -150,16 +158,19 @@ function matchup(league,mode){
   const next=post?bracket.next:null
   const away=club(next?.away??setup.away)
   const openingArm=setup.format==='late'?1:0
-  const pitcher=active?game.arm:staff(away,next?.game??1,next?.round??1)[openingArm]
+  const pitcher=active?game.arm:staff(setup.play==='bat'?away:home,next?.game??1,next?.round??1)[openingArm]
   const header=post?end?'Championship final':
     rounds[next.round-1]+' · Game '+next.game+' · Series '+next.wins+'–'+next.losses:'Exhibition · Nine innings'
   const {state}=game??{}
+  const role={pitch:'Pitch only',both:'Both sides',bat:'Bat only'}[setup.play]
   const phase=next?.game===7?'Winner takes all. ':next?.losses===3?'Win to stay alive. ':
     next?.wins===3?'Win to clinch. ':''
   const note=end?(champion===home?'Three series won. The cup is yours.':
     'Eliminated in the '+['quarterfinals','semifinals','championship series'][game.scenario.round-1]+'.'):
     restart?home.name+' '+state.home+' · '+away.name+' '+state.away+' · Final':
-    active?'Bottom '+ordinal(state.inning)+' · '+state.league.hitter+' ('+state.batter+') · '+state.balls+'–'+state.strikes+' count':
+    active?(state.top?'Top ':'Bottom ')+ordinal(state.inning)+' · '+state.league.hitter+' ('+state.batter+') · '+state.balls+'–'+state.strikes+' count':
+    setup.play!=='bat'?phase+(setup.play==='both'?'Pitch, field and bat. ':'Your lineup bats automatically. ')+
+      'Choose 1–3, aim, then press twice to time the release. On contact, chase the ring and throw with 1–4.':
     post?phase+(setup.format==='late'?'Take over in the seventh. ':'Bat the full home lineup. ')+
       (next.round===3?'Four wins earn the cup.':'Four wins advance your club.'):
     'Lead off with your hitter. Bat the entire order while the visitors play between innings. Ties go to extras.'
@@ -170,13 +181,13 @@ function matchup(league,mode){
     ${hero}
     <div class="lg-brief"><strong>${header}</strong>
       ${restart?'':`<b>${parkNames[home.park]} · ${pitcher.hand}HP ${pitcher.pitcher}</b>`}
-      <p>${note}</p>
+      <p>${game?role+' · ':''}${note}</p>
       <div><button class="primary" ${action(mode,restart?'resetLeague':'playLeague')}>${start}</button>
       ${game?`<button class="lg-book" ${action(mode,'leagueBook')} data-index="${setup.games.length-1}">Scorebook</button>`:''}</div>
     </div></div>`
 }
 
-export function leagueView(league,mode){
+export function leagueView(league,mode,sky){
   const post=mode==='playoffs'
   const game=league.current(mode)
   const {pennants,finals,cups}=league.honors
@@ -186,9 +197,10 @@ export function leagueView(league,mode){
   return `<section class="lg-dashboard">
     ${matchup(league,mode)}
     ${game&&(active||!post)?lineScore(game):''}
-    ${game?'':options(mode,league[mode])}
+    ${game?'':options(mode,league[mode],sky)}
     ${post?bracket(league)+trophies:''}
     ${post&&game?history(league,mode):''}
+    ${game&&!post&&game.play==='bat'?'<p class="lg-note">This exhibition is batting only. Choose a new role when you start a new game, or play both sides in Championship with a separate save.</p>':''}
     ${game&&!post?headline('Batting order','Position · Batting side')+box(game,'home'):''}
     <div class="lg-footer"><span>${league.storageWarning?'Storage unavailable. Keep this tab open.':'Progress saves on this device after each pitch.'}</span>
       ${game&&(active||post&&!league.finished)?`<button ${action(mode,'resetLeague')}>Start over</button>`:''}</div>

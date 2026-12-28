@@ -8,6 +8,7 @@ const ball=`<circle cx="72" cy="39" r="31" fill="#fff4d9"/>
   <g fill="none" stroke="#bb352d" stroke-width="2.5" stroke-dasharray="3 2">
   <path d="M43 31q31 6 36 38M65 9q5 30 36 38"/></g>`
 const graphics={
+  pitching:`<g transform="rotate(-20 60 50)"><path d="M2 30h57L20 36zm6 15h65L1 51zm12 13h52L5 65z" fill="#7ce6ff"/>${ball}</g>`,
   league:`<path d="M6 40Q60-29 114 40L60 96Z" fill="#bfff7c"/>
     <path d="M15 41Q60-16 105 41L60 88Z" fill="#1c986e"/>
     <path d="M29 54Q60 10 91 54L60 86Z" fill="#ffbc72"/>
@@ -32,6 +33,7 @@ const graphics={
 const modes=local=>[
   ['league',1,'Nine innings','Bat the full lineup'],
   ['playoffs',2,'Championship','Best of seven'],
+  ['pitching',0,'Pitch & field','Play both sides'],
   ['daily',3,'Daily challenge',local?'10 pitches · Daily streak':'10 pitches · Ranked'],
   ['derby',4,'Home Run Derby','12 fastballs'],
   ['arena',6,'Head-to-head',local?'Pass and play':'Online or pass and play'],

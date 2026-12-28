@@ -1,5 +1,6 @@
 import { esc } from './icons.js'
 import { pitchNames } from './practice.js'
+import { releaseLabel } from './pitching.js'
 import { swingTiming } from './pitchTiming.js'
 import { momentComparison } from './momentView.js'
 import { matchup, ordinal } from './matchup.js'
@@ -38,12 +39,12 @@ export function situationBoard(state){
         <span class="sb-home"><b>${esc(home)}</b> ${esc(homeName)}</span>
       </span>`
   }
-  return `<span class="sb-spoken">${esc(awayName)} ${esc(away)}, ${esc(homeName)} ${esc(home)}. Bottom of inning ${esc(inning)}.
+  return `<span class="sb-spoken">${esc(awayName)} ${esc(away)}, ${esc(homeName)} ${esc(home)}. ${state.top?'Top':'Bottom'} of inning ${esc(inning)}.
     ${count} count, ${plural(outs,'out')}. ${occupied(runners)}.</span>
     <span class="sb-strip" aria-hidden="true">
       <span class="sb-away">${esc(awayCode)} <b>${esc(away)}</b></span>
       <span class="sb-home">${esc(homeCode)} <b>${esc(home)}</b></span>
-      <span class="sb-inning">Bot <b>${esc(inning)}</b></span>
+      <span class="sb-inning${state.top?' sb-top':''}">${state.top?'Top':'Bot'} <b>${esc(inning)}</b></span>
       ${diamond(runners)}
       <span class="sb-count">Count <b>${count}</b></span>
       <span class="sb-outs">Outs<span>${[1,2,3].map(n=>`<i class="${outs>=n?'lit':''}"></i>`).join('')}</span></span>
@@ -59,9 +60,9 @@ function pitchRow({play,pitch,swing},index){
   const outs=after.outs-before.outs
   const label=esc(pitchNames[pitch.id]??pitch.name??'Pitch')+' · '+esc(pitch.mph)+' mph'
   const count=esc(before.balls)+'–'+esc(before.strikes)
-  const timing=swing?' · '+swingTiming({pitch,swing}).label:' · Take'
+  const timing=pitch.command?' · Release '+releaseLabel(pitch.command):swing?' · '+swingTiming({pitch,swing}).label:' · Take'
   const origin=before.moment?`<small class="sb-origin">${pitch.source==='recorded'?'Recorded':'Simulated'} · Hitter ${esc(before.hitter)} · ${esc(before.batter)}HB</small>`:
-    before.league?`<small class="sb-origin">Bottom ${ordinal(before.inning)} · ${esc(before.league.hitter)} vs ${esc(before.league.pitcher)}</small>`:
+    before.league?`<small class="sb-origin">${before.top?'Top':'Bottom'} ${ordinal(before.inning)} · ${esc(before.league.hitter)} vs ${esc(before.league.pitcher)}</small>`:
     before.career?`<small class="sb-origin">PA ${esc(before.career.pa)} · Bottom ${ordinal(before.inning)} · ${esc(before.career.awayCode)} ${esc(before.away)}–${esc(before.home)} ${esc(before.career.homeCode)}</small>`:''
   const change=(runs?`<b>${plural(runs,'run')}</b>`:'')+(outs?`<span>${plural(outs,'out')}</span>`:'')
   return `<button type="button" data-action="situationReplay" data-index="${index}" class="sb-replay">
@@ -93,6 +94,7 @@ export function situationRecap(attempt,save=false,summary=''){
       ${last.detail?`<p>${esc(last.detail)}</p>`:''}</div>
       ${state.moment?momentComparison(attempt):''}
       ${records.some(r=>r.result?.contact)?highlightButtons(save):''}
+      ${records.length>1?`<button class="reel-button" data-action="reel">${replayIcon} Watch game highlights</button>`:''}
       <div class="sb-heading"><b>Pitch log</b><small>Select a pitch to replay</small></div>
       ${records.map(pitchRow).reverse().join('')}`
       :state.career||state.league?'':`<p class="note">${occupied(state.bases)} · ${plural(state.outs,'out')}. Score ${plural(state.away-state.home+1,'run')} to win.</p>`}

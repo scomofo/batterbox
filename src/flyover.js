@@ -1,5 +1,6 @@
 import { drawPark } from './telecastPark.js'
 import { parkNames, venueSettings } from './presentation.js'
+import { weatherAt, weatherLabel } from './weather.js'
 import { rain } from './parkAtmosphere.js'
 
 const mix=(a,b,t)=>a+(b-a)*t
@@ -30,18 +31,19 @@ export function flyoverLens(w,h,t){
   return {project,origin:{x,y,z},scale:project(0,60).k,flyover:true,yaw}
 }
 
-function paint(c,w,h,t,settings,panorama){
+function paint(c,w,h,t,settings,panorama,conditions){
   const lens=flyoverLens(w,h,t)
   lens.panorama=panorama
   const fast=settings.graphics==='Performance'
   c.save()
   drawPark(c,w,h,lens,settings,fast,t*duration/1000)
-  if(settings.weather!=='Clear'){
-    c.fillStyle=settings.weather==='Mist'?'#b2c8dd46':'#10294754'
+  const sky=conditions?.sky??settings.weather
+  if(sky!=='Clear'){
+    c.fillStyle=sky==='Mist'?'#b2c8dd46':'#10294754'
     c.fillRect(0,0,w,h)
-    if(settings.weather==='Rain'&&!fast){
+    if(sky==='Rain'&&!fast){
       c.scale(w/1672,h/941)
-      rain(c,t*duration/1000)
+      rain(c,t*duration/1000,conditions)
     }
   }
   c.restore()
@@ -51,9 +53,10 @@ let active=null
 export function flyoverActive(){return !!active}
 export function skipFlyover(){active?.close()}
 
-export function showFlyover(options,panorama){
+export function showFlyover(options,panorama,current){
   if(active)return
   const settings=venueSettings(options)
+  const conditions=settings.weather==='Live'?current??weatherAt(settings):undefined
   const dialog=document.createElement('dialog')
   const native=typeof dialog.showModal==='function'
   const previous=document.activeElement
@@ -67,7 +70,7 @@ export function showFlyover(options,panorama){
   const button=dialog.querySelector('button'),canvas=dialog.querySelector('canvas')
   const line=dialog.querySelector('i')
   dialog.querySelector('strong').textContent=name
-  const condition=settings.park==='Toronto'?'Roof closed':settings.weather
+  const condition=settings.park==='Toronto'?'Roof closed':weatherLabel(conditions)||settings.weather
   dialog.querySelector('.flight-info div').textContent=settings.lights+'  •  '+condition+'  •  398 ft to center'
   const c=canvas.getContext('2d',{alpha:false})
   let frame,start,last=-Infinity
@@ -88,7 +91,7 @@ export function showFlyover(options,panorama){
     if(t>=1)return close()
     if(now-last>(settings.graphics==='Performance'?49:31)){
       last=now
-      paint(c,canvas.width,canvas.height,t,settings,panorama)
+      paint(c,canvas.width,canvas.height,t,settings,panorama,conditions)
       line.style.transform='scaleX('+t+')'
     }
     if(!reduced.matches)frame=requestAnimationFrame(tick)

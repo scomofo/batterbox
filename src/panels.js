@@ -287,7 +287,7 @@ export class Panels {
       case 'progress':content=this.progress();break
       case 'drill':content=this.drillSummary();break
       case 'situations':content=playMenu(careerLink(),momentLink())+situationMenu();break
-      case 'league':case 'playoffs':content=leagueView(this.getLeague(),view);break
+      case 'league':case 'playoffs':content=leagueView(this.getLeague(),view,p.settings.weather);break
       case 'resetLeague':content=resetLeagueView(this.getLeague(),this.resetMode);break
       case 'daily':case 'derby':case 'arena':content=arcadeView(view,this.arcade);break
       case 'moments':{
@@ -309,7 +309,7 @@ export class Panels {
       case 'scorebook':{
         let summary=fixture?careerRecap(attempt,attempt.career):club?leagueRecap(attempt):''
         if(club||fixture?.adaptive){
-          const report=readHitter(attempt.records,club?attempt.state.batter:attempt.player.batter)
+          const report=readHitter(attempt.records.filter(r=>!r.pitch.command),club?attempt.state.batter:attempt.player.batter)
           if(report.looks)summary+=desc('Scouting report · '+report.label+' · Last '+report.looks+' pitches from this side')
         }
         content=round?arcadeRecap(attempt,this.arcade,this.canRecord?.()):situationRecap(attempt,this.canRecord?.(),summary)
@@ -544,7 +544,7 @@ export class Panels {
       input.disabled=indoor
     }
     this.el.querySelector('.park-note').textContent=indoor?'The Toronto roof is closed. Outdoor settings return when you switch parks.':
-      'Weather changes visibility. Pitch movement and ball flight stay the same.'
+      'Live weather changes the sky, wind, carry and wet-field roll in practice and league games. Fixed skies are visual only.'
   }
   settings(){
     const s=this.p.settings
@@ -570,6 +570,7 @@ export class Panels {
       range('volume',s.volume,'Volume','%',0,100)+
       toggle('umpire',s.umpire,'Umpire voice')+
       toggle('announcements',s.announcements,'Stadium announcer')+
+      toggle('commentary',s.commentary,'Play-by-play · Local English voice if available')+
       toggle('crowd',s.crowd,'Crowd sounds')+
       [['auto','Auto pitch every 3.5 seconds'],['tips','Pitch recognition tips'],['vibration','Controller vibration'],['bat','Show hitter and bat'],['gloves','Gloves in first person'],['zone','Strike zone'],['aim','Aim reticle'],['trail','Ball trail · Standard cameras'],['calibratedTrail','Pitch trail · Calibrated camera'],['fadeGuides','Fade guides during pitches']].map(([k,l])=>toggle(k,s[k],l)).join('')+
       link('tune',icon('sliders')+' Pitch settings')+link('roster',icon('shirt')+' Pitcher profiles')+link('guide',icon('book')+' Pitch recognition tips')+
@@ -693,7 +694,7 @@ export class Panels {
       ['Batter’s box','Click left stick','J'],['Pitch lab','Click right stick','K'],
       ['Locker room','Settings','L'],['Last contact highlight','Pitch review','I'],
       ['Five-swing drill','Pitch review','5'],['Exit drill','B / ○','Esc'],
-      ['Nine innings','Play','1'],['Championship','Play','2'],['Daily challenge','Play','3'],
+      ['Pitch & field','Play','0'],['Nine innings','Play','1'],['Championship','Play','2'],['Daily challenge','Play','3'],
       ['Home Run Derby','Play','4'],['Head-to-head','Play','6'],['Game modes','Stats','9'],['Exit situation','B / ○','Esc'],
       ['Major Moments','Stats → Situational play','7'],['Career','Stats → Situational play','8'],
       ['Settings','Start','O'],['Controls','View','C'],['Mute / fullscreen','—','M / F'],['Navigate','D-pad','Tab / arrows'],['Select or back','A / B','Enter / Esc']]
@@ -701,6 +702,7 @@ export class Panels {
       desc('Press Enter to start a pitch and Space to swing. Simple aims for you. Press D for Hard, then use the arrows to aim. Hold W to swing up or S to swing down. Press X to center the barrel.')+
       desc(`At ${speed}×, start your swing about ${Math.round(SWING_LEAD*1000/speed)} ms before the ball arrives, or let it pass. On a touch screen, drag to aim and tap Swing.`)+
       `<div class="controls-list">${[['Action','Gamepad','Keyboard'],...combos].map(row=>`<div>${row.map(item=>`<span>${item}</span>`).join('')}</div>`).join('')}</div>`+
+      desc('Pitch & field · Select 1–3 or use the bumpers. Aim with the arrows or left stick. Press twice to release in the green. Chase with Space or A, then throw with 1–4 or the D-pad. At bat, G controls running, R steals and J changes slides.')+
       desc('Use a standard Xbox or PlayStation controller in a compatible browser. Click once to allow audio. In menus, press up or down to move and left or right to adjust.')+
       link('guide',icon('book')+' Learn to read pitches')
   }
@@ -750,6 +752,11 @@ export class Panels {
     const p=this.p
     if(el.dataset.arcade)return
     const {mode,index,side,club}=el.dataset
+    if(a==='pitching')return this.pitching()
+    if(a==='reel'){
+      this.close()
+      return this.reel()
+    }
     if(a==='resetLeague'){
       this.resetMode=mode
       return this.show('resetLeague')

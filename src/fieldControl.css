@@ -1,0 +1,55 @@
+#game.on-mound :is(#situationCard,.hints), #game.fielding .play,
+#game.on-mound.winding #result,#game.on-mound.winding .md-options {display:none}
+#game.on-mound:not(.live) .play {gap:.7rem}
+#game.on-mound:not(.live) .play::before {content:"Aim with arrows or tap the zone";text-shadow:0 2px 5px #000;font-size:.87rem;font-weight:650;white-space:nowrap}
+#game.on-mound.winding .play::before {content:"Press again in the green"}
+#game.on-mound #result {animation:result-fade .25s ease-out;min-width:0}
+#mound {position:relative;padding:1rem 1.12rem;width:clamp(260px,24vw,340px);background:linear-gradient(130deg,#082f4af7,#061625f7);border-color:#6ecff980;pointer-events:auto}
+#mound .md-title,.md-options,#glove .gl-options {display:flex;align-items:center;justify-content:space-between;gap:.42rem}
+.md-title b {color:#fff;font-size:.93rem}
+.md-title span {font-size:.74rem;color:#a7e4ff;font-weight:600}
+.md-options {margin:.66rem 0}
+.md-options button,#glove button {background:#ffffff0b;border:1px solid #bbddff55;border-radius:.65rem;gap:.34rem;font-size:.88rem;flex:1;padding:.8rem .2rem}
+.md-options button[aria-pressed=true],#glove button.suggest,#glove button[data-bag="0"] {background:var(--accent);color:#0c2033;border-color:var(--accent)}
+.md-options kbd,#glove kbd {background:#0002;color:inherit;min-width:1.12rem;border:none;font-size:.72rem;padding:0}
+.md-options b {font-size:1rem}
+.md-options span {font-size:.77rem}
+#mound small,.md-log {font-size:.79rem;color:#d9e9fb}
+.md-log {float:right;color:#99e4ff;padding:0}
+.md-meter,.gl-clock {margin:1.12rem 0;height:.9rem;border-radius:1rem;background:linear-gradient(90deg,#db785b,#eec764 45.7%,#adff41 45.7% 54.3%,#eec764 54.3%,#db785b);position:relative}
+.md-meter i {background:#fff;position:absolute;height:195%;width:4px;top:-47%;border-radius:6px;box-shadow:0 0 4px 2px #061322;transform:translateX(-50%)}
+#glove {position:absolute;bottom:var(--bottom);left:50%;transform:translateX(-50%);background:#07192ef5;padding:.88rem 1.1rem;border:1px solid #a3e0ff66;border-radius:1rem;width:min(94vw,29rem);text-align:center;font-size:.95rem;box-shadow:0 7px 32px #020b1744}
+#glove .gl-clock {margin:.75rem 0;background:#344f64;height:.38rem}
+.gl-clock i {display:block;border-radius:1rem;height:100%;background:var(--accent)}
+#glove:not([data-stage="chase"]) button[data-bag="0"],#glove:not([data-stage="throw"]) button:not([data-bag="0"]),#glove[data-stage="result"] :is(.gl-options,.gl-clock){display:none}
+#glove .gl-options button {padding:.86rem .24rem}
+#game.on-mound.live:not(.fielding) .play {bottom:.1rem}
+#game.on-mound.live .a-key {display:none}
+@media(max-width:980px) and (min-aspect-ratio:19/20) {
+  #mound {padding:.72rem;width:31vw;min-width:212px}
+  .md-options span,.md-log {display:none}
+  .md-options {margin:.42rem 0}
+  .md-options button {padding:.57rem .09rem}
+  .md-title span {font-size:.65rem}
+  #game.on-mound:not(.live) .play::before {font-size:.73rem}
+}
+@media(max-aspect-ratio:19/20) {
+  #game.on-mound .hud {align-items:center;justify-content:center}
+  #game.on-mound #mound {width:min(100%,28rem);padding:.75rem .9rem;align-self:center}
+  #game.on-mound:not(.live) .play {bottom:10.2rem}
+  #game.on-mound #result {width:min(22rem,89vw)}
+}
+@media(max-height:670px) and (max-aspect-ratio:19/20) {
+  #game.on-mound #mound {padding:.6rem}
+  #game.on-mound:not(.live) .play {bottom:7.8rem}
+  #game.on-mound:not(.live) .play::before {display:none}
+  .md-options button {padding:.55rem .09rem}
+  .md-options {margin:.35rem 0}
+}
+#game.on-mound[data-input=pad]:not(.live) .play::before {content:"LB / RB  ·  Pitch     LS  ·  Aim"}
+#game.on-mound.winding[data-input=pad]:not(.live) .play::before {content:"Press A in the green"}
+#game[data-input=pad] #glove kbd {font-size:0}
+#game[data-input=pad] #glove kbd::after {font-size:.9rem;content:"→"}
+#game[data-input=pad] #glove [data-bag="2"] kbd::after {content:"↑"}
+#game[data-input=pad] #glove [data-bag="3"] kbd::after {content:"←"}
+#game[data-input=pad] #glove [data-bag="4"] kbd::after {content:"↓"}

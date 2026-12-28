@@ -1,4 +1,4 @@
-import { skyAndShade } from './parkSky.js'
+import { skyAndShade, paintLiveSky } from './parkSky.js'
 import { parkColors, plateBullpens } from './parkLife.js'
 import { randomStream } from './harbor.js'
 import { parkNames } from './presentation.js'
@@ -180,17 +180,51 @@ function crowd(c,clock,energy,focus,age,park){
   c.stroke(arms)
 }
 
-export function rain(c,clock){
+// The pennants above the video boards face the same way as the crosswind.
+// A near headwind foreshortens the cloth as seen from home plate.
+function pennants(c,venue,clock,{out,cross}){
+  const [dark,light,accent]=parkColors[venue]
+  const speed=Math.hypot(out,cross)
+  const length=Math.sign(cross||1)*(6+25*Math.abs(cross)/Math.max(7,speed))
+  const wave=clock*(4+.35*speed)
+  for(const [x,y,w] of boards[venue]){
+    for(const side of [-1,1]){
+      const u=x+w/2+(w/2-7)*side
+      const v=y-40
+      c.fillStyle=dark
+      c.fillRect(u-1,v-2,3,35)
+      c.fillStyle='#d7d9e2'
+      c.fillRect(u,v-2,1,34)
+      const tip=v+6-out*.25+Math.cos(wave+side)*1.9
+      const mid=v+Math.sin(wave+side)*2.5
+      c.beginPath()
+      c.moveTo(u,v)
+      c.quadraticCurveTo(u+length*.45,mid,u+length,tip)
+      c.quadraticCurveTo(u+length*.5,mid+8,u,v+12)
+      c.closePath()
+      c.strokeStyle=dark
+      c.lineWidth=1.1
+      c.stroke()
+      c.fillStyle=side>0?light:accent
+      c.fill()
+    }
+  }
+}
+
+export function rain(c,clock,conditions){
+  const slant=conditions?conditions.cross*.033:-.22
+  const count=conditions?drizzle.length*(.22+.78*conditions.rain):drizzle.length
   c.beginPath()
-  for(const d of drizzle){
+  for(let i=0;i<count;i++){
+    const d=drizzle[i]
     const distance=clock*(405+d.v*300)
-    const x=1672-(d.x+distance*.22)%1672
+    const x=((distance*slant-d.x)%1672+1672)%1672
     const y=(d.y+distance)%941
     // Backlight the rain out toward the light banks, leaving the pitch lane clear.
     if(Math.abs(x-836)<180&&y>260)continue
     const length=5+d.v*13
     c.moveTo(x,y)
-    c.lineTo(x-.22*length,y+length)
+    c.lineTo(x+slant*length,y+length)
   }
   c.strokeStyle='#d5edff48'
   c.lineWidth=1.05
@@ -200,7 +234,7 @@ export function rain(c,clock){
 // Prepared only on venue/weather changes. Distance haze remains behind
 // the ball and players. The infield picks up scattered light in the rain.
 export function paintWeather(c,weather,night){
-  if(weather==='Clear')return
+  if(weather!=='Mist'&&weather!=='Rain')return
   const mist=weather==='Mist'
   const g=c.createLinearGradient(0,0,0,941)
   g.addColorStop(0,mist?'#d0eaf51a':'#11274094')
@@ -242,7 +276,7 @@ export class Atmosphere {
   set(venue,weather){
     this.venue=venue
     this.weather=weather
-    const height=weather==='Rain'?941:venue==='Toronto'?460:650
+    const height=venue==='Toronto'?460:weather==='Rain'||weather==='Live'?941:650
     if(this.canvas.height!==height){
       this.canvas.height=height
       this.canvas.style.height=(height/941*100)+'%'
@@ -252,6 +286,7 @@ export class Atmosphere {
     this.pitch=null
     this.hitAt=null
     this.skyClock=null
+    this.travel=0
     this.canvas.hidden=true
   }
   update(game,now,pan=0){
@@ -262,14 +297,20 @@ export class Atmosphere {
     const lines=boardInfo(game,this.venue)
     const fast=game.settings?.graphics==='Performance'||game.fast||this.reduced.matches
     const cheer=Boolean(game.celebration)
-    const signature=lines.join('|')+fast+cheer
+    // Between pitches display the upcoming conditions shown on the HUD.
+    // While a ball is live, keep the snapshot that governs its trajectory.
+    const conditions=this.weather==='Live'&&this.venue!=='Toronto'?
+      (game.live||game.replay?game.pitch?.conditions:game.conditions):undefined
+    const weather=conditions?.sky??(this.weather==='Live'?'Clear':this.weather)
+    const signature=lines.join('|')+fast+cheer+(conditions?
+      [weather,conditions.out,conditions.cross,conditions.rain,conditions.cloud,conditions.wet].join():'')
     if(game.pitch!==this.pitch){
       this.pitch=game.pitch
       this.hitAt=null
     }
     if(game.result?.fair&&this.hitAt==null)this.hitAt=now
     const onDrive=this.hitAt!=null&&now-this.hitAt<4000
-    const drizzle=this.weather==='Rain'
+    const drizzle=weather==='Rain'
     // Never contend with a live pitch for frames on slow machines.
     const pitching=game.live&&!game.result
     const cadence=fast||pitching&&!drizzle?Infinity:drizzle?50:onDrive||cheer?80:160
@@ -286,20 +327,25 @@ export class Atmosphere {
     if(this.venue!=='Toronto'&&game.settings.graphics!=='Performance'&&!this.reduced.matches){
       // Hold the existing shade on an Auto fallback instead of popping
       // from a dark patch to bright sunshine at the start of a delivery.
+      if(conditions&&!fast&&this.skyClock!=null){
+        this.travel+=conditions.cross*1.4*Math.min(.5,now/1000-this.skyClock)
+      }
       if(!fast||this.skyClock==null)this.skyClock=now/1000
-      skyAndShade(c,this.skyClock,this.venue,this.weather,game.settings.lights==='Floodlights')
+      skyAndShade(c,this.skyClock,this.venue,weather,game.settings.lights==='Floodlights',conditions?this.travel:undefined)
     }
+    if(conditions)paintLiveSky(c,conditions,game.settings.lights==='Floodlights',this.venue)
     const homer=onDrive&&game.resolved&&game.result?.bases===4
     const energy=cheer||homer?1:onDrive?.61:0
-    c.globalAlpha=this.weather==='Clear'?.68:.42
+    c.globalAlpha=weather==='Clear'?.68:.42
     const age=fast||cheer?2:onDrive?(now-this.hitAt)/1000:0
     crowd(c,t,energy,836+(game.result?.fieldAngle??0)*18,age,this.venue)
-    c.globalAlpha=this.weather==='Clear'?.9:.69
+    c.globalAlpha=weather==='Clear'?.9:.69
     plateBullpens(c,this.venue,t,game.settings.lights==='Floodlights',fast)
-    c.globalAlpha=this.weather==='Clear'?1:.82
+    c.globalAlpha=weather==='Clear'?1:.82
     c.drawImage(this.board.canvas,512,240)
     c.globalAlpha=1
-    if(drizzle)rain(c,t)
+    if(conditions)pennants(c,this.venue,t,conditions)
+    if(drizzle)rain(c,t,conditions)
     this.canvas.hidden=false
   }
 }

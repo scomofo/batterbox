@@ -10,7 +10,7 @@ export function matchup(state){
 
 export function gameHeading(state){
   const game=matchup(state)
-  if(state?.league)return game.mode==='playoffs'?game.roundName.toUpperCase()+'   /   G'+game.game:'EXHIBITION   /   BOT '+state.inning
+  if(state?.league)return game.mode==='playoffs'?game.roundName.toUpperCase()+'   /   G'+game.game:'EXHIBITION   /   '+(state.top?'TOP ':'BOT ')+state.inning
   if(state?.arcade)return {daily:'DAILY CHALLENGE',arena:'HEAD-TO-HEAD',derby:'HOME RUN DERBY',versus:'PASS AND PLAY'}[state.arcade.mode]
   if(state?.moment)return 'GAME '+game.game+'   /   '+game.homeName.toUpperCase()
   if(state?.career)return game.tier.toUpperCase()+'   /   GAME '+game.game
