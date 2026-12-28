@@ -1,7 +1,6 @@
 import {numberPath} from './jerseyDigits.js'
-import { pt, mix, lerp, length, sub } from './mesh.js'
+import { pt, mix, lerp, length, sub, stride } from './mesh.js'
 
-const blue='#20488e'
 const navy='#11254c'
 const ivory='#f4f2e8'
 const scarlet='#c54845'
@@ -72,6 +71,23 @@ function pleat(d) {
   return d*(2.1/(1+d*d)**2)
 }
 
+// Each panel needs its own UVs at the side seams, but the silhouette
+// is continuous. Give both copies the same normal before interpolation
+// so a grazing light doesn't leave a hard line down the ribs.
+function joinPanels(m,start){
+  const v=m.vertices,n=columns+1
+  for(let i=0;i<rows.length;i++)for(const edge of [0,columns]){
+    const a=(start+i*n+edge)*stride+3
+    const b=(start+(rows.length+i)*n+columns-edge)*stride+3
+    const x=v[a]+v[b],y=v[a+1]+v[b+1],z=v[a+2]+v[b+2]
+    const inv=1/Math.sqrt(x*x+y*y+z*z)
+    if(!Number.isFinite(inv))continue
+    v[a]=v[b]=x*inv
+    v[a+1]=v[b+1]=y*inv
+    v[a+2]=v[b+2]=z*inv
+  }
+}
+
 export function sculptJersey(m,p) {
   const {neck,chest,hip,leadShoulder,trailShoulder}=p.world
   const slope=(leadShoulder.y-trailShoulder.y)/15.1
@@ -82,6 +98,12 @@ export function sculptJersey(m,p) {
   const lift=(elbow,shoulder)=>smooth((12+shoulder.y-elbow.y)/14)
   const lead=lift(p.world.leadElbow,leadShoulder)
   const trail=lift(p.world.trailElbow,trailShoulder)
+  // A reaching elbow pulls the scapula forward around the rib cage.
+  // Resolve the reach relative to the chest so it survives a turn.
+  const reach=(elbow,shoulder)=>smooth(((elbow.x-shoulder.x)*Math.cos(p.turn)+
+    (elbow.z-shoulder.z)*Math.sin(p.turn)+3)/14)
+  const frontReach=reach(p.world.leadElbow,leadShoulder)
+  const backReach=reach(p.world.trailElbow,trailShoulder)
   // Compare each side seam to its length at rest. A shortened seam
   // gathers above the belt, while the opposite side pulls smooth.
   const ease=(shoulder,hip)=>Math.tanh((21-length(sub(shoulder,hip)))*.7)
@@ -130,7 +152,12 @@ export function sculptJersey(m,p) {
     const stretch=mix(trail,lead,.5+.5*side)
     const raised=stretch*side2
     const pit=side2*(.86+side*.17)
-    const form=piece.form+(front<0?.24*blades*raised:0)
+    const protract=mix(backReach,frontReach,.5+.5*side)
+    const scapula=Math.abs(side)-(.46+.21*protract-.09*stretch)
+    const shoulder=front<0?
+      (.35-.21*protract)/(1+22*scapula*scapula)+.24*raised:
+      .2*(1-protract)*side2
+    const form=piece.form+blades*shoulder
     // Long tension creases fan out below the moving armholes. The rear
     // numeral stiffens the twill across the middle of the panel.
     const diagonal=y+side*(1.82+1.05*twist)-1.6*side2
@@ -153,7 +180,11 @@ export function sculptJersey(m,p) {
     // Preserve the broad flat center of the sewn lettering.
     const cross=y-10.5+5.3*side2+1.38*raised-1.13*tension
     const flank=side2*(.57*pleat(cross)-.43*pleat(1.39*(cross-1.55)))
-    const drape=((taut+crease+flank)*(1.13+.44*slack-.19*inhale)+.15*slack*piece.tuck+.4*rise)*wrinkle
+    // The lower edge of the lat pulls an oblique crease toward the
+    // lifted arm. The rib-side panel goes taut as that elbow extends.
+    const fan=y-8.9+4.4*side2+1.62*stretch+1.26*protract-.75*lag*side
+    const lat=side2*(.58*pleat(fan)-.27*pleat(fan+1.28))
+    const drape=((taut+crease+flank+lat)*(1.13+.44*slack-.19*inhale-.17*protract*belly)+.15*slack*piece.tuck+.4*rise)*wrinkle
     const lateral=(width+.12*inhale+drape+extra)*side*vertical*(1+.09*front*front)
     const across=(depth+(.16+.054*front)*inhale+drape+extra+form)*front*(1+.14*side2)
     const q=pt(axis.x+co*across-si*lateral,
@@ -162,10 +193,13 @@ export function sculptJersey(m,p) {
     // The trapezius rises into the collar on the high side of the swing.
     // Fill out the yoke here instead of leaving a valley beside the neck.
     q.y-=trap*(.33+2.9*Math.max(0,-lean*side))
-    q.tint=Math.max(.25,shade+.62*drape)
+    // Let surface normals carry the highlights. Paint only the valleys
+    // deeply enough to occlude ambient light between neighboring folds.
+    q.tint=shade+.26*Math.tanh(2*drape)
     return q
   }
 
+  const start=m.count
   for(const [face,panel] of panels.entries()){
     m.grid(columns,rows.length-1,(u,v)=>{
       const i=Math.round(v*(rows.length-1))
@@ -175,8 +209,9 @@ export function sculptJersey(m,p) {
       // panel maps by height so the numbers do not stretch over the folds.
       q.uv=[u,.012+(rows[i][0]+2.15)*.0245+(face===1?.5:0)]
       return q
-    },blue,'cloth',false)
+    },p.style.kit.accent,'cloth',false)
   }
+  joinPanels(m,start)
 
   // The compression layer starts inside the neck and flares into the
   // trapezius, closing the inside of the neckline even as the head turns.
@@ -185,7 +220,7 @@ export function sculptJersey(m,p) {
     const [height,radius]=inset[Math.round(v*(inset.length-1))]
     const t=u*Math.PI*2
     return pt(neck.x+radius*Math.cos(t),neck.y+height,neck.z+radius*Math.sin(t))
-  },'#14274a')
+  },p.style.gear==='Royal'?'#14274a':p.style.kit.strap)
 
   // Knit band sits above the shoulder cloth, wrapping into the V at front.
   function collar(u,v) {
@@ -193,7 +228,7 @@ export function sculptJersey(m,p) {
     q.y-=.06+.18*Math.sin(v*Math.PI)+.07*v
     return q
   }
-  m.grid(32,5,collar,navy)
+  m.grid(32,5,collar,p.style.kit.strap)
   const edge=Array.from({length:33},(_,i)=>collar(i/32,.76))
   m.line(edge,.053,ivory)
   // Ease the bound edge over short folds. The doubled cloth of the
@@ -290,6 +325,24 @@ export function jerseyMap(jerseyNumber='24'){
   }
   seam('M62 43Q256 62 450 43')
   seam('M62 39Q256 58 450 39','#0c1e4436','#98c4ff52',2)
+  // A contrasting raglan insert wraps from collar to armhole. Its
+  // piping shares the atlas and mip chain with the name and numerals.
+  for(const top of [0,256])for(const side of [-1,1]){
+    c.save()
+    c.translate(side===1?0:512,top)
+    c.scale(side,1)
+    const cut='M185 5Q115 31 70 94'
+    c.fillStyle='#0c215771'
+    c.fill(new Path2D(cut+'L0 102V4Z'))
+    seam(cut,navy,'#688ec488',8)
+    c.strokeStyle='#dbeaf5'
+    c.lineWidth=3.4
+    c.stroke(new Path2D(cut))
+    c.strokeStyle=scarlet
+    c.lineWidth=2.6
+    c.stroke(new Path2D('M176 3Q105 32 61 93'))
+    c.restore()
+  }
   // Home plate tab on the yoke.
   c.save()
   c.translate(256,25)

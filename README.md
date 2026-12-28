@@ -4,7 +4,7 @@
 
 Practice batting in a desktop browser with a controller or keyboard. Time your swing against a BP coach, learn to pick up a slider, or face **26,248 pitches from real MLB games**. Review the ball’s path, your timing and the result of each swing. No installation or account required.
 
-Press **7** to change the outcome of four World Series games in [Major Moments](#major-moments) or **8** to take your hitter from the Rookie league to the Majors in [Career](#career). Press **9** for [Situational play](#situational-play) or **5** after a miss for a [five-swing drill](#five-swing-drill).
+Press **9** for the [Play menu](#play-menu), **7** to change the outcome of eight World Series games in [Major Moments](#major-moments) or **8** to take your hitter from the Rookie league to the Majors in [Career](#career). Press **5** after a miss for a [five-swing drill](#five-swing-drill).
 
 Press **L** to outfit your hitter, then **J** to try the three batting stances. For a sunset game in the desert, press **O**, select **Canyon** under **Ballpark** and choose **Stadium flyover**. After making contact, press **I** to watch the swing in slow motion.
 
@@ -57,9 +57,33 @@ In menus, move with the D-pad, adjust with left or right, select with **A / ✕*
 
 ## Locker room
 
-Press **L** or open **Locker room** from Practice settings or the batter’s box. Pick a jersey number, skin tone, build, pre-pitch routine, helmet and gloves, and bat finish. Switch between **Stance** and **Contact** to see how the same hitter looks at the plate and mid-swing. A different build or routine leaves timing and reach unchanged.
+Press **L** or open **Locker room** from Practice settings or the batter’s box. Pick a jersey number, skin tone, build, pre-pitch routine, uniform and gear color, and bat finish. Switch between **Stance** and **Contact** to see how the same hitter looks at the plate and mid-swing. A different build or routine leaves timing and reach unchanged.
 
 Your choices persist in this browser. Each saved pitch keeps the look you wore for that swing. **Reset look** restores the default outfit for future pitches.
+
+## Play menu
+
+Open the trophy or press **9**. The two large cards lead to full games and postseason play. The other events, Career and Major Moments have independent saves in this browser. Scroll down to play a [ninth-inning situation](#situational-play).
+
+| Key | Mode | What you play | URL fragment |
+| --- | --- | --- | --- |
+| 1 | Nine innings | Pick two clubs. Bat the full home lineup through the ninth and extra innings. | `#league` |
+| 2 | Championship | Take one of eight clubs through three best-of-seven rounds. | `#playoffs` |
+| 3 | Daily challenge | Play the same ten pitches as everyone else today. | `#daily` |
+| 4 | Home Run Derby | Swing at 12 fastballs. Track most homers and longest home run. | `#derby` |
+| 6 | Head-to-head | Pass and play on one device, or use a private match code in the server edition. | `#arena` |
+
+### Nine innings and Championship
+
+Your hitter leads off. Bat for all nine hitters as their stances and batting sides change. The simulation handles fielding, runners and the visiting team's plate appearances. Pitchers change with inning and workload. A home lead after the top of the ninth ends the game. A tie after nine continues to extras. Open **T** or tap the scoreboard for inning totals, both lineups, the scouting report and individual replays.
+
+Championship keeps your club at home throughout the bracket. Win four games to advance. Choose **All nine** for full games or **Final three** to simulate the first six innings of each game. A reset retires that run’s scorebooks and preserves earned trophies. Exhibition saves are separate.
+
+### Daily challenge, Derby and head-to-head
+
+These events use fixed right-handed auto aim at normal speed. In ten-pitch rounds, earn 100 points per base, 25 for taking a ball and 10 for a fair out. Derby counts home runs. Daily rounds renew at midnight UTC. Finish a round each day to extend your streak. Replay to improve your best, then copy your result without revealing pitch types.
+
+On the [server edition](#server-edition), the daily board accepts your best score under a generated nickname. Choose **Create private match** to get a six-character code for another player on the same server. Each player can play the identical sequence at their own pace and submit one score. Rooms expire after 24 hours. Offline and on GitHub Pages, choose **Play on this device** to take turns.
 
 ## Major Moments
 
@@ -69,12 +93,16 @@ Press **7** or choose **Trophy → Major Moments**. Select a year with the arrow
 | --- | --- | --- |
 | [2025 Game 7](https://statsapi.mlb.com/api/v1/game/813024/playByPlay) | Toronto and Los Angeles are tied 4–4 in the 10th. Bases empty, no outs. One run wins the Series. | `#moments` |
 | [2024 Game 1](https://statsapi.mlb.com/api/v1/game/775300/playByPlay) | Los Angeles trails New York 3–2 in the 10th. Bases loaded, two outs. A walk ties it. | `#moments/la2024` |
+| [2023 Game 1](https://statsapi.mlb.com/api/v1/game/748542/playByPlay) | Texas and Arizona are tied 5–5 in the 11th. One out, nobody on. | `#moments/texas2023` |
 | [2020 Game 4](https://statsapi.mlb.com/api/v1/game/635897/playByPlay) | Tampa Bay trails Los Angeles 7–6 in the ninth in Arlington. Two on, two out. | `#moments/tampa2020` |
+| [2018 Game 3](https://statsapi.mlb.com/api/v1/game/563409/playByPlay) | Lead off for Los Angeles in the 18th, tied 2–2 with Boston. | `#moments/la2018` |
+| [2011 Game 6](https://statsapi.mlb.com/api/v1/game/317072/playByPlay) | St. Louis and Texas are tied 9–9. Lead off the 11th and force Game 7. | `#moments/stl2011` |
+| [2001 Game 7](https://statsapi.mlb.com/api/v1/game/9101/playByPlay) | Arizona and New York are tied 2–2. Bases loaded and one out in the ninth. | `#moments/az2001` |
 | [1993 Game 6](https://statsapi.mlb.com/api/v1/game/67998/playByPlay) | Toronto trails Philadelphia 6–5 in the ninth. Runners on first and second, one out. Two runs secure the title. | `#moments/toronto1993` |
 
-**Recorded** means the incoming pitch follows MLB tracking data. BatterBox includes 13 pitches from 2025, the first pitch of the featured 2024 at-bat and four pitches from 2020. Batting sides change with the lineup. Pitch types stay hidden until review.
+**Recorded** means the incoming pitch follows MLB tracking data. BatterBox includes 13 pitches from 2025, one pitch from 2024, five from 2023, four from 2020 and seven from 2018. Batting sides change with the lineup. Pitch types stay hidden until review.
 
-**Simulated** means the pitcher adapts to the count and your swings once the recorded sequence ends or your play changes the situation. The game applies its own strike zone, so a borderline take can change the count. In 1993, the opening sequence follows the documented count with simulated deliveries because tracking data is unavailable. All four moments use original generic athletes, illustrated parks and BatterBox field dimensions. Hits, fielding and baserunning depend on the play.
+**Simulated** means the pitcher adapts to the count and your swings once the recorded sequence ends or your play changes the situation. The game applies its own strike zone, so a borderline take can change the count. The 2011 at-bat uses measured speeds and plate positions with simulated release and movement. The 2001 and 1993 openings follow the documented counts with simulated deliveries. All eight moments use original generic athletes, illustrated parks and BatterBox field dimensions. Hits, fielding and baserunning depend on the play.
 
 Press **T** to replay pitches. After the inning, compare your result with the historical finish. **Resume inning** or **Last result** reopens the latest attempt for each year. Playing the first pitch of a new attempt replaces that year's log. A win stays marked on the ticket even after a retry. **Exit** returns to practice.
 
@@ -84,13 +112,19 @@ Press **8**, open **Trophy → Career**, or add `#career` to the URL. Set your s
 
 You bat three times each game. Take your first turn in the first inning, your second in the fifth and your last in the eighth or ninth. Teammates and opponents play between turns. Watch the score and base runners change after each appearance. Games tied after nine stay tied.
 
-| Games | Club | Level |
+| Level | Club | Promotion |
 | --- | --- | --- |
-| 1–3 | Foxes | Rookie |
-| 4–6 | Comets | Triple-A |
-| 7–9 | Stars | Majors |
+| Rookie | Foxes | Start here in season one. |
+| Triple-A | Comets | Finish at least three games and earn three points. |
+| Majors | Stars | Finish at least six games and earn six points. |
 
-Complete three games to move up a level. Each opponent brings a different pitch mix, and later pitchers throw harder with better control. Try to win five of nine games for a winning season and collect all eight career badges. The dashboard tracks season stats, lifetime stats and badge progress.
+Each hit or walk earns one point. A homer earns two. The club reviews your total after each game, so a slow start can delay a promotion. Seasons already in progress on the previous release keep their original schedule and pitch sequence until the next season.
+
+Lifetime hits and homers build bat speed. Hits and walks increase plate coverage, extending auto aim and correcting small manual aiming errors. Changes take effect between games. Equip the Lagoon uniform after three hits, Gold maple after a homer or Midnight gold after five wins.
+
+Choose a one-season contract after game nine. Development adds one inch of reach. Two home runs unlock the Slugger offer for 3 mph more bat speed. Eight hits plus walks in total qualify you for a Triple-A start with an extra 1 mph. Twelve times on base and five wins unlock a guaranteed season in the Majors.
+
+Each opponent brings a different pitch mix, and later pitchers throw harder with better control. Try to win five of nine games for a winning season and collect all eight career badges. The dashboard tracks season stats, lifetime stats and badge progress.
 
 Press **T** for the scorebook or **I** for the latest contact highlight. Select a finished game in the schedule to replay an earlier pitch. The game saves each completed pitch in this browser separately from practice and Major Moments. **Resume game** continues from the count you left.
 
@@ -189,7 +223,7 @@ For a live matchup, choose an adjustable pitcher with **R**, then press **Q → 
 | Pitch selection | **Blind Mix** preselects batches of 24. **Adaptive** chooses from that pitcher’s repertoire before each windup using the count, handedness, last pitch and up to 12 recent pitches faced from your batting side. A late swing favors velocity. Chases encourage more pitches off the plate. Three balls encourage a strike. |
 | Pitcher fatigue | In blind practice, **Starter** and **Reliever** gradually reduce speed, spin, lift and command. The effect starts after about 24 or 7 throws respectively. **Off** keeps the original settings. |
 
-**Mixed** lets Adaptive choose a location. Other location settings still set the intended spot. Fatigue and Double-A command can scatter the actual pitch. The energy gauge and pitch choices are training estimates. They do not represent measured stamina or a specific pitcher’s decision making.
+**Mixed** lets Adaptive choose a location. Pitchers track the last 24 pitches from each batting side for repeated misses, called strikes and chases high, low, inside and away. Hits in the same area weaken the read. Expect more edge pitches there, or a chase pitch with two strikes. The scouting report uses only completed pitches. Other location settings still set the intended spot. Fatigue and Double-A command can scatter the actual pitch. The energy gauge and pitch choices are training estimates. They do not represent measured stamina or a specific pitcher’s decision making.
 
 Workload counts completed simulated pitches by pitcher and throwing hand in the current session. Switching pitchers preserves those counts. **Rest pitcher** clears only the current workload. **Return to repeat practice** selects a center target, the signature motion and your chosen pitch type. Replays leave stats and workload unchanged. BP Coach, Pitch lab samples and Game pitches keep their original speeds and paths.
 
@@ -399,6 +433,8 @@ The ball leaves the bat on the next live frame. The first 120 ms run at the simu
 
 **Foul balls** can skip down the line, pop up, deflect sideways or travel back toward the camera. On low shots, follow the shadow to judge whether the ball is inside the chalk. The corner chart tracks the bounce and the direction of travel even after a ball leaves the picture. A foul's projected carry is measured to first ground contact in open space. The simulation does not model a catcher, net or seating collisions.
 
+In both the Canvas and WebGL renderers, the hitter’s uniform follows the selected kit. Shoulder folds move with the swing. WebGL uses filtered jersey markings and slope-adjusted shadow samples to reduce shimmer. The four illustrated ballparks have their own stand profiles, turf and sideline details. Look for spectators, bullpen warmups and dugout activity during a flyover.
+
 ## Simulation assumptions
 
 - Gravity, drag, spin-induced lift and low-spin flutter determine the simulated pitch path. Flight distance to the front of the plate is 60.5 ft minus 17 inches of plate depth and the selected extension. The default estimate for Custom, BP Coach, Double-A and classic pitchers is 54.5 ft of travel. Game pitches use the recorded release depth, which puts the 2008 release plane 53.08 ft from the front of the plate. The 17 × 24 inch zone is centered 30 inches above the ground.
@@ -417,7 +453,7 @@ The ball leaves the bat on the next live frame. The first 120 ms run at the simu
 
 The [standalone game](docs/index.html) includes the stadium, code, fonts, icons, audio and pitch library. For offline play, download the raw HTML file and open it in a current browser. The game needs no backend or API key. The build embeds the WebAssembly module from [JoltPhysics.js](https://github.com/jrouwe/JoltPhysics.js) and the Jolt, font and icon license notices. Jolt initializes on first use. If the browser cannot run WebAssembly, standard contact remains playable. The stadium artwork is included in the source package.
 
-Use Node.js 22.12 or later. Install dependencies and start the development server from the repository root.
+Use Node.js 22.13 or later with built-in SQLite support. Node 24 is recommended. Install dependencies and start the development server from the repository root.
 
 ```sh
 npm ci
@@ -430,8 +466,17 @@ Open [localhost:3000](http://localhost:3000/). Stop the development server befor
 | --- | --- |
 | `npm test` | Run the unit tests, including flight and release alignment checks for all 26,248 game pitches. |
 | `npm run build` | Build the standalone game in `dist/index.html`. |
-| `npm run preview` | Serve the production build on port 3000. |
+| `npm run preview` | Serve the build and scoring API on port 3000 with Vite. |
+| `npm start` | Serve the built game and API with Node. |
 | `npm run pages` | Build and copy the standalone file to `docs/index.html`. |
+
+### Server edition
+
+After `npm run build`, run `npm start`. The Node server serves only the game at `/` and the JSON scoring endpoint at `/api/arena`. To host shared matches, give all players the same HTTPS origin. Use a single running process with persistent writable storage. Configure `PORT` (default 3000), `HOST` (default 0.0.0.0) and `BATTERBOX_ARENA_FILE` (default `../.batterbox.sqlite`, outside the project). Keep the database outside the public web directory. Restart after a rebuild. Vite dev and preview support the same API.
+
+Posting is optional. A browser-generated private key identifies each seat. Clearing site data loses that identity. The service recomputes each result from ten swing times or takes, stores an identifier digest and score data, and discards the inputs. The top 25 entries appear on the daily board. The service expires old entries during requests. These are casual matches. Scoring verifies outcomes but cannot establish whether a person timed the swings.
+
+For a local integration test, run `BATTERBOX_ARENA_FILE=:memory: PORT=3016 npm start` after building, then `ARCADE_URL=http://127.0.0.1:3016/ node checks/arcade.mjs` from a second terminal. The test posts two player scores and a daily result to this temporary server.
 
 ### Browser checks
 
@@ -463,6 +508,7 @@ node checks/situations.mjs
 node checks/moments.mjs
 node checks/history.mjs
 node checks/career.mjs
+node checks/league.mjs
 node checks/ballparks.mjs
 node checks/presentation.mjs
 node checks/graphicsBudget.mjs
@@ -481,7 +527,7 @@ The situations check plays all four ninth-inning challenges, retries a close pla
 
 The moments check plays all 13 recorded pitches and a walk-off, then reloads and resumes a simulated inning. Set `MOMENTS_OUT` to an existing folder for desktop and phone screenshots. Run `python3 scripts/game_seven.py` to regenerate the pitch data from MLB, or pass a local play-by-play JSON file as the first argument.
 
-The history check plays the other three World Series endings and reopens the independent saves. Run `python3 scripts/series_moments.py` to regenerate the 2024 and 2020 tracking data. The career check plays a debut, reloads during a count, reviews an earlier promotion and starts a second season. Set `HISTORY_OUT` or `CAREER_OUT` to an existing directory for screenshots.
+The history check plays the other seven World Series endings and reopens the independent saves. Run `python3 scripts/series_moments.py` to regenerate the 2024 and 2020 tracking data and `python3 scripts/extra_innings.py` for 2023 and 2018. The career check plays a debut, reloads during a count, reviews an earlier promotion and starts a second season. Set `HISTORY_OUT` or `CAREER_OUT` to an existing directory for screenshots.
 
 The ballpark check covers animated and static crowds, weather, changing venues and mobile alignment. The presentation check changes stance, scores a walk-off, replays both camera angles and rotates to portrait. Set `GFX_OUT` to an existing folder to save screenshots.
 

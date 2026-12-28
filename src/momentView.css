@@ -81,7 +81,7 @@
 .moment-years { display:grid; gap:.58rem; }
 .moment-year {
   position:relative; border:1px solid #a5c7ef25; background:#1a2739; border-radius:.86rem;
-  min-height:5.55rem; padding:.8rem .97rem; display:flex; text-align:left; gap:.9rem; justify-content:start;
+  min-height:3.48rem; padding:.54rem .85rem; display:flex; text-align:left; gap:.9rem; justify-content:start;
 }
 .moment-year:hover { background:#223654; }
 .moment-year[aria-pressed=true] {
@@ -100,10 +100,12 @@
 }
 .moment-details span+span { color:#fbd497; background:#ffa65b17; }
 .moment-archive .moment-ticket { margin:0; }
-.moment-intro[data-host=la2024] .moment-cover {
+.moment-intro[data-host=la2024] .moment-cover, .moment-intro[data-host=la2018] .moment-cover {
   background:linear-gradient(160deg,#180f35,#67354f 38%,#e17558 66%,#ffaf5f);
 }
-.moment-intro[data-host=tampa2020] .moment-cover {
+.moment-intro[data-host=stl2011] .moment-cover { background:linear-gradient(145deg,#240f28,#943541 52%,#eca055); }
+.moment-intro[data-host=az2001] .moment-cover { background:linear-gradient(145deg,#24183d,#54407e 54%,#5ac1ad); }
+.moment-intro[data-host=tampa2020] .moment-cover, .moment-intro[data-host=texas2023] .moment-cover {
   background:linear-gradient(150deg,#071a38,#0b5065 55%,#78bfa4);
 }
 .moment-intro[data-host=toronto1993] .moment-cover {

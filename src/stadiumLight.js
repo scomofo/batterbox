@@ -30,7 +30,7 @@ uniform float exposure;
 uniform vec3 knobDelta,tipDelta;
 uniform vec3 head,chest,waist,elbowA,elbowB,grip,kneeA,kneeB;
 out vec3 world,n,base;
-out vec2 uv;
+centroid out vec2 uv;
 out float ambientVisibility;
 flat out int mat;
 // Broad joint occlusion varies gradually across a panel. Evaluate it
@@ -77,17 +77,27 @@ uniform float exposure;
 uniform bool finePass;
 in vec3 world,n,base;
 in float ambientVisibility;
-in vec2 uv;
+centroid in vec2 uv;
 flat in int mat;
 out vec4 color;
 
 float visibility(vec3 normal,bool sunPass){
-  vec3 coord=shadowPoint(world+normal*(finePass?.13:.19),sunPass)*.5+.5;
+  vec3 k=sunPass?stadiumRim():stadiumKey();
+  float cosLight=dot(normal,k);
+  vec3 coord=shadowPoint(world+normal*(finePass?.085:.15),sunPass)*.5+.5;
   if(any(greaterThan(abs(coord-.5),vec3(.49))))return 1.;
   coord.x=coord.x*.5+(sunPass?.5:0.);
   vec2 d=vec2(.00152,.00076);
   vec3 u=vec3(d.x*.5,d.y,0.),v=vec3(-d.y*.5,d.x,0.);
-  coord.z-=finePass?.0015:.0019;
+  // Compare each tap to the tangent plane through the receiver. Using
+  // a single depth across the kernel creates a peppered self-shadow on
+  // the curved sleeve and numbers, especially at oblique light angles.
+  vec3 right=normalize(cross(k,vec3(0,1,0)));
+  vec2 slope=vec2(2.*dot(normal,right),dot(normal,cross(right,k)))/max(.34,cosLight);
+  slope*=smoothstep(.02,.33,cosLight);
+  u.z=dot(u.xy,slope);
+  v.z=dot(v.xy,slope);
+  coord.z-=finePass?.00084:.00145;
   float light=texture(depth,coord+u)+texture(depth,coord-u)+
               texture(depth,coord+v)+texture(depth,coord-v);
   if(!finePass)return .25*light;
@@ -169,17 +179,20 @@ void main(){
   vec3 fabric=base;
   vec2 local=uv;
   if(side<0.)local.x=1.-local.x;
+  vec2 dx=dFdx(local),dy=dFdy(local);
   vec2 thread=vec2(0.);
   if(uv.x>=0. && mat==0){
     // The upper 4/5 of the map holds the jersey, the rest is the badge.
-    local.y=min(local.y,1.)*.8+max(0.,local.y-1.)*.2;
-    vec4 mark=texture(jersey,local);
-    // Tighten only resolved edges of the number and shoulder patch.
-    // Modulate all premultiplied channels together so pale stitching
-    // doesn't grow dark halos as the player turns away from the camera.
-    vec2 span=fwidth(local)*vec2(textureSize(jersey,0));
-    float edge=1.-smoothstep(8.,18.,max(span.x,span.y));
-    mark*=1.+.72*edge*(1.-mark.a)*(mark.a-.5);
+    // Give the sampler the unwrapped slopes, even when the edge of a
+    // triangle straddles two atlas regions. Use the projected footprint
+    // to fade sharpening and protect premultiplied coverage below a pixel.
+    float band=uv.y>1.?.2:.8;
+    dx.y*=band;dy.y*=band;
+    local.y=uv.y>1.?.8+(local.y-1.)*band:local.y*band;
+    vec2 span=(abs(dx)+abs(dy))*vec2(textureSize(jersey,0));
+    float edge=1.-smoothstep(3.,11.,max(span.x,span.y));
+    vec4 mark=textureGrad(jersey,local,dx,dy);
+    mark*=1.+.47*edge*(1.-mark.a)*(mark.a-.5);
     fabric=fabric*(1.-mark.a)+mark.rgb;
     thread=uv*(uv.y>1.?vec2(4.5,5.):vec2(24.,41.));
   }else if(mat==0&&uv.x< -1.5){
@@ -194,19 +207,19 @@ void main(){
   // The knit repeats 24 by 16 times per tile. Fade its relief as
   // either stitch direction gets smaller than two screen pixels.
   vec2 stitches=fwidth(tile)*vec2(24.,16.);
-  float knit=1.-smoothstep(.18,.49,max(stitches.x,stitches.y));
+  float knit=1.-smoothstep(.15,.41,max(stitches.x,stitches.y));
   float grain=map.a;
   if(mat==0&&uv.x< -20.){
     fabric*=1.+.48*grain;
   }else if(mat==0){
-    fabric*=1.+knit*(.034*map.b+.005*grain);
+    fabric*=1.+knit*(.026*map.b+.004*grain);
   }else if(mat==1||mat==2){
     fabric*=1.+.086*grain;
   }
   // A thread can change a highlight, but should never shift the edge
   // of a cast shadow. Offset the shadow lookup from the actual surface.
   vec3 surfaceN=N;
-  float relief=uv.x< -20.?.155:.068*knit;
+  float relief=uv.x< -20.?.155:.052*knit;
   vec2 slopes=mat==0?map.rg*relief:mat==1?map.ar*.074:mat==2?map.ar*.103:vec2(0.);
   N=fibres(N,thread,slopes);
   if(mat==6){

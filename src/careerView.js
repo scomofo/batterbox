@@ -1,3 +1,4 @@
+import { equipment,merit } from './progression.js'
 import { esc,icon } from './icons.js'
 import { drawHitter } from './hitter.js'
 import { makeBat } from './maple.js'
@@ -41,7 +42,7 @@ function card({tier,homeName},{jerseyNumber,batter}){
 }
 
 let bat
-export function renderCareer(el,{player}){
+export function renderCareer(el,{look:player}){
   // Isolate the portrait from the game clock, queued pitches and aim.
   const canvas=el.querySelector('.cr-art canvas')
   if(!canvas)return
@@ -56,7 +57,7 @@ export function renderCareer(el,{player}){
 }
 
 function featured(career,fresh){
-  const {season,player,active,schedule,seasonComplete,stats}=career
+  const {season,look:player,active,schedule,seasonComplete,stats}=career
   const fixture=career.next??schedule.at(-1)
   const {homeName,awayName,tier,game,park,hand,scouting}=fixture
   const {balls,strikes,inning,career:info}=active?.state??{}
@@ -67,7 +68,7 @@ function featured(career,fresh){
     active?`Bottom ${inning} · Plate appearance ${info.pa}/3 · Count ${balls}–${strikes}`:
     `${esc(parkNames[park])} · ${hand==='L'?'Left':'Right'}-handed pitcher`
   const intro=seasonComplete?'Keep your hitter, career totals and badges for another season. Review this season’s scorebooks before you move on.':
-    fresh?'Bat three times per game. Your teammates play between appearances. Move up a level every three games, from Rookie to Triple-A to the Majors.':
+    fresh?'Bat three times per game. Hits and walks earn one point each. A home run earns two. Reach Triple-A with three points after three games, then the Majors with six after six.':
     `${active?esc(parkNames[park])+' · '+esc(hand)+'HP · ':''}${esc(scouting)}`
   const [action,label]=seasonComplete?['newSeason','Start season '+(season+1)]:
     fresh?['startCareer','Start career']:['playCareer',(active?'Resume':'Play')+' game '+game]
@@ -81,7 +82,7 @@ function featured(career,fresh){
     <div class="cr-start">
       <div><button class="primary" data-action="${action}">${label}${icon('right')}</button>
         ${fresh?`<button class="cr-edit" data-action="locker">${icon('shirt')}Locker room</button>`:''}</div>
-      ${fresh?'<small>Choose your look before you start. It stays with you across seasons.</small>':''}
+      ${fresh?'<small>Choose your hitter before your debut. Earn new equipment as you play.</small>':''}
     </div>
   </section>`
 }
@@ -103,7 +104,8 @@ function fixtureRow(fixture,career,index){
   const {home,away,status}=attempt?.state??{}
   const score=played?`<strong class="sb-${status}">${resultCode[status]} ${home}–${away}</strong>${icon('right')}`:
     current?`<strong>${attempt?'Live':'Up next'}</strong>`:''
-  const content=`<span>${gameNo(fixture.game)}</span><b>${esc(fixture.awayName)}</b>${score}`
+  const kit=attempt||current?`<small class="${tierClass(fixture.tier)}">${fixture.homeCode}</small>`:''
+  const content=`<span>${gameNo(fixture.game)}</span>${kit}<b>${esc(fixture.awayName)}</b>${score}`
   if(!played)return `<div class="cr-game" ${current?'aria-current="step"':''}>${content}</div>`
   return `<button class="cr-game" data-action="careerBook" data-index="${index}">
     <span class="sb-spoken">Open scorebook for game</span>${content}
@@ -114,9 +116,9 @@ function schedule(career){
   const {schedule,stats}=career
   const groups=[]
   for(let i=0;i<schedule.length;i+=3){
-    const {tier,homeName}=schedule[i]
+    const tier=['Rookie','Triple-A','Majors'][i/3]
     groups.push(`<div class="cr-team ${tierClass(tier)}">
-      <div>${crest(tier)}${esc(tier)} <small>${esc(homeName)}</small></div>
+      <div>${crest(tier)}${['Opening series','Midseason','Final stretch'][i/3]} <small>${i+1}–${i+3}</small></div>
       ${schedule.slice(i,i+3).map((fixture,j)=>fixtureRow(fixture,career,i+j)).join('')}
     </div>`)
   }
@@ -124,6 +126,36 @@ function schedule(career){
     <h3>Season schedule <span>${stats.games?'Select a result for the scorebook':'Nine games · Three clubs'}</span></h3>
     <div class="cr-fixtures">${groups.join('')}</div>
   </section>`
+}
+
+function development(career){
+  const {rank,stats,deal,active,adaptive,seasonComplete,gear,kit}=career
+  const {reach,power}=active?.skills??career.skills
+  const points=merit(stats)
+  const goal=rank===0?'Triple-A · 3 games and 3 points':rank===1?'Majors · 6 games and 6 points':'Majors · Top level'
+  const status=seasonComplete?career.offers.length+' contract offer'+(career.offers.length===1?'':'s')+' for next season':
+    adaptive?goal:'Original schedule · Promotions after games 3 and 6'
+  return `<section class="cr-skills"><h3>${deal?deal.name:'Player development'} <span>${status}</span></h3>
+    <div class="cr-levels">
+      <div><b>${points} pts</b> <small>1 per hit or walk · 2 per HR</small></div>
+      <div><b>+${power} mph</b> <small>Bat speed · 90 mph limit</small></div>
+      <div><b>+${reach} in</b> <small>Plate coverage</small></div>
+    </div>
+    <p>${active?'Finish this game to update your ratings and change equipment.':adaptive?
+      'Power grows with hits and homers. Hits and walks extend auto aim and help steer manual swings.':'New ratings and contracts take effect next season.'}</p>
+    <div class="cr-kits">${equipment.map(item=>{
+      const owned=gear.includes(item)
+      return `<button data-action="equipCareer" data-kit="${item.id}" aria-pressed="${kit===item.id}" ${active||!owned?'disabled':''}>
+        <i></i><span>${item.name}<small>${kit===item.id?'Equipped':owned?'Equip':'Unlock · '+item.goal}</small></span></button>`
+    }).join('')}</div></section>`
+}
+
+export function contractView(career){
+  return `<div class="cr-offers">
+    <p>Choose a one-season contract for season ${career.season+1}. You keep your player, ratings, equipment and career totals. Save any highlights first. Signing retires this season’s scorebooks.</p>
+    ${career.offers.map(item=>`<button data-action="confirmSeason" data-deal="${item.id}"><span><b>${item.name}</b><small>${item.terms}</small></span>Sign ${icon('right')}</button>`).join('')}
+    <p>Two homers unlock the Slugger offer. Reach base eight times for the Comets, or 12 times with five wins for the Stars.</p>
+  </div>`
 }
 
 function achievements(badges){
@@ -146,6 +178,7 @@ export function careerView(career){
     ${featured(career,fresh)}
     <section><h3>Season ${season} <span>${stats.games} of 9 games · ${record(stats)} ${stats.ties?'W–L–T':'W–L'}</span></h3>
       ${statLine(stats)}</section>
+    ${development(career)}
     ${schedule(career)}
     ${season>1?`<section><h3>Career totals <span>${lifetime.games} games · ${record(lifetime)} ${lifetime.ties?'W–L–T':'W–L'}</span></h3>
       ${statLine(lifetime)}</section>`:''}

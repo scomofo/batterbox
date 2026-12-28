@@ -1,5 +1,5 @@
 import {numberPath} from './jerseyDigits.js'
-import { fold,contactShade } from './canvasCloth.js'
+import { fold,contactShade,uniformDyes } from './canvasCloth.js'
 // Catcher's camera. Jersey points are in inches on the projected body, with
 // y=0 at the shoulder line and y=18 at the belt. Rotation of the pelvis lags
 // or leads the chest, so a single flat transform would slide the numerals.
@@ -25,12 +25,20 @@ export function jersey(c,p){
   const radius=(depth,breadth,yaw)=>Math.hypot(depth*Math.cos(yaw),breadth*Math.sin(yaw))
   const shoulders=radius(6.55,9.55,turn)*k*(1+p.style.mass)
   const belt=radius(5.5,6.7,hips)*(hip.k||1)
+  const breath=p.breath??0
+  const drag=clamp(hips-turn,-.58,.58)
+  const lift=p.lift??0
+  // Let the oblique pull travel from the sleeve to the tuck. Keep the
+  // geometry of the belt and the neck fixed at the two ends.
+  const lag=drag*(1-clamp((p.tau-.02)/.18))
   // The shoulders rise and fall independently while the hem stays tucked.
   const at=(u,y)=>{
     const v=clamp(y/18)
-    const w=mix(shoulders,belt,v)
+    const ribs=v*(1-v)*4
+    const w=mix(shoulders,belt,v)+k*ribs*(.19*breath+.23*lag*u)
     const lateral=u*w
-    return [mix(chest.x,hip.x,v)+lateral,chest.y+y*h/18+lateral*slope*(1-v)]
+    const rise=k*ribs*(.12*breath+(.38*lift-.71*lag)*u)
+    return [mix(chest.x,hip.x,v)+lateral,chest.y+y*h/18+lateral*slope*(1-v)-rise]
   }
   const along=(x,y,offset=0)=>{
     const a=mix(turn,hips,clamp(y/18)**1.6)+offset+x/8.55
@@ -58,10 +66,11 @@ export function jersey(c,p){
   // Keep the rim on the edge of the shirt when the upper body leans.
   const lean=(hip.x-chest.x)/Math.max(1,h)
   const edge=light*1.13*Math.max(shoulders,belt)/(1+lean*lean)
-  const blue=gradient(c,chest.x-edge,chest.y+edge*lean,chest.x+edge,chest.y-edge*lean,[
-    [0,p.night?'#b4d5ff':'#ffcf9b'],[.046,'#5980bb'],[.14,'#375ca7'],[.32,'#214895'],
-    [.57,'#17377a'],[.84,'#0d2254'],[.94,'#0a173b'],[1,'#4062a0']])
-  const body=curve(blue,'#101f3e',.11,
+  const dye=uniformDyes(p.style)?.body??['#5980bb','#375ca7','#214895','#17377a','#0d2254','#0a173b','#4062a0']
+  const fabric=gradient(c,chest.x-edge,chest.y+edge*lean,chest.x+edge,chest.y-edge*lean,[
+    [0,p.night?'#b4d5ff':'#ffcf9b'],[.046,dye[0]],[.14,dye[1]],[.32,dye[2]],
+    [.57,dye[3]],[.84,dye[4]],[.94,dye[5]],[1,dye[6]]])
+  const body=curve(fabric,'#101f3e',.11,
     -.30,-2.03, -.55,-1.62,-.96,-1.53,-1.02,.42,
     -1.12,3.05,-1,6.7,-.93,8.6, -.87,10.3,-.88,12.45,-1,13.93,
     -1.06,14.15,-.98,14.74,-1.04,15.42, -1.1,16.45,-1,17.1,-.96,18.32,
@@ -75,6 +84,13 @@ export function jersey(c,p){
   c.stroke(body)
   const sky=gradient(c,...at(0,-2),...at(0,17),[[0,'#9cc4ff80'],[.23,'#5774b100'],[.68,'#081a480a'],[1,'#02092970']])
   ink(body,sky)
+  for(const dir of [-1,1]){
+    const d=dir*(1-.16*drag)
+    curve('#0a195a59',null,0,.35*d,-2,.58*d,-.37,.9*d,2.38,d,4.9,1.17*d,-2)
+    curve(null,'#08163fa6',.39,.35*d,-2,.58*d,-.37,.9*d,2.38,d,4.9)
+    curve(null,'#e8f2ffbd',.16,.35*d,-2,.58*d,-.37,.9*d,2.38,d,4.9)
+    curve(null,'#cc4d4bb8',.11,.39*d,-2,.62*d,-.37,.94*d,2.38,1.04*d,4.9)
+  }
   // Fabric panels, side vent and front button placket rotate out of sight.
   function seam(offset,y0,y1,color,width){
     const line=new Path2D()
@@ -170,8 +186,6 @@ export function jersey(c,p){
 
   // Pull the folds with the shoulder and gather cloth over the rotating
   // belt. The edge light and valley cross the sewn numbers together.
-  const drag=clamp(hips-turn,-.58,.58)
-  const lift=p.lift??0
   const pleat=(x,y,ax,ay,bx,by,r,weight)=>{
     fold(c,at(x,y),at(ax,ay+drag*ax),at(bx,by),k*r,weight*.78)
   }
@@ -185,6 +199,8 @@ export function jersey(c,p){
   pleat(-1.06,13.68,-.93,16.11,.33,15.95,.92,.83)
   pleat(1.07,13.1,.82,16.49,-.16,16.29,1.15,1.11)
   if(!p.fast){
+    pleat(-1.04,4.4,-.72,7.6+lag,.09,8.16+lag,.77,.7)
+    pleat(1.05,5.62,.74,8.94-lag,.04,10.54-lag,.63,.71)
     pleat(.1,16.62,.39,16.88,.26,18,.82,.73)
     pleat(-.72,18,-.93,16.12,-.35,15.84,.8,.91)
     pleat(1,8.08,.9,8.74,.58,8.69,.43,.64)

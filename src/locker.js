@@ -22,7 +22,7 @@ export function lockerMarkup(settings,select){
       ${row('jerseyNumber','Jersey number')}${row('skinTone','Skin tone')}${row('build','Build')}
       ${row('routine','Pre-pitch routine')}
       <h3>Equipment</h3>
-      ${row('gear','Helmet & gloves')}${row('batFinish','Bat finish')}
+      ${row('gear','Uniform & gear')}${row('batFinish','Bat finish')}
       <p class="note">Your look stays with each saved pitch. Build and routine leave swing timing and reach unchanged.</p>
     </div></div>`
 }

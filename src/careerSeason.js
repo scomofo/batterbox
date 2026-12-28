@@ -1,6 +1,7 @@
+import { readHitter, exploit } from './scouting.js'
 import { callPitch, scouting } from './duel.js'
 
-// Each promotion opens a new three-game series. Pitchers have their own arm
+// The fixture list specifies opponents independently of promotion. Pitchers have their own arm
 // slot, speed band and secondary pitches. All clubs and players are fictional.
 const clubs=[
   ['Rookie','Foxes','FOX'],
@@ -43,7 +44,9 @@ export function careerPitch(state,records,batter){
   const rookie=game<=3
   const mix=[{id:primary,weight:rookie?7:5},{id:second,weight:3},{id:third,weight:2}]
   const read=scouting(records,batter)
-  const {id,target}=callPitch(mix,state,read,batter,hand,random)
+  let call=callPitch(mix,state,read,batter,hand,random)
+  if(state.career.adaptive)call=exploit(call,readHitter(records,batter),state,stream(state.career,300+records.length))
+  const {id,target}=call
   // Open the very first game with a hittable fastball. Thereafter the
   // pitcher adapts to the count and your actual decisions at the plate.
   if(!records.length&&game===1&&state.career.season===1){

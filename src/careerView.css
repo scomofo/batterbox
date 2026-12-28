@@ -165,3 +165,35 @@ button.cr-game:hover { background:#1e2a39 }
   .cr-edit svg { display:none }
   .cr-badges li { gap:.4rem }
 }
+
+.cr-game small { font-size:.65rem; color:var(--club); font-weight:760 }
+.cr-levels,.cr-kits { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.6rem }
+.cr-levels>div { background:linear-gradient(122deg,#1e354b,#1a2739); padding:.85rem; border-radius:.8rem }
+.cr-levels b { font:italic 900 1.52rem/1 Barlow,sans-serif; color:#caf473 }
+.cr-skills small,.cr-offers small { display:block; font-size:.8rem; font-weight:510; color:#c5d5e4; line-height:1.38; margin-top:.3rem }
+.cr-skills p,.cr-offers p { font-size:.87rem; color:#c1d0e1; line-height:1.48; margin:.8rem 0 }
+.cr-kits { grid-template-columns:repeat(4,minmax(0,1fr)) }
+.cr-kits button,.cr-offers button {
+  background:#ffffff07; border:1px solid #ffffff26; border-radius:.72rem; padding:.72rem .66rem;
+  font-size:.88rem; text-align:left; gap:.58rem; justify-content:start
+}
+.cr-kits button:disabled { opacity:.74 }
+.cr-kits [aria-pressed=true],.cr-kits button:enabled:hover,.cr-offers button:hover {
+  border-color:var(--accent); color:var(--accent); background:#acfb3709
+}
+.cr-kits i { width:1.12rem; height:1.12rem; border-radius:50%; background:linear-gradient(136deg,#bcc8d6,#455276); flex-shrink:0 }
+.cr-kits [data-kit=ocean] i { background:linear-gradient(136deg,#22ddc0,#005656) }
+.cr-kits [data-kit=gold] i { background:linear-gradient(136deg,#ffeaae,#ce7506) }
+.cr-kits [data-kit=allstar] i { background:linear-gradient(136deg,#5c4781 45%,#e7ab3f 46% 62%,#241842 63%) }
+.cr-offers button { display:flex; width:100%; align-items:center; margin:.6rem 0; padding:.95rem; color:#fed68e }
+.cr-offers b { font-size:1.02rem }
+.cr-offers span { flex:1 }
+@media(max-width:760px){
+  .cr-kits { grid-template-columns:1fr 1fr }
+  .cr-levels,.cr-kits { gap:.42rem }
+  .cr-levels>div,.cr-kits button { padding:.6rem .42rem }
+  .cr-levels b { font-size:1.2rem }
+  .cr-levels small,.cr-kits small { font-size:.74rem }
+  .cr-kits button { font-size:.79rem }
+  .cr-kits i { width:.87rem; height:.87rem }
+}

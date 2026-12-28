@@ -4,6 +4,60 @@ import { buildPlayer,playerSampling } from '../src/player3d.js'
 import { playerSurface,surfaceSample } from '../src/playerSurface.js'
 import { hitterPose } from '../src/hitterPose.js'
 import { Mesh,stride,pt,sub,dot,unit } from '../src/mesh.js'
+import { sculptJersey } from '../src/sculptJersey.js'
+import { uniformDyes } from '../src/canvasCloth.js'
+
+test('the jersey and sleeve patch use the selected kit in Canvas and WebGL, including the earned gear',()=>{
+  const mesh=new Mesh()
+  for(const gear of ['Royal','Forest','Lagoon','Midnight','Crimson','Graphite','Royal']){
+    const p=hitterPose({settings:{gear,batter:'R'},t:-1},0)
+    assert.equal(p.style.gear,gear)
+    const {accent}=p.style.kit
+    const dyes=uniformDyes(p.style)
+    if(gear==='Royal')assert.equal(dyes,null)
+    else {
+      assert.equal(dyes.sleeve[2],accent)
+      assert.equal(dyes.body[2],accent)
+    }
+    buildPlayer(mesh,p)
+    const v=mesh.vertices
+    const [r,g,b]=[1,3,5].map(i=>parseInt(accent.slice(i,i+2),16))
+    let body=0,patch=0
+    for(let i=0;i<mesh.count*stride;i+=stride){
+      if(v[i+9]!==0||v[i+10]<0)continue
+      if(v[i+11]<1)body++
+      else patch++
+      // The mesh scales all three channels by the fold's shadow.
+      assert.ok(Math.abs(v[i+6]*g-v[i+7]*r)<.0001)
+      assert.ok(Math.abs(v[i+6]*b-v[i+8]*r)<.0001)
+    }
+    assert.ok(body>1000&&patch>60)
+  }
+})
+
+test('both jersey panels share normals around the ribs throughout the swing',()=>{
+  const mesh=new Mesh(),target={x:-4,y:8}
+  const pitch={duration:.4,target},swing={...target,time:.4}
+  for(const batter of ['L','R'])for(const build of ['Power','Lean'])for(const t of [0,.35,.4,.51]){
+    mesh.clear()
+    sculptJersey(mesh,hitterPose({settings:{batter,build},pitch,swing,t},2000))
+    const v=mesh.vertices,seams=new Map()
+    let duplicates=0
+    for(let i=0;i<mesh.count*stride;i+=stride){
+      const u=v[i+10]
+      if(u!==0&&u!==1)continue
+      const point=v.slice(i,i+3).join()
+      if(seams.has(point)){
+        duplicates++
+        const other=seams.get(point)
+        assert.equal(u+v[other+10],1)
+        assert.deepEqual(v.slice(i+3,i+6),v.slice(other+3,other+6))
+      }else seams.set(point,i)
+    }
+    assert.ok(seams.size>=64)
+    assert.equal(duplicates,seams.size)
+  }
+})
 
 test('Detail spends more samples on clothing and shadows within a bounded crop',()=>{
   for(const antialias of [true,false]){

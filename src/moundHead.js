@@ -47,7 +47,7 @@ function skin(m,o,x,y,z,p,axis){
   const nz=unit(cross(x,axis)),nx=cross(axis,nz)
   const neck=add(add(p.chest,axis,8.18),nz,.71)
   for(let i=0,j=base*stride;i<bind.length;i+=10,j+=stride){
-    const a=bind[i],b=bind[i+1]-blink*face.lids[i/10]-set*face.focus[i/10],c=bind[i+2]
+    const a=bind[i]+set*face.jaw[i/10],b=bind[i+1]-blink*face.lids[i/10]-set*face.focus[i/10],c=bind[i+2]
     const l=bind[i+3],h=bind[i+4],f=bind[i+5]
     const t=bind[i+9],u=1-t
     const xx=u*x.x+t*nx.x,xy=u*x.y+t*nx.y,xz=u*x.z+t*nx.z

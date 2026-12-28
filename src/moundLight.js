@@ -52,6 +52,16 @@ function draw(mesh,p,zBuffer,w,h,pitch,pixels,side=1,scale=0,density=1){
     const ac=(cx-ax)/(cy-ay),ab=(bx-ax)/(by-ay||1),bc=(cx-bx)/(cy-by||1)
     const ux=(cy-ay)/area,uy=(ax-cx)/area
     const vx=(ay-by)/area,vy=(bx-ax)/area
+    let strength=0
+    if(cloth&&grain){
+      // Fade the weave under foreshortening. A zoomed sleeve can
+      // still wrap many texels into one pixel as the arm rotates.
+      const sx=vtx[ib+10]-vtx[ia+10],tx=vtx[ic+10]-vtx[ia+10]
+      const sy=vtx[ib+11]-vtx[ia+11],ty=vtx[ic+11]-vtx[ia+11]
+      const span=Math.max(287*(Math.abs(sx*ux+tx*vx)+Math.abs(sx*uy+tx*vy)),
+        158*(Math.abs(sy*ux+ty*vx)+Math.abs(sy*uy+ty*vy)))
+      strength=grain*Math.max(0,Math.min(1,(2.5-span)*.66))
+    }
     for(let y=y0;y<y1;y++){
       const start=ax+(y-ay)*ac,end=y<by?ax+(y-ay)*ab:bx+(y-by)*bc
       const x0=Math.max(0,Math.ceil(Math.min(start,end)))
@@ -83,8 +93,8 @@ function draw(mesh,p,zBuffer,w,h,pitch,pixels,side=1,scale=0,density=1){
           // Mirror the pattern back when the rig throws left-handed.
           const x=.5+side*(t*vtx[ia+10]+u*vtx[ib+10]+v*vtx[ic+10]-.5)
           const y=t*vtx[ia+11]+u*vtx[ib+11]+v*vtx[ic+11]
-          if(grain){
-            const shade=1+grain*(surfaceSample(surface,x*287,y*158,2)-128)*.00018
+          if(strength){
+            const shade=1+strength*(surfaceSample(surface,x*287,y*158,2)-128)*.00018
             pixels[at]*=shade
             pixels[at+1]*=shade
             pixels[at+2]*=shade

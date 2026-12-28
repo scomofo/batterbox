@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "description": "Controller-ready baseball batting practice with adjustable pitching physics and video replay.",
   "scripts": {
+    "start": "node server/start.mjs",
     "test": "node --test",
     "dev": "vite --host 0.0.0.0 --port 3000 --strictPort",
     "build": "vite build",

@@ -21,13 +21,19 @@ export const playerChoices={
   skinTone:Object.keys(tones),build:Object.keys(builds),routine:['Classic','Still','Bat waggle','Rock back'],
   gear:Object.keys(kits),batFinish:Object.keys(finishes),jerseyNumber:Array.from({length:100},(_,i)=>String(i))
 }
+// Earned styles are available to the career renderer and its replays.
+// The regular locker retains its original list of choices.
+kits.Lagoon={helmet:'#006361',accent:'#14c0ae',strap:'#043d48',guard:'#068c8d'}
+kits.Midnight={helmet:'#181938',accent:'#e7ab3f',strap:'#3d3261',guard:'#bd8529'}
+finishes.Gold={wood:'#ffc449',grain:[247,177,46]}
 const keys=Object.keys(playerChoices)
 export const playerDefaults=Object.fromEntries(keys.map(key=>[key,key==='jerseyNumber'?'24':playerChoices[key][0]]))
 export function playerSettings(settings={}){
   const profile={}
   for(const key of keys){
     const value=settings?.[key]
-    profile[key]=playerChoices[key].includes(value)?value:playerDefaults[key]
+    const allowed=key==='gear'?Object.hasOwn(kits,value):key==='batFinish'?Object.hasOwn(finishes,value):playerChoices[key].includes(value)
+    profile[key]=typeof value==='string'&&allowed?value:playerDefaults[key]
   }
   return profile
 }

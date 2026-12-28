@@ -162,8 +162,8 @@ function seam(c,p){
   stripe.quadraticCurveTo(kneeX+bendX,b.y+bendY,hemX,hemY)
   const w=hip.k*(1-.36*s*s)
   draw(c,stripe,null,'#13214377',.64*w)
-  draw(c,stripe,null,'#173768',.45*w)
-  draw(c,stripe,null,'#4163a4',.22*w)
+  draw(c,stripe,null,p.style.gear==='Royal'?'#173768':p.style.kit.strap,.45*w)
+  draw(c,stripe,null,p.style.gear==='Royal'?'#4163a4':p.style.kit.accent,.22*w)
 }
 
 export function legs(c,p){

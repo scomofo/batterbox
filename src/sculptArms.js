@@ -88,6 +88,7 @@ function jerseySleeve(m,shoulder,upper,inside,side,lead,pose){
   const drift=add(pt(.33*lag*Math.sin(pose.turn),.18,-.33*lag*Math.cos(pose.turn)),upper,-.27*lag)
   const girth=1+pose.style.mass
   for(const {cols,rows,at,color,wrap} of sleeves[+lead]){
+    const dye=color===royal?pose.style.kit.accent:color===midnight?pose.style.kit.strap:color
     m.grid(cols,rows,(u,v)=>{
       const rest=at(u,v)
       const p=add(add(add(shoulder,upper,rest.x),inside,rest.y*girth),side,rest.z*girth)
@@ -99,7 +100,7 @@ function jerseySleeve(m,shoulder,upper,inside,side,lead,pose){
       q.tint=rest.tint
       q.uv=rest.uv
       return q
-    },color,'cloth',wrap)
+    },dye,'cloth',wrap)
   }
 }
 
@@ -184,8 +185,9 @@ function limb(m,elbow,upper,fore,side,lead,palm,style){
     return q
   }
   const base=m.count
+  const sleeveColor=style.gear==='Royal'?navy:style.kit.strap
   m.grid(28,planes.length-1,(u,v)=>section(Math.round(u*28),Math.round(v*(planes.length-1))),
-    lead?navy:style.skin.color,lead?'cloth':'skin')
+    lead?sleeveColor:style.skin.color,lead?'cloth':'skin')
   if(!lead)tintArm(m,base,profile)
   if(lead){
     // Padded guard with two molded panels, a rolled binding, and straps
@@ -209,7 +211,7 @@ function limb(m,elbow,upper,fore,side,lead,palm,style){
       for(let j=1;j<=end-start;j++)border.push(onShell(16,j,.17))
       for(let i=15;i>=0;i--)border.push(onShell(i,end-start,.17))
       for(let j=end-start-1;j>=0;j--)border.push(onShell(0,j,.17))
-      m.line(border,.087,midnight,'rubber')
+      m.line(border,.087,style.kit.strap,'rubber')
       m.line(Array.from({length:15},(_,i)=>onShell(i+1,1,.192)),.047,piping)
       m.line(Array.from({length:13},(_,i)=>onShell(i+2,2,.192)),.055,'#d74237')
     }

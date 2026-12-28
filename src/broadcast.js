@@ -46,7 +46,7 @@ function matchup(c,w,h,game,now){
   c.globalAlpha=enter*clamp((left-.09)/.16)
   c.translate(0,14*(1-enter)**3)
   const park=parks[s.park]??parks.Classic
-  const title=state?.moment?'GAME '+teams(state).game+'   /   BOT '+state.inning:
+  const title=state?.league||state?.arcade?gameHeading(state):state?.moment?'GAME '+teams(state).game+'   /   BOT '+state.inning:
     state?.career?state.career.tier.toUpperCase()+'   /   BOT '+state.inning:state?'BOTTOM 9':park.toUpperCase()
   const role=pitch.hand==='L'?'LHP':'RHP'
   const player=playerStyle(s)
@@ -60,7 +60,7 @@ function matchup(c,w,h,game,now){
   text(c,player.jerseyNumber,white,bold(37),33,-16,52,'center')
   text(c,(s.batter==='L'?'LEFT':'RIGHT')+'-HANDED',white,bold(19),80,-32,211)
   const line=game.battingLine
-  const caption=state?.career&&line?line.avg+' AVG    '+line.hr+' HR    '+line.rbi+' RBI':s.stance+'   /   '+s.batFinish+' bat'
+  const caption=state?.league?state.league.hitter+'  /  '+state.league.pitcher:state?.career&&line?line.avg+' AVG    '+line.hr+' HR    '+line.rbi+' RBI':s.stance+'   /   '+s.batFinish+' bat'
   text(c,caption,ice,info(12),80,-12,211)
 }
 
@@ -91,7 +91,7 @@ function finish(c,w,h,game){
   const k=Math.min(w/540,h/385,1.85)
   const title=won?'WALK-OFF '+record.play.title:record.play?.title??record.call??r.outcome
   const {awayCode,homeCode}=teams(score)
-  const footer=score?
+  const footer=score?.arcade?score.arcade.points+(score.arcade.mode==='derby'?' HR':' PTS'):score?
     awayCode.toUpperCase()+'  '+score.away+'    /    '+homeCode.toUpperCase()+'  '+score.home:
     (parks[s.park]??parks.Classic).toUpperCase()+'    /    #'+s.jerseyNumber
   block(c,'#03112991',0,0,w,h)

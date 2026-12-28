@@ -112,7 +112,7 @@ export function drawTelecast(c,{w,h},game){
   const play=fieldPlay(game)
   const lens=replayLens(w,h,game,play)
   c.save()
-  drawPark(c,w,h,lens,game.settings,game.fast)
+  drawPark(c,w,h,lens,game.settings,game.fast,play.elapsed)
   drawTeam(c,lens,play,game.settings.lights==='Floodlights')
   if(game.settings.weather&&game.settings.weather!=='Clear'){
     c.save()
@@ -145,7 +145,7 @@ const confetti=Array.from({length:270},(_,i)=>{
 export function victory(c,{w,h},{play,start},now,fast){
   const t=(now-start)*.001,enter=1-(1-clamp(t/.38))**3
   const team=matchup(play.after)
-  const major=team.clincher
+  const major=team.clincher||play.champion
   const ink='#07182e',gold='#ffda7c',blue='#54a6ff'
   const k=Math.min(w/675,h/390,2)
   c.save()
@@ -177,7 +177,7 @@ export function victory(c,{w,h},{play,start},now,fast){
   }
   c.fillStyle=accent;c.font='bold 19px Inter, sans-serif'
   const heading=play.after.moment?team.year+'  /  '+team.series.toUpperCase():
-    play.after.career?gameHeading(play.after):'BOTTOM OF THE NINTH'
+    play.after.career||play.after.league?gameHeading(play.after):'BOTTOM OF THE NINTH'
   c.fillText(heading,0,-79,330)
   c.shadowColor='#00102f';c.shadowBlur=18
   c.fillStyle='#fff';c.font='italic 900 86px Barlow, sans-serif'

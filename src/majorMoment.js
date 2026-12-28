@@ -1,3 +1,4 @@
+import { texas2023, la2018 } from './extraInnings.js'
 import { gameSeven } from './gameSeven.js'
 import { la2024, tampa2020 } from './seriesPitches.js'
 import { momentById } from './momentCatalog.js'
@@ -24,7 +25,21 @@ const toronto1993=[
   balls,strikes,outs:1,batter:'R',
   simulated:{id,mph,target:{x,y},seed:(i+1)/7,extension:6.2,...momentRig('toronto1993'),...spin},
 }))
-const sequences={game7:gameSeven,la2024,tampa2020,toronto1993}
+// 2011 has PITCHf/x speeds and plate coordinates, but no measured release
+// extension or spin. Simulate the path to those spots with a generic arm.
+const stl2011=[
+  [0,0,'four-seam',94.5,-.76,4.422],[1,0,'slider',84.3,1.12,.868],
+  [2,0,'slider',82.8,.472,3.489],[3,0,'four-seam',95.5,-.152,3.44],
+  [3,1,'four-seam',95.1,-.061,2.674],[3,2,'changeup',89.7,-.474,2.449],
+].map(([balls,strikes,id,mph,x,z],i)=>({
+  balls,strikes,outs:0,batter:'R',
+  simulated:{id,mph,target:{x:x*12,y:z*12-30},seed:(i+1)/8,...momentRig('stl2011')},
+}))
+const az2001=[[-6,3],[3,8]].map(([x,y],strikes)=>({
+  balls:0,strikes,outs:1,batter:'L',
+  simulated:{id:'cutter',mph:94-strikes,target:{x,y},seed:.29+strikes*.38,...momentRig('az2001')},
+}))
+const sequences={game7:gameSeven,la2024,texas2023,tampa2020,la2018,stl2011,az2001,toronto1993}
 
 function matches(row,state,initial){
   return row&&row.outs===state.outs&&row.balls===state.balls&&row.strikes===state.strikes&&

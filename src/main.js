@@ -2,6 +2,8 @@ import { drawLoad, slowHitter } from './loadFrames.js'
 import { drawFollow } from './followFrames.js'
 import { RenderQuality } from './renderQuality.js'
 import { ParkLighting } from './parkLight.js'
+import { Arcade } from './arcade.js'
+import { League, loadLeague, saveLeague } from './league.js'
 import { Career, loadCareer, saveCareer, clearCareer } from './career.js'
 import { moments, momentById } from './momentCatalog.js'
 import { playerSettings } from './playerStyle.js'
@@ -66,7 +68,7 @@ const game={
   get count(){return replay?.count??session.count},
   get scoreState(){
     if(!situation)return null
-    if(this.runPlay&&!this.resolved)return scoreAt(this.runPlay,this.runTime)
+    if(this.runPlay&&!this.resolved)return this.runPlay.before.arcade?this.runPlay.before:scoreAt(this.runPlay,this.runTime)
     if(replay?.play)return this.resolved?replay.play.after:replay.play.before
     return situation.state
   },
@@ -103,8 +105,11 @@ panels.getCareer=()=>{
   return career
 }
 panels.playCareer=playCareer
-panels.changeCareer=nextSeason=>{
-  if(nextSeason&&!career.nextSeason())return
+panels.equipCareer=id=>{
+  if(career.equip(id))persistCareer()
+}
+panels.changeCareer=(nextSeason,deal)=>{
+  if(nextSeason&&!career.nextSeason(deal))return
   if(situation?.state.career)exitSituation()
   if(nextSeason)persistCareer()
   else{
@@ -114,6 +119,34 @@ panels.changeCareer=nextSeason=>{
   panels.show('career')
 }
 panels.canRecord=()=>recorder.supported
+let league
+panels.getLeague=()=>league??=loadLeague(settings)??new League()
+panels.arcade=new Arcade(settings)
+function persistLeague(){
+  if(!saveLeague(league)&&!league.storageWarning){
+    league.storageWarning=true
+    notify('Game progress saved in this tab only')
+  }
+}
+panels.adjustLeague=(mode,side,club)=>{
+  if(side)league.choose(mode,side,club)
+  else{
+    if(situation?.mode===mode)exitSituation()
+    league.reset(mode)
+  }
+  persistLeague()
+}
+panels.compete=(mode,book,index,fresh)=>{
+  if(game.live||drill)return
+  const season=['league','playoffs'].includes(mode)
+  const attempt=season?(book?league.games(mode)[index]:league.start(settings,mode)):
+    book?panels.arcade.active(mode):panels.arcade.start(mode,fresh,settings)
+  if(!attempt)return
+  if(season&&!book)persistLeague()
+  panels.close()
+  enterGame(attempt,book||!!attempt.records.length)
+  if(book&&!attempt.done)open('scorebook')
+}
 let replay=null, replayUntil=0, playedSwing=false
 let impactAt,flightStarted,landedAt,fieldedAt
 let pitchTiming,pendingPitch=null
@@ -320,7 +353,7 @@ function open(view){
   if(game.live||drill)return
   if(situation){
     if(['stats','log','record'].includes(view))view='scorebook'
-    if(!['scorebook','situations','moments','career'].includes(view))return
+    if(!['scorebook','situations','moments','career','league','playoffs','arena','daily','derby'].includes(view))return
   }
   cancelAuto()
   keys.clear()
@@ -393,7 +426,7 @@ function enterGame(attempt,resume){
   situation=panels.situation=attempt
   situation.pausedPitch=paused
   root.classList.add('situational')
-  root.classList.toggle('major',!!(attempt.state.moment||attempt.state.career))
+  root.classList.toggle('major',!!(attempt.state.moment||attempt.state.career||attempt.state.league))
   const {lights,park,weather}=attempt.settings
   lighting.set(lights,park==='Toronto',park,weather,attempt.state.moment)
   keys.clear()
@@ -403,7 +436,7 @@ function enterGame(attempt,resume){
   prepareContact()
   displaySituation(situation)
   audio.setParkMix(settings,situation.state)
-  if(!resume)audio.announce(attempt.state.career?'play':attempt.state.inning===10?'tenth':'ninth')
+  if(!resume)audio.announce(({9:'ninth',10:'tenth'})[attempt.state.inning]??'play')
   if(situation.done)open('scorebook')
 }
 function exitSituation(){
@@ -440,13 +473,16 @@ function finishSituation(){
     }
   }
   if(after.career)persistCareer()
-  if(after.status==='won'){
+  if(after.league)persistLeague()
+  if(after.arcade)panels.arcade.save(situation)
+  if(after.status==='won'||record.play.champion){
     // The score and save are final before the celebration begins. A skip,
     // hidden tab or delayed frame cannot score this play a second time.
     if(!document.hidden&&!game.reducedMotion){
-      game.celebration={start:performance.now(),play:record.play}
+      const play=record.play.champion?{...record.play,after:situation.state}:record.play
+      game.celebration={start:performance.now(),play}
       root.classList.add('walkoff')
-      updateBoard(after)
+      updateBoard(play.after)
       return
     }
   }
@@ -667,10 +703,11 @@ function updateContact(aim){
 function swing(){
   if(!game.live || game.swing || replay || game.result)return
   const now=performance.now()
-  const t=timeAt(now)
+  const arcade=!!situation?.state.arcade
+  const t=arcade?Math.round(Math.max(0,timeAt(now))*1000)/1000:timeAt(now)
   if(t>impactTime(game.pitch)+.04)return
   const {batter,batMph,contactPhysics,mode}=game.settings
-  game.swing={time:t+SWING_LEAD,triggerMs:now-releaseTime,batter,batMph}
+  game.swing={time:t+SWING_LEAD,triggerMs:arcade?Math.round(t*1000):now-releaseTime,batter,batMph}
   if(contactPhysics)game.swing.swept=true
   updateContact(barrel(game.pitch,mode,game.aim,game.path))
   audio.swing()
@@ -685,7 +722,7 @@ function atPlate(now){
   if(situation){
     const play=game.runPlay=replay?.play??situation.plan(pitch,r)
     // Send the throw to the same bag in both the stadium and the inset.
-    if(r.outfield){
+    if(r.outfield&&!play.before.arcade){
       r.outfield.throws=play.throws
       r.outfield.endTime=Math.max(r.fielding.time,play.endTime)
     }
@@ -758,7 +795,7 @@ function advanceFlight(now){
     const rebound=r.outfield.reboundTime
     if(rebound!=null&&crossed(rebound))audio.wallImpact(playPosition(r,rebound))
     if(crossed(r.fielding.time))audio.fieldCatch(r)
-    if(!game.runPlay)throwSounds(r.outfield.throws,crossed)
+    if(!game.runPlay?.endTime)throwSounds(r.outfield.throws,crossed)
   }
   if(game.runPlay?.endTime>0)return advanceRunners(elapsed,clock)
   if(!clock.finished)return
@@ -1020,6 +1057,11 @@ document.addEventListener('keydown',e=>{
       }
       break
     case 'KeyK': open('lab');break
+    case 'Digit1': case 'Numpad1': open('league');break
+    case 'Digit2': case 'Numpad2': open('playoffs');break
+    case 'Digit3': case 'Numpad3': open('daily');break
+    case 'Digit4': case 'Numpad4': open('derby');break
+    case 'Digit6': case 'Numpad6': open('arena');break
     case 'Digit7':
     case 'Numpad7': open('moments');break
     case 'Digit8':
@@ -1100,11 +1142,24 @@ document.addEventListener('visibilitychange',()=>{
 })
 refresh()
 setPhase(false)
-if(location.hash==='#pitch-lab')open('lab')
-if(location.hash==='#situations')open('situations')
-if(location.hash==='#career')open('career')
-if(location.hash==='#moments'||location.hash.startsWith('#moments/')){
-  panels.momentId=momentById(location.hash.split('/')[1])?.id??'game7'
-  open('moments')
+// A copied room link can also arrive as a same-document navigation.
+// Never interrupt an active delivery or switch a drill out from under it.
+function openRoute(){
+  if(game.live||drill)return
+  const route=location.hash.slice(1)
+  if(route==='pitch-lab')return open('lab')
+  if(['situations','league','playoffs','daily','derby','arena','career'].includes(route))return open(route)
+  if(route.startsWith('match/')){
+    const ready=panels.arcade.loadRoom(route.slice(6))
+    open('arena')
+    ready.then(()=>{
+      if(location.hash==='#'+route&&activePanel()&&panels.view==='arena')panels.show('arena')
+    })
+  }else if(route==='moments'||route.startsWith('moments/')){
+    panels.momentId=momentById(route.split('/')[1])?.id??'game7'
+    open('moments')
+  }
 }
+window.addEventListener('hashchange',openRoute)
+openRoute()
 requestAnimationFrame(frame)

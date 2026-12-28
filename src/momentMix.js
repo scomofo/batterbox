@@ -26,6 +26,25 @@ const profiles={
     {id:'slider',weight:2,mph:[81,85],rpm:[2310,2550],extension:[6.6,7.7],angle:118,efficiency:.5},
     {id:'sinker',weight:1,mph:[92,95],rpm:[2170,2350],extension:[6.7,7.6],angle:-27,efficiency:.96},
   ]},
+  texas2023:{slot:28,lateral:28,height:59.5,mix:[
+    {id:'sinker',weight:5,mph:[95,98],rpm:[2140,2390],extension:[5.6,6.2],angle:-53,efficiency:.9},
+    {id:'slider',weight:3,mph:[85,88],rpm:[2350,2540],extension:[5.7,6.2],angle:109,efficiency:.53},
+    {id:'changeup',weight:4,mph:[89,92],rpm:[1580,1840],extension:[5.7,6.2],angle:-64,efficiency:.91},
+  ]},
+  la2018:{slot:49,lateral:30,height:70,mix:[
+    {id:'four-seam',weight:5,mph:[95,99],rpm:[2200,2440],extension:[5.5,6.3],angle:-16,efficiency:.96},
+    {id:'cutter',weight:5,mph:[89,93],rpm:[2360,2500],extension:[5.4,6.3],angle:41,efficiency:.54},
+    {id:'splitter',weight:2,mph:[86,89],rpm:[1240,1560],extension:[5.5,6.2],angle:-75,efficiency:.7},
+  ]},
+  stl2011:{slot:54,lateral:24,height:72,mix:[
+    {id:'four-seam',weight:6,mph:[93,96],rpm:[2150,2400],extension:[5.7,6.3],angle:-23,efficiency:.94},
+    {id:'slider',weight:3,mph:[82,86],rpm:[2190,2500],extension:[5.7,6.4],angle:103,efficiency:.48},
+    {id:'changeup',weight:2,mph:[87,90],rpm:[1540,1920],extension:[5.7,6.3],angle:-60,efficiency:.86},
+  ]},
+  az2001:{slot:57,lateral:19,height:74,mix:[
+    {id:'cutter',weight:9,mph:[92,95],rpm:[2320,2580],extension:[5.8,6.4],angle:49,efficiency:.55},
+    {id:'four-seam',weight:1,mph:[93,96],rpm:[2220,2450],extension:[5.8,6.4],angle:-14,efficiency:.95},
+  ]},
   toronto1993:{slot:32,lateral:25,height:65,mix:[
     {id:'four-seam',weight:6,mph:[92,97],rpm:[2150,2410],extension:[5.8,6.6],angle:-18,efficiency:.96},
     {id:'slider',weight:4,mph:[83,88],rpm:[2230,2570],extension:[5.8,6.5],angle:111,efficiency:.44},

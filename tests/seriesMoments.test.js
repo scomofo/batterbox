@@ -19,11 +19,15 @@ function deliver(attempt,ms){
   return attempt.commit(pitch,result,swing,attempt.plan(pitch,result))
 }
 
-test('the four World Series starts set the score, occupancy, matchup and venue independently of practice',()=>{
+test('the eight World Series starts set the score, occupancy, matchup and venue independently of practice',()=>{
   const starts=[
     ['game7',2025,7,10,4,4,0,'000','LR','Toronto'],
     ['la2024',2024,1,10,3,2,2,'111','LL','Canyon'],
     ['tampa2020',2020,4,9,7,6,2,'110','LR','Classic'],
+    ['texas2023',2023,1,11,5,5,1,'000','RR','Classic'],
+    ['la2018',2018,3,18,2,2,0,'000','LR','Canyon'],
+    ['stl2011',2011,6,11,9,9,0,'000','RR','Harbor'],
+    ['az2001',2001,7,9,2,2,1,'111','LR','Classic'],
     ['toronto1993',1993,6,9,6,5,1,'110','RL','Toronto'],
   ]
   const practice={...defaults,park:'Harbor',weather:'Rain',auto:true}
@@ -130,17 +134,17 @@ test('the simulated 1993 sequence follows the documented count and can yield the
   assert.equal(b.next().hand,'L')
 })
 
-test('saved logs and alternate outcomes coexist across all four games and survive changing gear',()=>{
+test('saved logs and alternate outcomes coexist across all eight games and survive changing gear',()=>{
   const items=new Map()
   const store={getItem:k=>items.get(k),setItem:(k,value)=>items.set(k,value)}
-  const plays={game7:[17],la2024:[-24],tampa2020:[null,-130],toronto1993:[null,null,null,-130]}
+  const plays={texas2023:[null,null],la2018:[null,null,null],az2001:[-125],stl2011:[null,null],game7:[17],la2024:[-24],tampa2020:[null,-130],toronto1993:[null,null,null,-130]}
   const attempts=moments.map(({id},i)=>{
     const attempt=new MajorMoment({...defaults,jerseyNumber:String(10+i),stance:'Open'},id)
     for(const ms of plays[id])deliver(attempt,ms)
     assert.ok(saveMoment(attempt,store))
     return attempt
   })
-  assert.equal(items.size,4)
+  assert.equal(items.size,8)
   assert.equal(items.has('batterbox.game7.v1'),true)
   assert.equal(loadMoment(defaults,store,'unknown'),null)
   for(const attempt of attempts){

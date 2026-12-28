@@ -1,4 +1,5 @@
 import { skyAndShade } from './parkSky.js'
+import { parkColors, plateBullpens } from './parkLife.js'
 import { randomStream } from './harbor.js'
 import { parkNames } from './presentation.js'
 import { gameHeading, matchup } from './matchup.js'
@@ -18,8 +19,13 @@ export function boardInfo(game,venue){
   const heading=gameHeading(score)||(venue==='Classic'?'BATTERBOX':parkNames[venue].toUpperCase())
   const title=replay?'REPLAY':heading
   const line=balls+'–'+strikes+'   •   '+outs+' OUT'+(outs===1?'':'S')
+  if(score?.arcade){
+    const {mode,points,total,played}=score.arcade
+    return [title,points+(mode==='derby'?' HR':' PTS'),(total-played)+' LEFT']
+  }
+  if(celebration?.play.champion)return [title,'CHAMPIONS',matchup(score).homeName.toUpperCase()]
   if(celebration||score?.status==='won'){
-    const decision=matchup(score).clincher?'SERIES WON':score?.career&&!celebration?'WIN':'WALK-OFF'
+    const decision=matchup(score).clincher?'SERIES WON':(score?.career||score?.league)&&!celebration?'WIN':'WALK-OFF'
     return [title,decision,score?score.home+' – '+score.away:'']
   }
   if(result?.contact&&Number.isFinite(result.exitMph)){
@@ -115,39 +121,63 @@ const shirts=['#e5944c','#9fc6e4','#ba4851','#e2e2ca','#4382ad']
 const fans=Array.from({length:620},(_,i)=>{
   const fromCenter=211+rand()*623
   const x=836+fromCenter*(i%2?1:-1)
-  return {x,y:447-rand()*(fromCenter<345?8:21),offset:rand()*6.28,rate:rand(),color:shirts[i%5]}
-})
+  return {x,y:447-rand()*(fromCenter<345?8:21),offset:rand()*6.28,rate:rand(),color:i%3?shirts[i%5]:null}
+}).sort((a,b)=>a.y-b.y)
 const drizzle=Array.from({length:540},()=>({x:rand()*1672,y:rand()*941,v:rand()}))
 
 // One fan pass per section. A wave travels out from the landing area
 // after hard contact. Keep the dark sightline behind the pitcher clear.
-function crowd(c,clock,energy,focus){
-  c.lineWidth=1.15
+export function riseAt(age,distance){
+  const t=Math.max(0,Math.min(1,(age-.00067*distance)*2.56))
+  return t*t*(3-2*t)
+}
+
+function crowd(c,clock,energy,focus,age,park){
+  const [wall,home,accent]=parkColors[park]
+  c.lineWidth=1.24
   c.strokeStyle='#e4bd98'
-  c.beginPath()
+  const arms=new Path2D()
   for(const fan of fans){
     const {x,offset,rate,color}=fan
-    const cheer=energy>.15&&rate<energy
-    const wave=Math.sin(clock*(cheer?9:3)-Math.abs(focus-x)*.009+offset*.66)
-    const y=fan.y-(cheer?(1+wave)*2.7+1:1.2*wave)-Math.abs(x-836)*.008
-    c.fillStyle=color
-    c.fillRect(x,y-4,3.3,4.2)
+    const dist=Math.abs(focus-x)
+    const cheer=rate<energy?riseAt(age,dist):0
+    const wave=Math.sin(clock*(4+3*rate)-dist*.009+offset*.66)
+    const sway=Math.sin(clock*(1.68+rate)+offset)
+    const lean=sway*(.52+.78*cheer)
+    const y=fan.y-(4.7+wave*2.33)*cheer-.83*sway-Math.abs(x-836)*.008
+    c.fillStyle=color??home
+    c.fillRect(x+lean*.55,y-4,3.35,4.2+cheer*2.2)
     c.fillStyle=rate>.5?'#d7ad88':'#936352'
-    c.fillRect(x+.65,y-6,2,2.4)
-    if(cheer){
-      c.moveTo(x+.8,y-3)
-      c.lineTo(x-1.4+wave,y-7)
-      c.moveTo(x+2.5,y-3)
-      c.lineTo(x+5+wave,y-7)
-      if(rate<.055){
-        // Waving pennants on a scoring play.
-        c.fillStyle=color
-        c.fillRect(x-1.5+wave,y-14,1,8)
-        c.fillRect(x-1.5+wave,y-14,7,4)
+    c.fillRect(x+.65+lean,y-6,2.1,2.4)
+    if(!color){
+      c.fillStyle=wall
+      c.fillRect(x+.29+lean,y-6.72,3,1.18)
+    }
+    if(cheer||rate<.027){
+      // Elbows lift first, then hands converge for a clap. A few
+      // spectators keep a pennant aloft between pitches.
+      const raise=rate<.027?1:cheer
+      const reach=1.7+1.8*wave
+      const up=y-1.67-(6.1+wave)*raise
+      for(const dir of [-1,1]){
+        arms.moveTo(x+1.68+dir+lean,y-3)
+        arms.lineTo(x+1.68+dir*2.85+lean,y-2-2.5*raise)
+        arms.lineTo(x+1.68+dir*reach+lean,up)
+      }
+      if(rate<.062&&raise>.5){
+        const hand=x+1.68-reach+lean,tip=hand+sway*2.55
+        arms.moveTo(hand,up)
+        arms.lineTo(tip,up-8)
+        c.fillStyle=rate<.03?home:accent
+        c.beginPath()
+        c.moveTo(tip,up-8)
+        c.quadraticCurveTo(tip+4,up-9+wave*2,tip+10,up-6+sway*3)
+        c.lineTo(tip,up-3)
+        c.fill()
       }
     }
   }
-  c.stroke()
+  c.stroke(arms)
 }
 
 export function rain(c,clock){
@@ -262,7 +292,10 @@ export class Atmosphere {
     const homer=onDrive&&game.resolved&&game.result?.bases===4
     const energy=cheer||homer?1:onDrive?.61:0
     c.globalAlpha=this.weather==='Clear'?.68:.42
-    crowd(c,t,energy,836+(game.result?.fieldAngle??0)*18)
+    const age=fast||cheer?2:onDrive?(now-this.hitAt)/1000:0
+    crowd(c,t,energy,836+(game.result?.fieldAngle??0)*18,age,this.venue)
+    c.globalAlpha=this.weather==='Clear'?.9:.69
+    plateBullpens(c,this.venue,t,game.settings.lights==='Floodlights',fast)
     c.globalAlpha=this.weather==='Clear'?1:.82
     c.drawImage(this.board.canvas,512,240)
     c.globalAlpha=1

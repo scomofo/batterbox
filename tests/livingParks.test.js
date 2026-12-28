@@ -2,8 +2,37 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { flyoverLens } from '../src/flyover.js'
 import { outdoorLight } from '../src/parkSky.js'
-import { boardInfo } from '../src/parkAtmosphere.js'
+import { boardInfo, riseAt } from '../src/parkAtmosphere.js'
+import { railPoint, warmup } from '../src/parkLife.js'
 import { parkModes, venueSettings } from '../src/presentation.js'
+
+test('dugouts and two regulation bullpen lanes lie entirely outside the foul lines',()=>{
+  for(const side of [-1,1]){
+    for(const pen of [true,false])for(const u of [-49,49])for(const v of [-8,13]){
+      const [x,z]=railPoint(side,pen,u,v)
+      assert.ok(x*side-z>30)
+      assert.ok(Math.hypot(x,z)<320)
+    }
+    const [x,z]=railPoint(side,true,-30.25,0)
+    const [a,b]=railPoint(side,true,30.25,0)
+    assert.ok(Math.abs(Math.hypot(x-a,z-b)-60.5)<1e-6)
+  }
+})
+
+test('spectators closest to a drive stand first and warmups follow each camera clock',()=>{
+  assert.equal(riseAt(0,0),0)
+  assert.equal(riseAt(.4,0),1)
+  assert.equal(riseAt(.4,820),0)
+  assert.equal(riseAt(1.5,820),1)
+  assert.notDeepEqual(warmup(0,-1),warmup(0,1))
+  for(const side of [-1,1]){
+    const frames=Array.from({length:417},(_,i)=>warmup(i/100,side))
+    assert.ok(frames.some(p=>p.lift>.99&&p.t<-.48))
+    assert.ok(frames.some(p=>p.receive>.99&&p.t>.4))
+    for(const p of frames)assert.equal(p.lift*p.receive,0)
+    assert.deepEqual(warmup(.92,side),frames[92])
+  }
+})
 
 test('Canyon keeps outdoor light and weather choices and has its own live board',()=>{
   assert.ok(parkModes.includes('Canyon'))

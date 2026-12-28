@@ -57,13 +57,22 @@ const arlington=`<svg class="moment-skyline" viewBox="0 0 246 138" fill="none" a
   <path d="M45 136l143-34 64 20M102 138l80-23 64 19" stroke="#196480" stroke-width="3"/>
   <path d="M127 24v8m-4-4h8m-47 17v6m-3-3h6m138-34v7m-3-3h6" stroke="white"/>
 </svg>`
-const covers={game7:skyline,la2024:palms,tampa2020:arlington,toronto1993:skyline}
+const arch=`<svg class="moment-skyline" viewBox="0 0 246 138" fill="none" aria-hidden="true">
+  <circle cx="157" cy="66" r="50" fill="#ffc785" opacity=".38"/>
+  <path fill="#362348" d="M0 138V99h80V75h12V64h7V47h10v27h21V54h16v34h40V69h15V55h9v38h14V76h26v62Z"/>
+  <path stroke="#ffd294" stroke-width="3" stroke-dasharray="2 4" d="M104 53v30m31-21v25m5-26v25m64-23v32"/>
+  <path stroke="#f4e3cb" stroke-width="5" d="M67 131Q144 -90 225 131"/>
+  <path stroke="#927da7" stroke-width="3" d="M72 131Q144 -90 224 131"/>
+  <path stroke="#080f22" stroke-width="22" d="M0 129h246"/>
+  <path stroke="#f8c483" stroke-width="4" stroke-dasharray="10 5" d="M20 123h226"/>
+</svg>`
+const covers={texas2023:arlington,la2018:palms,stl2011:arch,az2001:arlington,game7:skyline,la2024:palms,tampa2020:arlington,toronto1993:skyline}
 
 export function momentLink(){
   return `<button class="moment-link" data-action="moments">
     ${skyline}
     <span><small>Major Moments</small><b>2025 World Series · Game 7</b>
-      <span>Plus 2024, 2020 and 1993</span></span>
+      <span>Eight finishes from 1993 to 2025</span></span>
     <svg class="moment-next" viewBox="0 0 20 20" fill="none" aria-hidden="true">
       <path d="m7 4 6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
     </svg>
@@ -89,14 +98,15 @@ export function momentPicker(selected,saves,wins){
 
 export function momentIntro(id='game7'){
   const m=momentById(id)
-  const city=m.id==='tampa2020'?'Arlington':m.homeName
-  const runners=m.bases.every(Boolean)?'Bases loaded':'Runners on first and second'
+  const city=m.city??(m.id==='tampa2020'?'Arlington':m.homeName)
+  const runners=!m.bases.some(Boolean)?'Bases empty':m.bases.every(Boolean)?'Bases loaded':'Runners on first and second'
   const setup=m.id==='game7'?
     'Lead off left-handed for Toronto against a right-hander. Bases empty, nobody out, 0–0 count. Three outs send the game to the 11th and end your attempt.':
     runners+', '+m.outs+' out'+(m.outs===1?'':'s')+'. '+m.goal
   const notes=m.id==='game7'?
     'You start with pitches recorded in Game 7. If the count, outs or runners differ from 2025, you’ll face simulated pitches for the rest of the inning.':
     m.id==='la2024'?'Face the recorded first pitch. If the at-bat continues, you’ll face simulated pitches.':
+    id==='stl2011'?'Historical pitch speeds and plate locations, with simulated release and movement.':
     m.tracked?'Follow the recorded sequence while the count matches. A different count or a new batter brings in simulated pitches.':
     'The opening sequence follows the historical count. Pitch speeds, locations and movement are simulated.'
   return `<section class="moment-intro" data-host="${id}" aria-label="Game ${m.game} challenge">

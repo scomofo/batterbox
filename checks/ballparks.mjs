@@ -77,6 +77,18 @@ try{
   assert.ok(await weather.isDisabled()&&await lights.isDisabled())
   await close()
   assert.ok(await page.isVisible('.stadium canvas.dome'))
+  // The roof rules out weather and moving sky affecting these samples.
+  // Follow the relievers in the two lit bays and check motion settings.
+  const pens=()=>Promise.all([pixels(261,423,32,19),pixels(1379,423,32,19)])
+  const throwing=await pens()
+  await jump(630)
+  assert.notDeepEqual(throwing,await pens())
+  await page.emulateMedia({reducedMotion:'reduce'})
+  await jump(250)
+  const stillPens=await pens()
+  await jump(900)
+  assert.deepEqual(stillPens,await pens())
+  await page.emulateMedia({reducedMotion:'no-preference'})
   const mask=await page.locator('.stadium canvas.dome').evaluate(roof=>{
     const c=roof.getContext('2d')
     const alpha=(x,y)=>c.getImageData(x,y,1,1).data[3]
@@ -141,5 +153,5 @@ try{
   assert.equal(stable,await pixels(0,0,1672,650))
   assert.equal(await page.locator('#game.live').count(),0)
   assert.deepEqual(errors,[])
-  console.log('Four parks, skies, shadows, crowd, portrait alignment, flyover and reduced motion passed.')
+  console.log('Four parks, skies, shadows, crowd, bullpens, portrait alignment, flyover and reduced motion passed.')
 }finally{await browser.close()}

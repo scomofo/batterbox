@@ -3,6 +3,7 @@ import { evaluateSwing } from './physics.js'
 import { boxPosition } from './box.js'
 import { playerSettings } from './playerStyle.js'
 import { stances, venueSettings } from './presentation.js'
+import { contracts, offers, unlocked, ratings, rankAfter } from './progression.js'
 import { careerPitch, schedule, firstAppearance, betweenInnings } from './careerSeason.js'
 
 const saveKey='batterbox.career.v1'
@@ -29,13 +30,13 @@ function totals(games,prior=zero){
   return t
 }
 
-function milestones(t,wins){
+function milestones(t,wins,rank){
   return [
     ['First hit','Reach safely on a base hit.',t.hits,1],
     ['First homer','Clear the fence.',t.hr,1],
-    ['Triple-A','Finish three Rookie games.',t.games,3],
+    ['Triple-A','Earn a call-up to the Comets.',rank,1],
     ['Three RBI','Drive in three runs.',t.rbi,3],
-    ['Majors','Finish six games in a season.',t.games,6],
+    ['Majors','Earn a call-up to the Stars.',rank,2],
     ['Walk-off','Win a game at the plate.',t.walkoffs,1],
     ['Winning season','Win five games in one season.',t.winningSeasons?5:wins,5],
     ['Century club','Hit a fair ball at 100 mph or faster.',t.bestExit,100],
@@ -69,8 +70,9 @@ function hitter(settings){
   const {stance,batter}=settings
   return {...playerSettings(settings),stance:stances.includes(stance)?stance:stances[0],batter:batter==='L'?'L':'R'}
 }
-function gameSettings(settings,player,{park,weather,lights}){
-  return venueSettings({...settings,...player,park,weather,lights,auto:false})
+function gameSettings(settings,player,{park,weather,lights},power){
+  const batMph=Math.min(90,(settings.batMph??74)+power)
+  return venueSettings({...settings,...player,batMph,park,weather,lights,auto:false})
 }
 
 class CareerGame extends Situation {
@@ -80,7 +82,12 @@ class CareerGame extends Situation {
     const fixture=career.next
     const {homeName,awayName,hand,armSlot}=fixture
     const initial=firstAppearance(fixture,career.season)
-    super({...fixture,...initial,name:awayName+' at '+homeName},gameSettings(settings,career.player,fixture))
+    const player=career.look,skills=career.skills
+    super({...fixture,...initial,name:awayName+' at '+homeName},gameSettings(settings,player,fixture,skills.power))
+    this.fixture=fixture
+    this.player=player
+    this.skills=skills
+    this.kit=career.kit
     this.initial=this.state=initial
     this.preview={...this.preview,hand,armSlot}
     this.line={...zero}
@@ -93,11 +100,12 @@ class CareerGame extends Situation {
 
   next(config=this.settings){
     if(this.done)return null
-    const {batter}=this.career.player
+    const {batter}=this.player
     const {windup,delivery,mode,camera}=config
     const options=careerPitch(this.state,this.records,batter)
     const pitch=situationPitch({...options,...boxPosition(config),batter,windup,delivery})
-    return Object.assign(pitch,this.career.player,{mode,camera})
+    if(this.skills.reach)pitch.trainingReach=this.skills.reach
+    return Object.assign(pitch,this.player,{mode,camera})
   }
 
   commit(pitch,result,swing,play){
@@ -119,9 +127,9 @@ class CareerGame extends Situation {
       result.outfield.throws=play.throws
       result.outfield.endTime=Math.max(result.fielding.time,play.endTime)
     }
+    const before=this.career.badges
     const record=super.commit(pitch,result,swing,play)
     this.state=next
-    const before=this.career.badges
     scoreBatter(this.line,play,result,next)
     this.earned.push(...this.career.badges.filter((badge,i)=>badge.earned&&!before[i].earned))
     return record
@@ -131,7 +139,10 @@ class CareerGame extends Situation {
 export class Career {
   constructor(settings={}){
     this.player=hitter(settings)
-    this.schedule=schedule
+    this.adaptive=true
+    this.kit='original'
+    this.deal=null
+    this.priorRank=0
     this.season=1
     this.games=[]
     this.prior={...zero}
@@ -141,16 +152,40 @@ export class Career {
     const game=this.games.at(-1)
     return game&&!game.done?game:null
   }
-  get next(){return this.schedule[this.active?this.games.length-1:this.games.length]??null}
+  get rank(){
+    return this.adaptive?rankAfter(totals(this.games.filter(g=>g.done)),this.deal):Math.min(2,Math.floor(this.stats.games/3))
+  }
+  get skills(){return this.adaptive?ratings(this.lifetime,this.deal):{power:0,reach:0}}
+  get gear(){return unlocked(this.lifetime)}
+  get look(){return {...this.player,...this.gear.find(item=>item.id===this.kit)?.style}}
+  get offers(){return this.seasonComplete?offers(this.stats):[]}
+  equip(id){
+    if(this.active||!this.gear.some(item=>item.id===id))return false
+    this.kit=id
+    return true
+  }
+  get schedule(){
+    const rank=this.rank
+    return schedule.map((fixture,i)=>{
+      if(this.games[i])return this.games[i].fixture
+      if(!this.adaptive)return fixture
+      // Keep future opponents visible. Their club assignments are provisional.
+      const {homeName,homeCode,tier}=schedule[3*rank]
+      return {...fixture,homeName,homeCode,tier,adaptive:true}
+    })
+  }
+  get next(){return this.games.length===schedule.length&&!this.active?null:this.schedule[this.active?this.games.length-1:this.games.length]}
   get seasonComplete(){return this.next===null}
   get stats(){return totals(this.games)}
   get lifetime(){return totals(this.games,this.prior)}
-  get badges(){return milestones(this.lifetime,this.stats.wins)}
+  get badges(){return milestones(this.lifetime,this.stats.wins,Math.max(this.priorRank,this.rank))}
 
   start(settings=this.active?.settings??this.player){
     if(this.seasonComplete)return null
     if(this.active){
-      this.active.settings=gameSettings(settings,this.player,this.active.scenario)
+      if(settings!==this.active.settings){
+        this.active.settings=gameSettings(settings,this.active.player,this.active.scenario,this.active.skills.power)
+      }
       return this.active
     }
     if(!this.games.length&&this.season===1)this.player=hitter(settings)
@@ -159,8 +194,12 @@ export class Career {
     return game
   }
 
-  nextSeason(){
-    if(!this.seasonComplete)return false
+  nextSeason(id='rookie'){
+    const deal=this.offers.find(item=>item.id===id)
+    if(!deal)return false
+    this.priorRank=Math.max(this.priorRank,this.rank)
+    this.adaptive=true
+    this.deal=deal
     this.prior=this.lifetime
     this.games=[]
     this.season++
@@ -179,7 +218,9 @@ export function saveCareer(career,storage){
       camera:pitch.camera,display:pitch.display,swing,
     })))
     const target=storage??globalThis.localStorage
-    target.setItem(saveKey,JSON.stringify({player,season,prior,games}))
+    const progress={adaptive:career.adaptive,kit:career.kit,deal:career.deal?.id,priorRank:career.priorRank,
+      kits:career.games.map(g=>g.kit)}
+    target.setItem(saveKey,JSON.stringify({player,season,prior,games,progress}))
     return true
   }catch{return false}
 }
@@ -228,7 +269,18 @@ export function loadCareer(settings,storage){
     const career=new Career(player)
     career.season=season
     for(const key of Object.keys(zero))career.prior[key]=prior[key]
-    for(const inputs of games){
+    const {progress}=data
+    // A pre-upgrade season keeps its fixed schedule and pitch sequence
+    // until the next contract. Its history can still earn equipment.
+    career.adaptive=progress?.adaptive===true
+    career.priorRank=season===1?0:progress?.priorRank??2
+    if(![0,1,2].includes(career.priorRank))return null
+    if(progress?.deal){
+      career.deal=contracts.find(c=>c.id===progress.deal)
+      if(!career.deal||season===1)return null
+    }
+    for(const [index,inputs] of games.entries()){
+      if(!career.equip(progress?.kits?.[index]??'original'))return null
       if(career.active||!Array.isArray(inputs))return null
       const game=career.start({...settings,...career.player})
       for(const input of inputs){
@@ -241,6 +293,7 @@ export function loadCareer(settings,storage){
         game.commit(pitch,result,swing,game.plan(pitch,result))
       }
     }
+    if(!career.active&&!career.equip(progress?.kit??'original'))return null
     return career
   }catch{return null}
 }

@@ -1,9 +1,10 @@
+import { installArena } from './server/arena.mjs'
 import { defineConfig } from 'vite'
 import { viteSingleFile } from 'vite-plugin-singlefile'
 import { readFileSync } from 'node:fs'
 
 export default defineConfig({
-  plugins: [viteSingleFile(), {
+  plugins: [viteSingleFile(), {name:'scoring',configurePreviewServer:installArena,configureServer:installArena}, {
     name: 'include-third-party-licenses',
     apply: 'build',
     transformIndexHtml(html) {

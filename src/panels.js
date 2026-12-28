@@ -11,12 +11,16 @@ import { guide, lesson } from './guide.js'
 import { pitchPair, tunnelMarkup, movePlane } from './tunnel.js'
 import { trajectory } from './trajectory.js'
 import { drillReport } from './drillReport.js'
+import { playMenu } from './playMenu.js'
+import { leagueView,leagueRecap,resetLeagueView } from './leagueView.js'
+import { arcadeView,arcadeRecap,renderArcade } from './arcadeView.js'
 import { situationMenu } from './situationView.js'
 import { situationRecap, highlightButtons } from './situationBoard.js'
-import { momentPicker } from './momentView.js'
+import { momentPicker, momentLink } from './momentView.js'
 import { moments, momentById } from './momentCatalog.js'
 import { ordinal } from './matchup.js'
-import { careerView, renderCareer, careerLink, careerRecap } from './careerView.js'
+import { readHitter } from './scouting.js'
+import { contractView, careerView, renderCareer, careerLink, careerRecap } from './careerView.js'
 import { SWING_LEAD, swingTiming, timingLabel } from './pitchTiming.js'
 import { runnerTime } from './infield.js'
 import { graphicsModes, lightModes } from './renderQuality.js'
@@ -36,7 +40,9 @@ const names={
   pitches:['Choose pitch','target'],tune:['Pitch settings','sliders'],settings:['Practice settings','settings'],
   strategy:['Pitch strategy','pulse'],
   drill:['Five-swing drill','target'],
-  situations:['Situational play','trophy'],scorebook:['Bottom of the ninth','trophy'],
+  situations:['Play ball','trophy'],
+  league:['Nine innings','trophy'],playoffs:['Championship','trophy'],resetLeague:['Start over?','reset'],
+  daily:['Daily challenge','target'],derby:['Home Run Derby','trophy'],arena:['Head-to-head','gamepad'],scorebook:['Bottom of the ninth','trophy'],
   moments:['Major Moments','trophy'],
   career:['Career','trophy'],resetCareer:['Reset career?','reset'],newSeason:['Start next season?','trophy'],
   study:['Pitcher profiles','shirt'],roster:['Pitcher profiles','shirt'],aa:['Pitcher profiles','shirt'],controls:['Controls','gamepad'],
@@ -253,9 +259,12 @@ export class Panels {
     const attempt=view==='scorebook'?this.situation:null
     const fixture=attempt?.state.career
     const moment=momentById(attempt?.state.moment)
-    const title=fixture?fixture.tier+' · Game '+fixture.game:moment?
+    const club=attempt?.state.league
+    const round=attempt?.state.arcade
+    const title=club?club.roundName+(club.mode==='playoffs'?' · Game '+club.game:' · Scorebook'):round?attempt.name:fixture?fixture.tier+' · Game '+fixture.game:moment?
       moment.year+' · Game '+moment.game+' · Bottom '+ordinal(moment.inning):defaultTitle
-    const back=this.careerLocker?'career':fromSettings?'settings':fromBox?'box':view==='guide'&&this.guideFromReview?'record':view==='record'?'log':view==='new'?'stats':null
+    const hub=['league','playoffs','daily','derby','arena','moments','career'].includes(view)
+    const back=hub?'situations':this.careerLocker?'career':fromSettings?'settings':fromBox?'box':view==='guide'&&this.guideFromReview?'record':view==='record'?'log':view==='new'?'stats':null
     const p=this.p
     let content,footer=''
     switch(view){
@@ -277,7 +286,10 @@ export class Panels {
       case 'log':content=this.log();break
       case 'progress':content=this.progress();break
       case 'drill':content=this.drillSummary();break
-      case 'situations':content=careerLink()+situationMenu();break
+      case 'situations':content=playMenu(careerLink(),momentLink())+situationMenu();break
+      case 'league':case 'playoffs':content=leagueView(this.getLeague(),view);break
+      case 'resetLeague':content=resetLeagueView(this.getLeague(),this.resetMode);break
+      case 'daily':case 'derby':case 'arena':content=arcadeView(view,this.arcade);break
       case 'moments':{
         content=momentPicker(this.momentId,this.momentSaves,this.momentWins)
         const last=this.momentSaves.get(this.momentId)
@@ -288,18 +300,29 @@ export class Panels {
       }
       case 'career':content=careerView(this.getCareer());break
       case 'newSeason':
-        content=desc('Your hitter, career totals and badges carry over. This season’s scorebooks and replays will be retired. Save any highlights you want to keep.')+
-          action('career','Keep this season','primary')+action('confirmSeason','Start next season')
+        content=contractView(this.getCareer())+action('career','Keep this season','primary')
         break
       case 'resetCareer':
         content=desc('This clears your career games, stats and badges. Your locker, practice history and Major Moments stay saved.')+
           action('career','Keep my career','primary')+action('confirmReset','Clear career')
         break
       case 'scorebook':{
-        const summary=fixture?careerRecap(attempt,attempt.career):''
-        content=situationRecap(attempt,this.canRecord?.(),summary)
+        let summary=fixture?careerRecap(attempt,attempt.career):club?leagueRecap(attempt):''
+        if(club||fixture?.adaptive){
+          const report=readHitter(attempt.records,club?attempt.state.batter:attempt.player.batter)
+          if(report.looks)summary+=desc('Scouting report · '+report.label+' · Last '+report.looks+' pitches from this side')
+        }
+        content=round?arcadeRecap(attempt,this.arcade,this.canRecord?.()):situationRecap(attempt,this.canRecord?.(),summary)
         const resume=action('close','Continue','primary')
-        if(fixture){
+        if(round){
+          const lobby=['versus','arena'].includes(round.mode)?'arena':round.mode
+          const handoff=round.mode==='versus'&&round.target==null
+          const label=handoff?'Player 2 up':round.mode==='versus'?'New match':'Play again'
+          footer=!attempt.done?resume:round.mode==='arena'?'':`<button class="primary" data-action="playArcade" data-mode="${round.mode}" data-fresh="${!handoff}">${label}</button>`
+          footer+=action(lobby,names[lobby][0],footer?'secondary':'primary')
+        }else if(club){
+          footer=(attempt.done?'':resume)+action(club.mode,names[club.mode][0],attempt.done?'primary':'secondary')
+        }else if(fixture){
           const next=attempt.career.next
           const advance=next&&attempt===attempt.career.games.at(-1)
           footer=attempt.done?(advance?action('playCareer','Play game '+next.game,'primary'):''):resume
@@ -324,8 +347,15 @@ export class Panels {
     if(!this.el.open)this.el.showModal()
     this.el.querySelector('.panel-body').scrollTop=0
     if(view==='career')renderCareer(this.el,this.getCareer())
-    if(['drill','scorebook','situations','moments','career','resetCareer','newSeason'].includes(view)){
+    if(round||['daily','derby','arena'].includes(view)){
+      const current=this.el.querySelector('.panel-body')
+      renderArcade(this.el,round?.mode??view,this.arcade,()=>{
+        if(this.el.open&&this.el.contains(current))this.show(view)
+      })
+    }
+    if(hub||['resetLeague','drill','scorebook','situations','resetCareer','newSeason'].includes(view)){
       const resume=this.el.querySelector(view==='situations'?'[data-scenario]':'.primary')
+      if(!resume)return
       if(this.padMode)this.focus(resume)
       else resume.focus({preventScroll:true})
       return
@@ -499,7 +529,8 @@ export class Panels {
       form+toggle('variation',s.variation,'Natural variation')+
       desc('Vary the pace, knee lift and glove height a little on each delivery.')+
       select('calling','Pitch selection',s.calling,[['Mix','Blind Mix'],['Adaptive','Adaptive']])+
-      desc('Blind Mix plans 24 pitches ahead. Adaptive uses the count, swing timing and chases. See the reason in Pitch review.')+
+      desc('Blind Mix plans 24 pitches ahead. Adaptive follows your timing and tests spots where you chase or miss. See the reason in Pitch review.')+
+      desc('Scouting report · '+readHitter(this.s.records,s.batter).label)+
       select('fatigue','Pitcher fatigue',s.fatigue,['Off','Starter','Reliever'])+
       desc('Velocity, spin and command fade with workload. Relievers tire sooner. Calls and fatigue apply only in blind practice.')+
       action('restPitcher','Rest pitcher · Keep session stats')+action('fixedDrills','Return to repeat practice')
@@ -662,7 +693,8 @@ export class Panels {
       ['Batter’s box','Click left stick','J'],['Pitch lab','Click right stick','K'],
       ['Locker room','Settings','L'],['Last contact highlight','Pitch review','I'],
       ['Five-swing drill','Pitch review','5'],['Exit drill','B / ○','Esc'],
-      ['Situational play','Stats','9'],['Exit situation','B / ○','Esc'],
+      ['Nine innings','Play','1'],['Championship','Play','2'],['Daily challenge','Play','3'],
+      ['Home Run Derby','Play','4'],['Head-to-head','Play','6'],['Game modes','Stats','9'],['Exit situation','B / ○','Esc'],
       ['Major Moments','Stats → Situational play','7'],['Career','Stats → Situational play','8'],
       ['Settings','Start','O'],['Controls','View','C'],['Mute / fullscreen','—','M / F'],['Navigate','D-pad','Tab / arrows'],['Select or back','A / B','Enter / Esc']]
     return `<div class="device">${icon('gamepad')}${this.connected?'Controller connected':'Keyboard ready · Press a gamepad button to connect'}</div>`+
@@ -716,12 +748,37 @@ export class Panels {
     if(!el||el.getAttribute('aria-disabled')==='true')return
     const {action:a,toggle,pitch,profile,review,track}=el.dataset
     const p=this.p
+    if(el.dataset.arcade)return
+    const {mode,index,side,club}=el.dataset
+    if(a==='resetLeague'){
+      this.resetMode=mode
+      return this.show('resetLeague')
+    }
+    if(a==='chooseClub'||a==='clearLeague'){
+      this.adjustLeague(mode,side,club)
+      this.show(mode)
+      if(side&&this.padMode)this.focus(this.el.querySelector('[data-side="'+side+'"][aria-pressed=true]'))
+      return
+    }
+    if(['playLeague','leagueBook','playArcade','arcadeBook'].includes(a)){
+      return this.compete(mode,a.endsWith('Book'),Number(index),el.dataset.fresh==='true')
+    }
     if(el.dataset.moment)return this.selectMoment(el.dataset.moment)
     if(a==='startCareer'||a==='playCareer'||a==='careerBook'){
       this.close()
       return this.playCareer(a==='careerBook'?Number(el.dataset.index):null)
     }
-    if(a==='confirmReset'||a==='confirmSeason')return this.changeCareer(a==='confirmSeason')
+    if(a==='equipCareer'){
+      const scroll=this.el.querySelector('.panel-body').scrollTop
+      this.equipCareer(el.dataset.kit)
+      this.show('career')
+      this.el.querySelector('.panel-body').scrollTop=scroll
+      const kit=this.el.querySelector('.cr-kits [aria-pressed=true]')
+      if(this.padMode)this.focus(kit)
+      else kit.focus({preventScroll:true})
+      return
+    }
+    if(a==='confirmReset'||a==='confirmSeason')return this.changeCareer(a==='confirmSeason',el.dataset.deal)
     if(a==='flyover')return this.flyover()
     if(a==='resetKit'){
       Object.assign(p.settings,playerDefaults)
@@ -853,7 +910,7 @@ export class Panels {
     }
     const dir=code===12||code===14?-1:1
     if(code===0&&el.tagName==='BUTTON')el.click()
-    else if((code===14||code===15||code===0)&&['SELECT','INPUT'].includes(el.tagName)){
+    else if((code===14||code===15||code===0)&&(el.tagName==='SELECT'||el.type==='range')){
       if(el.type==='range') {
         const delta=el.dataset.key==='rpm'?25:el.dataset.key==='volume'?5:el.dataset.key==='extension'?.1:Number(el.step)
         el.value=Number(el.value)+dir*delta

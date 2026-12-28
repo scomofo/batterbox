@@ -58,7 +58,7 @@ for(const role of ['hitter','pitcher']){
   test(role+' draws the brow down and tightens both lips without moving the collar',()=>{
     const rest=portrait(role),set=portrait(role,{focus:1})
     assert.equal(rest.count,set.count)
-    let brow=0,upper=0,lower=0
+    let brow=0,upper=0,lower=0,jaw=0
     for(let i=0;i<rest.count*stride;i+=stride){
       const y=rest.vertices[i+1],delta=set.vertices[i+1]-y
       assert.ok(Math.abs(delta)<.1)
@@ -66,8 +66,12 @@ for(const role of ['hitter','pitcher']){
       if(y>2&&y<2.25)upper=Math.max(upper,delta)
       if(y>2.25&&y<2.5)lower=Math.max(lower,-delta)
       if(y>3.5)assert.equal(delta,0)
+      const widening=Math.abs(set.vertices[i])-Math.abs(rest.vertices[i])
+      if(y>1&&y<3)jaw=Math.max(jaw,widening)
+      if(y<.4||y>3.5)assert.equal(widening,0)
     }
     assert.ok(brow>.05&&upper>.01&&lower>.01)
+    assert.ok(jaw>.045&&jaw<.12)
     const crease=sample(set,.12,2.24)
     assert.ok(crease.r<sample(set,.12,2.41).r*.8)
   })

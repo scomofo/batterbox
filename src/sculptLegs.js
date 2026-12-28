@@ -420,7 +420,7 @@ function trouser(m,p,lead,waist){
     const q=stripe((u-.5)*.46,row(v,n),.035+.027*Math.sin(u*Math.PI))
     q.tint*=.58+.68*Math.sin(u*Math.PI)
     return q
-  },blue,'cloth',false)
+  },p.style.gear==='Royal'?blue:p.style.kit.accent,'cloth',false)
   for(const side of [-1,1])m.grid(2,n-1,(u,v)=>{
     const q=stripe(side*(.23+u*.104),row(v,n),u===.5?.072:.035)
     q.tint*=u===.5?1.12:u?.75:.9

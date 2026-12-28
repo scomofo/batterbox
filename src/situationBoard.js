@@ -30,7 +30,7 @@ export function situationBoard(state){
   const {home,away,inning,balls,strikes,outs,bases:runners}=state
   const count=esc(balls)+'–'+esc(strikes)
   const {homeName,awayName,homeCode,awayCode}=matchup(state)
-  if(state.career&&state.status!=='live'){
+  if((state.career||state.league)&&state.status!=='live'){
     return `<span class="sb-spoken">Final. ${esc(awayName)} ${esc(away)}, ${esc(homeName)} ${esc(home)}.</span>
       <span class="sb-strip sb-final" aria-hidden="true">
         <span class="sb-away">${esc(awayName)} <b>${esc(away)}</b></span>
@@ -61,6 +61,7 @@ function pitchRow({play,pitch,swing},index){
   const count=esc(before.balls)+'–'+esc(before.strikes)
   const timing=swing?' · '+swingTiming({pitch,swing}).label:' · Take'
   const origin=before.moment?`<small class="sb-origin">${pitch.source==='recorded'?'Recorded':'Simulated'} · Hitter ${esc(before.hitter)} · ${esc(before.batter)}HB</small>`:
+    before.league?`<small class="sb-origin">Bottom ${ordinal(before.inning)} · ${esc(before.league.hitter)} vs ${esc(before.league.pitcher)}</small>`:
     before.career?`<small class="sb-origin">PA ${esc(before.career.pa)} · Bottom ${ordinal(before.inning)} · ${esc(before.career.awayCode)} ${esc(before.away)}–${esc(before.home)} ${esc(before.career.homeCode)}</small>`:''
   const change=(runs?`<b>${plural(runs,'run')}</b>`:'')+(outs?`<span>${plural(outs,'out')}</span>`:'')
   return `<button type="button" data-action="situationReplay" data-index="${index}" class="sb-replay">
@@ -83,7 +84,7 @@ export function situationRecap(attempt,save=false,summary=''){
   const {name,state,records}=attempt
   const last=records.at(-1)?.play
   const verdict=state.moment?{won:matchup(state).clincher?'Series won':'Walk-off win',tied:'To the '+ordinal(state.inning+1),lost:'Loss'}[state.status]:
-    {won:state.career?'Win':'Walk-off win',lost:'Loss',tied:state.career?'Tie':'Still tied'}[state.status]
+    {won:state.career||state.league?'Win':'Walk-off win',lost:'Loss',tied:state.career?'Tie':'Still tied'}[state.status]
   return `<section class="sb-recap">
     <div class="sb-heading"><b>${esc(name)}</b>${verdict?`<strong class="sb-${state.status}">${verdict}</strong>`:''}</div>
     <div class="sb-summary">${situationBoard(state)}</div>
@@ -94,6 +95,6 @@ export function situationRecap(attempt,save=false,summary=''){
       ${records.some(r=>r.result?.contact)?highlightButtons(save):''}
       <div class="sb-heading"><b>Pitch log</b><small>Select a pitch to replay</small></div>
       ${records.map(pitchRow).reverse().join('')}`
-      :state.career?'':`<p class="note">${occupied(state.bases)} · ${plural(state.outs,'out')}. Score ${plural(state.away-state.home+1,'run')} to win.</p>`}
+      :state.career||state.league?'':`<p class="note">${occupied(state.bases)} · ${plural(state.outs,'out')}. Score ${plural(state.away-state.home+1,'run')} to win.</p>`}
   </section>`
 }

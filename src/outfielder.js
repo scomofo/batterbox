@@ -13,14 +13,14 @@ function joint(a,b,pole,length){
 
 // One local foot per unit. Pose from distance and the throw clock so the
 // same foot is planted at pickup in real time and in slow motion.
-export function drawOutfielder(c,{x,y,scale,run=0,speed=0,side=1,reach=0,high=0,throwing=null,night=false,runner=false}){
+export function drawOutfielder(c,{x,y,scale,run=0,speed=0,side=1,reach=0,high=0,throwing=null,night=false,runner=false,lift=0}){
   const t=throwing??-1
   const load=ease((t+.6)/.32),whip=ease((t+.24)/.39),finish=ease((t-.1)/.42)
   const throwWeight=load*(1-finish)
   const scoop=reach*ease((4-high)/3.65)
   const phase=run*Math.PI/5.8,step=speed*(1-.63*scoop)
   const stride=Math.sin(phase)*step,cycle=Math.cos(phase)*step
-  const yaw=.28+.84*speed+.53*reach+throwWeight*(1-1.26*whip)
+  const yaw=.28+.84*speed+.53*reach+throwWeight*(1-1.26*whip)+.92*lift
   const cs=Math.cos(yaw),sn=Math.sin(yaw)
   const local=(across,forward,up)=>pt(across*cs+forward*sn,up,across*sn-forward*cs)
   const hip=pt(0,3-.21*step-.96*scoop+.12*cycle*cycle,0)
@@ -53,8 +53,9 @@ export function drawOutfielder(c,{x,y,scale,run=0,speed=0,side=1,reach=0,high=0,
   for(const sign of [1,-1]){
     const root=add(hip,local(.33*sign,0,0))
     const spread=.77+.51*scoop+.4*throwWeight
-    const foot=local(sign*(spread*(1-step)+.28*step),sign*(1.54*stride+.82*throwWeight),
-      .16+Math.max(0,cycle*sign)*(1.09-.46*stride*sign))
+    const raised=sign>0?lift:0
+    const foot=local(sign*(spread*(1-step)+.28*step),sign*(1.54*stride+.82*throwWeight)+.55*raised,
+      .16+Math.max(0,cycle*sign)*(1.09-.46*stride*sign)+2.26*raised)
     const knee=joint(root,foot,local(.34*sign,1,0),1.51)
     const sock=lerp(knee,foot,.46)
     const cloth=sign>0?shade:white
@@ -76,6 +77,7 @@ export function drawOutfielder(c,{x,y,scale,run=0,speed=0,side=1,reach=0,high=0,
       const arc=-1.16+3.67*whip
       hand=lerp(hand,add(shoulder,local(-.31,2.26*Math.sin(arc),2.26*Math.cos(arc))),throwWeight)
     }
+    if(lift)hand=lerp(hand,add(chest,local(.08,1.13,.1)),lift)
     const elbow=joint(shoulder,hand,local(sign*.48,-1,-.85),1.16)
     stroke(shoulder,elbow,.42,navy)
     stroke(shoulder,lerp(shoulder,elbow,.61),.54,runner?'#164b9c':sign>0?shade:white)

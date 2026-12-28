@@ -1,5 +1,5 @@
 import { sleeveBadge } from './sculptJersey.js'
-import { fold,contactShade } from './canvasCloth.js'
+import { fold,contactShade,uniformDyes } from './canvasCloth.js'
 
 // Draw in the batter's projected inches. Each segment has its own tangent,
 // so the sleeve, cuff and glove never inherit the barrel's rotation.
@@ -67,7 +67,7 @@ function upper(c,h,l,bare,style){
   tube.bezierCurveTo(h+2.41,-1.54,h+2.41,1.65,h,1.89)
   tube.bezierCurveTo(h*.63,2.52,h*.33,2.47,0,2.22)
   tube.closePath()
-  fill(c,tube,cylinder(c,2.36,bare?style.skin.ramp:knit,l),'#081b4050')
+  fill(c,tube,cylinder(c,2.36,bare?style.skin.ramp:uniformDyes(style)?.knit??knit,l),'#081b4050')
   c.save()
   c.clip(tube)
   contactShade(c,h*.48,.25,Math.max(h*.43,2.7),3.55,-.08,bare?.75:.82)
@@ -84,7 +84,7 @@ function upper(c,h,l,bare,style){
 }
 
 // The shoulder cap keeps its volume when the arm is foreshortened.
-function shortSleeve(c,h,l,bare){
+function shortSleeve(c,h,l,bare,style){
   const end=Math.max(1.45,h*.59)
   const cloth=new Path2D()
   cloth.moveTo(0,-3.25)
@@ -94,7 +94,7 @@ function shortSleeve(c,h,l,bare){
   cloth.quadraticCurveTo(end-.21,3.28,end-.84,3.09)
   cloth.bezierCurveTo(end*.53,3.33,end*.4,2.97,0,3.15)
   cloth.bezierCurveTo(-4.37,3.15,-4.74,-3.16,0,-3.25)
-  fill(c,cloth,cylinder(c,3.29,jersey,l))
+  fill(c,cloth,cylinder(c,3.29,uniformDyes(style)?.sleeve??jersey,l))
   c.save()
   c.clip(cloth)
   fade(c,-.52,-1.26*l,3.38,'#6d98db54')
@@ -128,7 +128,7 @@ function forearm(c,h,l,bare,style){
   limb.bezierCurveTo(h+1.59,-1.07,h+1.53,1.08,h,1.23)
   limb.bezierCurveTo(.69*h,1.42,.31*h,2.66,0,1.89)
   limb.bezierCurveTo(-2.43,1.35,-2.43,-1.46,0,-1.83)
-  fill(c,limb,cylinder(c,2.05,bare?style.skin.ramp:knit,l))
+  fill(c,limb,cylinder(c,2.05,bare?style.skin.ramp:uniformDyes(style)?.knit??knit,l))
   c.save()
   c.clip(limb)
   fade(c,h*.28,-.96*l,3.07,'#b6d5ff32')

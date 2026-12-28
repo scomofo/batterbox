@@ -35,7 +35,7 @@ function paint(c,w,h,t,settings,panorama){
   lens.panorama=panorama
   const fast=settings.graphics==='Performance'
   c.save()
-  drawPark(c,w,h,lens,settings,fast)
+  drawPark(c,w,h,lens,settings,fast,t*duration/1000)
   if(settings.weather!=='Clear'){
     c.fillStyle=settings.weather==='Mist'?'#b2c8dd46':'#10294754'
     c.fillRect(0,0,w,h)

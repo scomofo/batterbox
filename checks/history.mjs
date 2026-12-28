@@ -8,6 +8,10 @@ import { momentById } from '../src/momentCatalog.js'
 const games=[
   ['la2024',[303],'Los Angeles won 6–3'],
   ['tampa2020',[null,161,148,290],'Tampa Bay won 9–7'],
+  ['texas2023',[null,null,138,null,282],'Texas won 6–5'],
+  ['la2018',[null,null,null,284],'Los Angeles won 3–2'],
+  ['stl2011',[null,null,null,300],'St. Louis won 10–9'],
+  ['az2001',[315],'Arizona won 6–2'],
   ['toronto1993',[null,null,null,193,322],'Toronto won 8–6'],
 ]
 const html=await readFile(new URL('../dist/index.html',import.meta.url))
@@ -84,7 +88,7 @@ try{
 
   await p.reload({timeout:60000})
   await p.waitForSelector('[data-action=resumeMoment]')
-  assert.match(await p.textContent('.moment-progress'),/3 \/ 4 won/)
+  assert.match(await p.textContent('.moment-progress'),/7 \/ 8 won/)
   for(const [id,triggers,score] of games){
     if(id!=='la2024')await choose('.panel-bottom [data-action=moments]')
     await choose('[data-moment='+id+']')
@@ -98,5 +102,5 @@ try{
   assert.equal(await saved('game7'),undefined)
   assert.equal(await saved('session'),undefined)
   assert.deepEqual(errors,[])
-  console.log('Three World Series wins, phone layout, independent saves and replays passed.')
+  console.log('Seven World Series wins, phone layout, independent saves and replays passed.')
 }finally{await browser.close()}

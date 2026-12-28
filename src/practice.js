@@ -1,3 +1,4 @@
+import { readHitter, exploit } from './scouting.js'
 import { PITCHES, RUBBER_TO_FRONT, makePitch } from './physics.js'
 import { seasonByKey, tunnelStarts } from './seasons.js'
 import { TRACKED } from './statcast.js'
@@ -31,11 +32,13 @@ const between = n=>(Math.random()*2-1)*n
 export function barrel(pitch,mode,aim,path=0){
   const center=reachCenter(pitch)
   const target=pitch.contactPoint??pitch.target
+  const reach=pitch.trainingReach??0
   if(mode==='Simple')return {
-    x:Math.max(center-10,Math.min(center+10,target.x)),
-    y:Math.max(-13,Math.min(13,target.y)), attack:8
+    x:Math.max(center-10-reach,Math.min(center+10+reach,target.x)),
+    y:Math.max(-13-reach,Math.min(13+reach,target.y)), attack:8
   }
-  return {x:Math.max(center-15,Math.min(center+15,aim.x)),y:aim.y,attack:Math.round(8+path*27)}
+  const correct=(value,spot)=>value+Math.max(-reach,Math.min(reach,spot-value))
+  return {x:Math.max(center-15,Math.min(center+15,correct(aim.x,target.x))),y:correct(aim.y,target.y),attack:Math.round(8+path*27)}
 }
 
 function location(index) {
@@ -233,7 +236,8 @@ export class Practice {
   next(session){
     const {boxIn,boxUp,batter,delivery,variation,windup,fatigue}=this.settings
     const count=session?.count??{balls:0,strikes:0}
-    const call=this.adaptive?callPitch(this.repertoire,count,scouting(session?.records??[],batter),batter,this.hand):null
+    let call=this.adaptive?callPitch(this.repertoire,count,scouting(session?.records??[],batter),batter,this.hand):null
+    if(call&&this.target===2)call=exploit(call,readHitter(session?.records??[],batter),count)
     if(!call&&!this.season&&this.blind&&!this.sequence.length)this.prepare()
     // Choose the hitter's position when the delivery starts. Moving
     // between pitches must not change any preselected blind pitches.

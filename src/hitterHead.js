@@ -21,7 +21,9 @@ function tint(g,stops,filter){
   return g
 }
 
-function face(c,f,s,tone){
+function face(c,f,s,p){
+  const {blink=0,eyeX=0,eyeY=0,stride=0}=p
+  const tone=p.style.skin.tint
   // The near cheek occludes the profile as the chin turns away.
   c.save()
   c.translate(28*s,0)
@@ -35,10 +37,29 @@ function face(c,f,s,tone){
   draw(c,'M24 17L35 17L31 19Z','#2a111b')
   draw(c,'M31 19L35 18L33 21L30 21Z',tone('#bc6e51'))
   draw(c,'M-6 5Q7 6 9 17Q14 27 28 25L34 24Q36 35 29 36Q22 38 7 32L-12 25Z','#17111bd9')
+  c.save()
+  c.translate(0,stride)
+  draw(c,'M7 8Q15 15 23 11Q28 9 29 13Q22 13 15 21Q8 19 7 8Z','#ffb47a29')
+  draw(c,'M9 13Q10 22 18 24Q11 25 8 19Z','#5c2929ad')
+  draw(c,'M28 12Q25 13 25 19Q23 14 28 12Z','#4b1b238f')
+  c.restore()
   draw(c,'M13 -5Q23 -13 34 -7L35 1L24 7L12 2Z','#30171faa')
+  c.save()
+  c.translate(0,1.4*stride)
   draw(c,'M14 -5Q24 -11 34 -7L35 -3Q30 -6 14 -5Z','#120e17')
-  draw(c,'M21 0Q27 -3 31 -1L29 2Z','#e1ba8c')
-  oval(c,29,0,1.65,2,'#100f14')
+  c.restore()
+  c.save()
+  c.translate(0,.35*blink)
+  c.scale(1,Math.max(.025,1-blink))
+  const opening=new Path2D('M19 0Q26 -4 32 -1Q29 4 19 0Z')
+  draw(c,opening,'#e1ba8c','#221222',.83)
+  c.clip(opening)
+  const x=28.4+eyeX*13,y=eyeY*10
+  oval(c,x,y,2.43,2.55,'#723b25')
+  oval(c,x,y,1.55,1.98,'#100f14')
+  oval(c,x+.57,y-.85,.55,.49,'#fff6cb')
+  c.restore()
+  draw(c,'M18 0Q24 3 31 1',null,'#1e1019',.69+blink*.72)
   draw(c,'M20 5L31 4L30 7L21 8Z','#211623')
   draw(c,'M-28 -14L35 -23L35 -2L23 -4L3 6Z','#100d218c')
   c.restore()
@@ -151,7 +172,7 @@ export function head(c,p){
   c.translate(x,y)
   const n=new Path2D(`M${-x-25} ${7-y} Q-22 -17 -30 2 Q-15 14 6 13L26 6 Q21 -15 ${-x+19} ${7-y}Z`)
   draw(c,n,tint(c.createLinearGradient(-28,0,19,-4),[[0,'#e59b63'],[.11,'#9d5436'],[.46,'#522b2a'],[1,'#201428']],p.style.skin.tint))
-  draw(c,'M-30 -4C-20 6 8 12 25 -2L32 10Q10 26 -35 8Z','#0b1b42')
+  draw(c,'M-30 -4C-20 6 8 12 25 -2L32 10Q10 26 -35 8Z',p.style.gear==='Royal'?'#0b1b42':p.style.kit.strap)
   draw(c,'M-30 3Q-7 14 22 6Q-4 14 -30 6Z','#5975a2')
   c.restore()
   c.rotate(tilt*(.32+.68*f))
@@ -161,7 +182,7 @@ export function head(c,p){
   oval(c,-2*f,3,34,26,'#20161e')
   draw(c,'M-35 -7Q-39 7 -32 24L-27 23L-22 28L-17 27L-13 30L9 30L21 24L28 20L33 -4Z','#120f1a')
   for(let i=0;i<12;i++)oval(c,-29+i*4.7,18+6*Math.sin(Math.PI*i/11),4,3+(i%3),'#21181b')
-  face(c,f,s,p.style.skin.tint)
+  face(c,f,s,p)
   shell(c,f,s,mirror,p.night,tilt,p.style)
   c.restore()
 }
