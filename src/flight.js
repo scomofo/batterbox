@@ -250,6 +250,7 @@ export function flightPoint(view, pitch, result, t){
 function displayTime(game){
   const {result:r,flightTime}=game
   if(r.outfield)return flightTime
+  if(game.runPlay?.endTime&&grounder(r))return game.runTime
   if(grounder(r)&&flightTime>=flightEnd(r))return Math.max(flightTime,game.t-impactTime(game.pitch))
   return flightTime
 }
@@ -287,7 +288,7 @@ function fieldPoint(view,result,q,high,seconds){
   const depth=lerp(z*fieldScale*perspective,(.987-.546)/.482,nearBase)
   const track=smooth(depth/(direct?.39:.8))
   const width=lerp(chalkAtHome+chalkSlope*depth,.49,nearBase)
-  const lateral=lerp(side*fieldScale*perspective*.566,width*q.x/q.z,track)
+  const lateral=lerp(side*fieldScale*perspective*.566,q.z?width*q.x/q.z:0,track)
   const pan=(span-w)*clamp(lateral+.5)-(span-w)/2
   const ground=h*((w/h<.95?.893:.987)-.482*depth)
   const scale=h*.025/8*Math.min(2.6,(result.wallDistance+camera)/(radius+camera))
@@ -326,6 +327,7 @@ export function drawDefense(c,view,game,pan){
   player(start,glove,fielderAt(r,t),r.fielding.time,high,throws[0],glove.x<start.x?-1:1)
   // The cutoff and covering infielder move into line before the throw.
   for(const [i,leg] of throws.entries()){
+    if(leg.position==='C')continue // The catcher is behind the camera.
     const from=fielders.find(f=>f.position===leg.position)
     const {to,arrival}=leg
     const d=Math.hypot(to.x-from.x,to.z-from.z)
@@ -503,6 +505,7 @@ function kickDirt(c,impact,age,side){
 
 export function drawFlight(c,view,game){
   const {result,pitch,flightTime,settings}=game
+  if(game.runPlay&&!result.outfield&&game.runTime>(result.fielding?.time??result.catchTime))return null
   if(result.outfield&&flightTime>result.fielding.time){
     const leg=result.outfield.throws.find(l=>flightTime>=l.release&&flightTime<l.arrival)
     if(!leg)return null

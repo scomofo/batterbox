@@ -2,10 +2,10 @@ import {
   createElement,Footprints,Gamepad2,Volume2,VolumeX,Settings,Maximize,Minimize,
   ChevronDown, ChevronLeft,ChevronRight,SlidersHorizontal,ChartNoAxesColumn,History,Pause,
   Shuffle,Shirt,X,Check,RotateCcw,BookOpen,Target,EyeOff,ArrowUpRight,Lightbulb,
-  CircleHelp,Clock3,TrendingUp,Activity,ArrowLeft,Timer,MoveHorizontal,MoveVertical,Focus
+  CircleHelp,Clock3,TrendingUp,Activity,ArrowLeft,Timer,MoveHorizontal,MoveVertical,Focus,Trophy
 } from 'lucide'
 const icons={
-  feet:Footprints,
+  feet:Footprints,trophy:Trophy,
   gamepad:Gamepad2,sound:Volume2,mute:VolumeX,settings:Settings,fullscreen:Maximize,window:Minimize,
   down:ChevronDown,right:ChevronRight,left:ChevronLeft,sliders:SlidersHorizontal,stats:ChartNoAxesColumn,
   history:History,pause:Pause,shuffle:Shuffle,shirt:Shirt,x:X,check:Check,reset:RotateCcw,book:BookOpen,

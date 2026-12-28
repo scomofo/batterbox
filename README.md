@@ -4,7 +4,7 @@
 
 Practice batting in a desktop browser with a controller or keyboard. Time your swing against a BP coach, learn to pick up a slider, or face **26,248 pitches from real MLB games**. Review the ball’s path, your timing and the result of each swing. No installation or account required.
 
-Try a [five-swing drill](#five-swing-drill) after a miss. See the [roadmap](ROADMAP.md) for situational play and the first **Major Moments** challenge.
+Try a [five-swing drill](#five-swing-drill) after a miss, or step in with the winning run on third in [Situational play](#situational-play). The [roadmap](ROADMAP.md) describes the first **Major Moments** challenge.
 
 [![A right-handed hitter tracks an incoming pitch from behind home plate in BatterBox](screenshots/batting.jpg)](https://scomofo.github.io/batterbox/)
 
@@ -41,9 +41,29 @@ Connect a standard controller and press a button with the game tab active. A gre
 | Review last pitch | Y → Review last pitch | △ → Review last pitch | V |
 | Five-swing drill | Pitch review → Five-swing drill | Pitch review → Five-swing drill | 5 or **5-swing drill** |
 | Exit drill | B | ○ | Esc or **Exit drill** |
+| Situational play | Y → Situational play | △ → Situational play | 9 or the trophy |
+| Situation pitch log | Y | △ | T or the scoreboard |
+| Exit situation | B | ○ | Esc or **Exit** |
 | Pitch history | Y → Pitch history | △ → Pitch history | H |
 
 In menus, move with the D-pad, adjust with left or right, select with **A / ✕** and close with **B / ○**. On the keyboard use **Tab**, arrow keys, **Enter** and **Esc**. Press **F** for fullscreen, **M** for mute or **Esc** to stop auto pitch. On a touch screen, drag the reticle and tap **Swing**.
+
+## Situational play
+
+Press **9** or choose the trophy in the toolbar. The link fragment `#situations` opens the same menu. You bat for the home team in the bottom of the ninth. Take the lead for a walk-off win. The third out ends the attempt, even if the score is tied.
+
+| Situation | Start | What to try |
+| --- | --- | --- |
+| Bring him home | Tied 3–3, one out, runner on third | Drive a fly deep enough to score on a tag-up. |
+| Beat the double play | Down 3–4, one out, runners on first and third | Avoid the double play to keep the tying run alive. |
+| Full count | Down 4–5, two outs, bases loaded, 3–2 count | Take ball four to tie it or drive in two to win. |
+| Read the bounce | Tied 2–2, one out, runner on second | Let a low splitter get away, then score the runner from third. |
+
+The right-handed closer follows a repeatable pitch sequence. Your batting side, stance, swing mode, contact settings and playback speed carry over. Use **T** to replay any pitch with its original score and count. **Retry** resets the situation. **Exit** returns to the same practice sequence and stats. The situation log lasts until you retry, change situations, exit or reload.
+
+Runners advance automatically. The diamond shows estimated times from contact or the catcher's play on a pitch. Only the lead runner tries to tag up. On hits, runners usually advance as many bases as the batter, with an extra base possible on a deep hit with two outs. A walk advances forced runners. A pitch that gets away lets runners move up a base.
+
+If the third out is a force or the batter is retired before first, no run scores on that play. On a third-out tag of another runner, a run counts if it crossed first. A walk-off hit ends scoring with the winning run except on an over-the-fence home run, when everyone scores.
 
 ## Five-swing drill
 
@@ -325,8 +345,8 @@ The ball leaves the bat on the next live frame. The first 120 ms run at the simu
 - The [batted-ball model](src/battedFlight.js) updates gravity, drag and spin forces 120 times per second. **3D contact** uses the spin axis and rate from the simulated collision. Standard contact estimates spin from the launch angle, direction and quality of contact. In Game pitches and Pitch lab samples, MLB tracking describes the incoming pitch. The game simulates your hit.
 - Contact and fielding outcomes are estimates based on timing, barrel placement, bat speed, attack angle, pitch velocity, projected flight and generic defenders. An uncaught drive in the gap can earn a triple if an estimated runner beats the outfield relay to third. The foul lines at 45° either side of center are fair.
 - For launches below 10°, the [infield model](src/infield.js) checks the ball against five defenders 120 times per second, including rising liners. It follows short grounders to a pickup or the runner’s arrival at first. A grounder that gets through to the grass 165 ft from home continues into the outfield. The infield model assumes 4.25 seconds to first, a 0.55-second transfer and a 74 mph throw. The first baseman can run to the bag when that is quicker.
-- The [outfield model](src/outfield.js) estimates routes for three defenders. A ball can [rebound off the curved fence](src/outfieldPath.js) in the air or after bouncing. Throws up to 185 ft go directly to the bag at 82 mph. Longer throws travel in two legs at 74 mph with a 0.75-second transfer at the cutoff. The batter takes an estimated 7.65 seconds to reach second and 11.15 seconds to reach third. On a hold, review shows the projected race to the next bag. Only the current batter advances. Older saved swings keep their original fielding rules.
-- The park has 330–398 ft fences. A home run requires the entire ball to cross above the 8 ft fence in fair territory. Carry measures projected distance to first ground contact. Drives that strike the wall show distance to the fence instead. Baserunners and team scoring are outside this batting drill.
+- The [outfield model](src/outfield.js) estimates routes for three defenders. A ball can [rebound off the curved fence](src/outfieldPath.js) in the air or after bouncing. Throws up to 185 ft go directly to the bag at 82 mph. Longer throws travel in two legs at 74 mph with a 0.75-second transfer at the cutoff. The batter takes an estimated 7.65 seconds to reach second and 11.15 seconds to reach third. On a hold, review shows the projected race to the next bag. In regular practice only the current batter advances. Older saved swings keep their original fielding rules.
+- The park has 330–398 ft fences. A home run requires the entire ball to cross above the 8 ft fence in fair territory. Carry measures projected distance to first ground contact. Drives that strike the wall show distance to the fence instead. [Situational play](#situational-play) adds baserunners and team scoring.
 - The swing takes 120 ms in simulation time. At half speed that gives you 240 ms of real time. Long flights are compressed in live play. Replays slow down the incoming pitch, hold the impact briefly and show the full flight. Fence clearance is shown at the crossing.
 
 ## Build and test
@@ -375,6 +395,7 @@ node checks/infield.mjs
 node checks/outfield.mjs
 node checks/drill.mjs
 node checks/drillControls.mjs
+node checks/situations.mjs
 node checks/swingtiming.mjs
 ```
 
@@ -383,6 +404,8 @@ The infield check compares a shortstop catch, a pickup at third and a single thr
 The outfield check compares a catch and two doubles in live play, review and replay. It reloads a saved wall hit and checks the catch, pickup, relay and arrival times. Set `OUTFIELD_OUT` to a folder to save screenshots.
 
 The drill checks use a recorded sequence and an archived 3D swing. They verify the five-swing report, controller navigation, a tab switch during contact, and the next hidden pitch after resuming. Set `DRILL_OUT` to an existing folder to save desktop and phone screenshots.
+
+The situations check plays all four ninth-inning challenges, retries a close play at home, replays a bases-loaded walk after a grand slam and returns to a pending practice pitch with a simulated controller. Set `SITUATIONS_OUT` to an existing folder to capture the scoreboard, runner inset and pitch log.
 
 Run `node checks/skipped.mjs` after a build to force two missed 105.5 mph deliveries with two strikes, swing with a simulated controller, and check pitch order, workload and replay. Run `node checks/warmup.mjs` to check the hitter cache with a controlled worker. Use `node checks/cadence.mjs` to compare the first two pitches at real speed with the 1.6-second and 1-second windups.
 

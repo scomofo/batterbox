@@ -36,8 +36,11 @@
       </div>
       <button class="score" id="count" title="Count and session stats (T)" aria-label="Balls, strikes, outs"></button>
       <div id="drillStatus" role="status"></div>
+      <button id="situationBoard" aria-haspopup="dialog" title="Pitch log (T)" aria-live="polite"></button>
       <nav>
         <button class="hud-tool" id="exitDrill" aria-keyshortcuts="Escape" title="Exit drill (Esc or B)"><i data-icon="back"></i> Exit drill</button>
+        <button class="hud-tool" id="exitSituation" aria-keyshortcuts="Escape" title="Return to practice (Esc or B)"><i data-icon="back"></i> Exit</button>
+        <button class="hud-tool controls" id="situations" title="Situational play (9)" aria-label="Situational play" aria-keyshortcuts="9" aria-haspopup="dialog"><i data-icon="trophy"></i><span>Situations</span></button>
         <button class="hud-tool controls" id="box" title="Batter’s box (J or L3)" aria-label="Batter’s box" aria-keyshortcuts="J" aria-haspopup="dialog" aria-controls="panel"><i data-icon="feet"></i><span>Stance</span></button>
         <button class="hud-tool controls" id="lab" title="Pitch lab (K)" aria-label="Pitch lab" aria-keyshortcuts="K" aria-haspopup="dialog" aria-controls="panel"><i data-icon="focus"></i><span>Pitch lab</span></button>
         <button class="hud-tool controls" id="controls" title="Controls (C)" aria-label="Controls"><i data-icon="gamepad"></i><span>Controls</span><b class="status"></b></button>
@@ -50,6 +53,7 @@
     <button id="read" hidden></button>
     <div class="hud">
       <section id="drillCard" class="glass" aria-label="Drill swings"></section>
+      <button id="situationCard" class="glass" aria-haspopup="dialog" aria-keyshortcuts="T"></button>
       <section class="glass setup-card">
         <div class="modes">
           <button id="roster" title="Choose pitcher profile (R)" aria-keyshortcuts="R" aria-haspopup="dialog" aria-controls="panel">

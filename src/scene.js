@@ -8,6 +8,7 @@ import { drawBaseball } from './ball.js'
 import { pitchExposure } from './pitchExposure.js'
 import { swingPose, plateScale } from './swing.js'
 import { drawDefense, drawFlight, drawFlightChart, fieldPan, trackedBall } from './flight.js'
+import { runnerInset } from './runnerInset.js'
 import { grip, gripPose } from './grip.js'
 
 const clamp = (n, a=0, b=1) => Math.max(a, Math.min(b,n))
@@ -328,7 +329,8 @@ export class Scene extends PitchView {
       drawBaseball(c,hitBall,pitch,t,contact,.004,result)
     }
     if(beyondHitter)drawHitter(c,this,game,now,this.bat)
-    if(follow)drawFlightChart(c,this,game)
+    if(game.runPlay?.endTime>0&&!game.resolved)runnerInset(c,this,game,game.runPlay,game.runTime)
+    else if(follow)drawFlightChart(c,this,game)
     if(settings.previewWidth)c.restore()
     return drewPitch
   }

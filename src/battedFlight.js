@@ -164,6 +164,7 @@ export function battedFlight(origin, contact, impact, canCatch, model) {
       if (pickup && fair(early ? glove : point)) {
         path.rollTime = pickup.time - t
         path.fielding = {...pickup, distance:carry(glove,origin)}
+        if(model>=6)path.fielding.glove={x:glove.x/12,z:glove.z+FRONT}
         if (early) point = glove
       } else if (fair(point)) {
         // A grounder that reaches the grass before the runner gets to

@@ -10,9 +10,9 @@ Follow an outfielder through the catch or pickup, including rebounds off the wal
 
 Press **5** after a pitch to [practice the same delivery](README.md#five-swing-drill). Compare your first swing with the next four using contact rate, median timing error and barrel aim at hitting depth. Return to the hidden sequence with your matchup stats intact. The [recorded-pitch check](checks/drill.mjs) and [controller check](checks/drillControls.mjs) cover repeat attempts, interruptions and resuming play.
 
-## Phase 5 · Situational play
+## Phase 5 · Situational play · Complete
 
-Add a scoreboard and runners who advance on hits, walks, tag-ups and pitches in the dirt. Start with a runner on third and one out. Let the hitter see why a run counted or why a third-out force erased it. Test close plays at home, double plays and walk-offs before adding historical scenarios.
+Press **9** to play [four bottom-of-the-ninth situations](README.md#situational-play). Start with a runner on third and one out. Follow each runner and throw on the diamond, then open the pitch log to see why a run counted or why the final out erased it. The [browser check](checks/situations.mjs) covers close plays at home, a double play, a walk, a walk-off grand slam and a pitch in the dirt.
 
 ## Phase 6 · Major Moments
 

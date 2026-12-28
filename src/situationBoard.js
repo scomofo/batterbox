@@ -1,0 +1,74 @@
+import { esc } from './icons.js'
+import { pitchNames } from './practice.js'
+import { swingTiming } from './pitchTiming.js'
+
+const plural=(value,unit)=>esc(value)+' '+unit+(value===1?'':'s')
+const bases=['first','second','third']
+
+function occupied(runners){
+  const on=bases.filter((_,i)=>runners[i])
+  if(!on.length)return 'Bases empty'
+  if(on.length===3)return 'Bases loaded'
+  return (on.length===1?'Runner':'Runners')+' on '+on.join(' and ')
+}
+
+// First base appears on the right, as viewed from behind home plate.
+function diamond(runners){
+  return `<svg class="sb-diamond" viewBox="0 0 48 42">
+    <path d="M24 7 40 23 24 39 8 23Z" fill="none" stroke="#7c90a9" stroke-width="1.5"/>
+    <path d="M20 34h8v4l-4 3-4-3Z" fill="#e0e8f2"/>
+    ${[[40,23],[24,7.8],[8,23]].map(([x,y],i)=>
+      `<path class="${runners[i]?'occupied':'empty'}" d="M${x} ${y-7}l7 7-7 7-7-7Z"/>`
+    ).join('')}
+  </svg>`
+}
+
+// Use the same score strip for the live game, the replay and the recap.
+export function situationBoard(state){
+  const {home,away,inning,balls,strikes,outs,bases:runners}=state
+  const count=esc(balls)+'–'+esc(strikes)
+  return `<span class="sb-spoken">Away ${esc(away)}, Home ${esc(home)}. Bottom of inning ${esc(inning)}.
+    ${count} count, ${plural(outs,'out')}. ${occupied(runners)}.</span>
+    <span class="sb-strip" aria-hidden="true">
+      <span class="sb-away">Away <b>${esc(away)}</b></span>
+      <span class="sb-home">Home <b>${esc(home)}</b></span>
+      <span class="sb-inning">Bot <b>${esc(inning)}</b></span>
+      ${diamond(runners)}
+      <span class="sb-count">Count <b>${count}</b></span>
+      <span class="sb-outs">Outs<span>${[1,2,3].map(n=>`<i class="${outs>=n?'lit':''}"></i>`).join('')}</span></span>
+    </span>`
+}
+
+const replayIcon=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+  <circle cx="12" cy="12" r="10"/><path d="M10 8.5v7l6-3.5Z" fill="currentColor" stroke-linejoin="round"/>
+</svg>`
+
+function pitchRow({play,pitch,swing},index){
+  const {before,after,title,runs}=play
+  const outs=after.outs-before.outs
+  const label=esc(pitchNames[pitch.id]??pitch.name??'Pitch')+' · '+esc(pitch.mph)+' mph'
+  const count=esc(before.balls)+'–'+esc(before.strikes)
+  const timing=swing?' · '+swingTiming({pitch,swing}).label:' · Take'
+  const change=(runs?`<b>${plural(runs,'run')}</b>`:'')+(outs?`<span>${plural(outs,'out')}</span>`:'')
+  return `<button type="button" data-action="situationReplay" data-index="${index}" class="sb-replay">
+    <span class="sb-spoken">Replay pitch</span>
+    <span class="sb-number">${index+1}</span>
+    <span>${esc(title)}<small>${count} · ${label}${timing}</small></span>
+    <span class="sb-change">${change}</span>
+    ${replayIcon}
+  </button>`
+}
+
+export function situationRecap({name,state,records}){
+  const last=records.at(-1)?.play
+  const verdict={won:'Walk-off win',lost:'Loss',tied:'Still tied'}[state.status]
+  return `<section class="sb-recap">
+    <div class="sb-heading"><b>${esc(name)}</b>${verdict?`<strong class="sb-${state.status}">${verdict}</strong>`:''}</div>
+    <div class="sb-summary">${situationBoard(state)}</div>
+    ${last?`<div class="sb-decision"><b>${esc(last.title)}</b>
+      ${last.detail?`<p>${esc(last.detail)}</p>`:''}</div>
+      <div class="sb-heading"><b>Pitch log</b><small>Select a pitch to replay</small></div>
+      ${records.map(pitchRow).reverse().join('')}`
+      :`<p class="note">${occupied(state.bases)} · ${plural(state.outs,'out')}. Score ${plural(state.away-state.home+1,'run')} to win.</p>`}
+  </section>`
+}
