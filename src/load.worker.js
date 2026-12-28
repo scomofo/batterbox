@@ -11,12 +11,12 @@ self.onmessage=({data})=>{
     // Keep filtered jersey textures here without a second multisample buffer.
     const gl=canvas.getContext('webgl2',{alpha:true,antialias:false})
     if(!gl)throw Error('Offscreen WebGL unavailable')
-    render=makeRenderer(gl,data.maps)
+    render=makeRenderer(gl,data.maps,data.number)
     data.maps.forEach(image=>image.close())
     return
   }
   const {t,duration,sight,batter,boxIn,boxUp,scale,stance,idleTime}=data
-  const pose=hitterPose({pitch:{duration},sight,settings:{batter,boxIn,boxUp,stance},t},idleTime)
+  const pose=hitterPose({pitch:{duration},sight,settings:{...data.player,batter,boxIn,boxUp,stance},t},idleTime)
   pose.night=data.lights==='Floodlights'
   const frame=render(null,pose,scale)
   if(!frame)throw Error('Stride renderer unavailable')

@@ -1,10 +1,10 @@
 import { pt,bindPart,placePart } from './mesh.js'
+import { playerStyle } from './playerStyle.js'
 import { placeEyes, skinHead } from './headRig.js'
 
 const equipment=[]
 const tau = Math.PI*2
 const {sin,cos,sqrt,abs,exp} = Math
-const navy = '#132e5b'
 const rubber = '#091021'
 const hair = '#322322'
 const peak=(x,w)=>exp(-((x/w)**2))
@@ -12,6 +12,8 @@ const peak=(x,w)=>exp(-((x/w)**2))
 // The frame follows the ear line, so the bill and chin track a dropping
 // pitch together. The lower neck stays anchored to the jersey's collar.
 export function sculptHead(m,p){
+  // Portrait views may supply only the face rig.
+  if(!p.style)p={...p,style:playerStyle()}
   const {head}=p.world
   const x=cos(p.look),z=sin(p.look),c=cos(p.tilt),s=sin(p.tilt)
   const side=pt(z,0,-x),down=pt(-x*s,c,-z*s),front=pt(x*c,s,z*c)
@@ -31,11 +33,16 @@ export function sculptHead(m,p){
 
   // The helmet decal needs a separate mirrored template so its number
   // stays legible from either box.
-  const kit=equipment[+p.mirror]??=bindPart(part=>buildKit(part,p.mirror))
-  placePart(m,kit,head,side,down,front)
+  // Keep only one kit per side when a player browses all 100 numbers.
+  const key=p.style.gear+p.style.jerseyNumber
+  if(equipment[+p.mirror]?.key!==key){
+    const mesh=bindPart(part=>buildKit(part,p.mirror,p.style))
+    equipment[+p.mirror]={key,mesh}
+  }
+  placePart(m,equipment[+p.mirror].mesh,head,side,down,front)
 }
 
-function buildKit(m,mirror){
+function buildKit(m,mirror,style){
   const at=pt,axes=[pt(1,0,0),pt(0,1,0),pt(0,0,1)]
   // The hair follows the occiput into the nape. Break up the outline
   // with short curls tied to the skull instead of screen-space noise.
@@ -54,11 +61,12 @@ function buildKit(m,mirror){
     return q
   },hair,'cloth',false)
 
-  helmet(m,at,axes,mirror)
+  helmet(m,at,axes,mirror,style)
 }
 
 // Crown with a rolled lower edge, raised channels and recessed vents.
-function helmet(m,at,axes,mirror){
+function helmet(m,at,axes,mirror,style){
+  const {helmet:navy,accent,strap}=style.kit
   const cols=48
   function shell(a,t,d=0){
     const r=sin(t), f=cos(a), side=sin(a)*r
@@ -76,8 +84,8 @@ function helmet(m,at,axes,mirror){
     const a=u*tau
     return shell(a,rim(a)+(v?t1:t0),v?d1:d0)
   },color,material)
-  edge('gloss','#3b5f99',-.041,.002,.01,.066)
-  edge('gloss','#102347',.002,.026,.066,-.025)
+  edge('gloss',style.gear==='Royal'?'#3b5f99':accent,-.041,.002,.01,.066)
+  edge('gloss',style.gear==='Royal'?'#102347':strap,.002,.026,.066,-.025)
   edge('rubber',rubber,.026,.054,-.025,-.45)
   edge('rubber','#0d1829',.054,-.16,-.45,-.46)
 
@@ -86,16 +94,16 @@ function helmet(m,at,axes,mirror){
       const vent=(u,w,d)=>shell(side*(offset+.083*w*cos(tau*u)+.113*w*sin(tau*u)),
         t+.185*w*sin(tau*u),d)
       // A ring drawn back into the shell forms a narrow bevel.
-      m.grid(12,2,(u,v)=>vent(u,[1,.84,.69][v*2],v===.5?.113:.042),'#31527e','gloss')
+      m.grid(12,2,(u,v)=>vent(u,[1,.84,.69][v*2],v===.5?.113:.042),style.gear==='Royal'?'#31527e':accent,'gloss')
       m.grid(12,1,(u,v)=>vent(u,v?.72:.01,.063),'#020611','rubber')
     }
     // Two molded channels wrap above the soft liner and the rear number.
     const duct=(u,v,d=0)=>shell(side*(1.16+1.55*u),1.46+.098*cos(u*4.85)+v,d)
     m.grid(22,3,(u,v)=>duct(u,(v-.5)*.126,.013+.123*sin(Math.PI*v)*sin(Math.PI*u)),
-      '#1b3a70','gloss',false)
+      style.gear==='Royal'?'#1b3a70':accent,'gloss',false)
     m.grid(22,1,(u,v)=>duct(u,.026+.024*v,.009+.103*sin(Math.PI*u)),'#0b1a35','rubber',false)
   }
-  flap(m,at,axes,-1)
+  flap(m,at,axes,-1,navy)
 
   // Cambered visor with a dark underside and a narrow contrasting lip.
   function bill(u,v,h){
@@ -115,15 +123,18 @@ function helmet(m,at,axes,mirror){
   // Flat vinyl letters sit against the curvature of the crown.
   const patch=(left,right,top,bottom,color=white,slant=0)=>m.grid(4,2,(u,v)=>
     decal(left+u*(right-left)+slant*v,top+v*(bottom-top),color===white?.032:.052),color,'ink',false)
-  patch(-1.02,-.14,-1.10,-.84)
-  patch(-1.02,-.76,-.84,-.64)
-  patch(-.42,-.14,-.84,-.4)
-  patch(-.42,-.14,-.56,-.01,white,-.6)
-  patch(-1.02,-.74,-.06,.28)
-  patch(-1.02,-.14,.10,.37)
-  patch(.59,.86,-1.10,.37)
-  patch(.48,.76,-1.10,-.35,white,-.41)
-  patch(.07,1.03,-.35,-.09)
+  // Each stripe follows the curvature of the back of the helmet.
+  for(const [i,digit] of [...style.jerseyNumber].entries()){
+    const left=style.jerseyNumber.length===1?-.45:i*1.09-1.02
+    const strokes=['abcdef','bc','abdeg','abcdg','bcfg','acdfg','acdefg','abc','abcdefg','abcdfg'][digit]
+    if(strokes.includes('a'))patch(left,left+.9,-1.10,-.86)
+    if(strokes.includes('b'))patch(left+.64,left+.9,-1.10,-.36)
+    if(strokes.includes('c'))patch(left+.64,left+.9,-.36,.37)
+    if(strokes.includes('d'))patch(left,left+.9,.13,.37)
+    if(strokes.includes('e'))patch(left,left+.26,-.36,.37)
+    if(strokes.includes('f'))patch(left,left+.26,-1.10,-.36)
+    if(strokes.includes('g'))patch(left,left+.9,-.48,-.24)
+  }
   patch(-.62,.62,.49,.79,white)
   patch(-.56,-.11,.54,.75,'#4161a2')
   patch(.11,.56,.54,.75,'#cd4438')
@@ -131,7 +142,7 @@ function helmet(m,at,axes,mirror){
 
 // Recessed ear protection flares at the temple and wraps back under
 // the jaw. The outer moulding, vent wall and liner have separate finishes.
-function flap(m,at,axes,side){
+function flap(m,at,axes,side,navy){
   function guard(a,v){
     const [out,r,h]=[[3.59,.54,.67],[3.91,.58,.71],[4,.71,.86],[3.92,1.38,1.92],[3.78,1.61,2.21],[3.19,1.59,2.19]][v]
     const dy=sin(a)*h

@@ -11,6 +11,7 @@ import { drawDefense, drawFlight, drawFlightChart, fieldPan, trackedBall } from 
 import { runnerInset } from './runnerInset.js'
 import { grip, gripPose } from './grip.js'
 import { venueSettings } from './presentation.js'
+import { fieldPixels, idleInterval } from './renderQuality.js'
 import { fieldCut, drawTelecast, victory } from './telecast.js'
 
 const clamp = (n, a=0, b=1) => Math.max(a, Math.min(b,n))
@@ -121,53 +122,91 @@ export class Scene extends PitchView {
   resize() {
     const {width:w,height:h}=this.canvas.getBoundingClientRect()
     if(!w||!h)return
-    const dpi=clamp(devicePixelRatio,1,2)
-    this.canvas.width=Math.round(w*dpi)
-    this.canvas.height=Math.round(h*dpi)
-    this.ctx.setTransform(dpi,0,0,dpi,0,0)
-    this.resized=true
+    if(w===this.w&&h===this.h&&this.ratio===devicePixelRatio)return
     this.w=w
     this.h=h
+    this.resized=true
+    this.setSampling(this.mode,this.fast)
     this.configure({camera:'Plate'})
+  }
+  setSampling(mode,fast){
+    this.mode=mode
+    this.fast=fast
+    this.ratio=devicePixelRatio
+    const {width,height,dpi}=fieldPixels(this.w,this.h,this.ratio,mode,fast)
+    // Assigning even the same width clears the canvas and all its state.
+    // On rotation shrink first, avoiding a transient square allocation
+    // with the longer dimension on both axes.
+    if(height<this.canvas.height)this.canvas.height=height
+    if(this.canvas.width!==width)this.canvas.width=width
+    if(height>this.canvas.height)this.canvas.height=height
+    this.dpi=dpi
+    this.ctx.setTransform(width/this.w,0,0,height/this.h,0,0)
+    this.resized=true
+  }
+  drawGrid(c,w,h) {
+    c.shadowColor='#0b1d32ab'
+    c.shadowBlur=2
+    // Leave the pitcher's stride visible behind the centre of the top rail.
+    const outline=c.createLinearGradient(0,0,w,0)
+    outline.addColorStop(0,'#ffffffd0')
+    outline.addColorStop(.5,'#ffffff40')
+    outline.addColorStop(1,'#ffffffd0')
+    c.strokeStyle=outline
+    c.lineWidth=1.6
+    c.fillStyle='#ffffff09'
+    c.fillRect(0,0,w,h)
+    c.strokeRect(0,0,w,h)
+    c.lineWidth=1
+    c.strokeStyle='#ffffff7e'
+    for(let i=1;i<3;i++){
+      c.beginPath()
+      c.moveTo(i*w/3,0);c.lineTo(i*w/3,h)
+      c.moveTo(0,i*h/3);c.lineTo(w,i*h/3)
+      c.stroke()
+    }
+    c.strokeStyle='white'
+    c.lineWidth=3.5
+    c.lineJoin='round'
+    for(const x of [0,w]) for(const y of [0,h]){
+      c.beginPath()
+      c.moveTo(x,y+(y===0?1:-1)*w*.095)
+      c.lineTo(x,y)
+      c.lineTo(x+(x===0?1:-1)*w*.095,y)
+      c.stroke()
+    }
   }
   zone(aim,showZone,tilt,showReticle) {
     const {ctx:c,center,scale}=this
-    const w=ZONE.width*scale,h=ZONE.height*scale
-    c.save()
     if(showZone){
-      c.translate(center.x-w/2,center.y-h/2)
-      c.shadowColor='#0b1d32ab'
-      c.shadowBlur=2
-      // Leave the pitcher's stride visible behind the centre of the top rail.
-      const outline=c.createLinearGradient(0,0,w,0)
-      outline.addColorStop(0,'#ffffffd0')
-      outline.addColorStop(.5,'#ffffff40')
-      outline.addColorStop(1,'#ffffffd0')
-      c.strokeStyle=outline
-      c.lineWidth=1.6
-      c.fillStyle='#ffffff09'
-      c.fillRect(0,0,w,h)
-      c.strokeRect(0,0,w,h)
-      c.lineWidth=1
-      c.strokeStyle='#ffffff7e'
-      for(let i=1;i<3;i++){
-        c.beginPath()
-        c.moveTo(i*w/3,0);c.lineTo(i*w/3,h)
-        c.moveTo(0,i*h/3);c.lineTo(w,i*h/3)
-        c.stroke()
-      }
-      c.strokeStyle='white'
-      c.lineWidth=3.5
-      c.lineJoin='round'
-      for(const x of [0,w]) for(const y of [0,h]){
-        c.beginPath()
-        c.moveTo(x,y+(y===0?1:-1)*w*.095)
-        c.lineTo(x,y)
-        c.lineTo(x+(x===0?1:-1)*w*.095,y)
-        c.stroke()
+      // Rasterize the seven shadowed strokes just once per lens. Align
+      // the crop to backing pixels, leaving room for the corner glows.
+      const sx=this.canvas.width/this.w,sy=this.canvas.height/this.h
+      const w=ZONE.width*scale,h=ZONE.height*scale
+      const x=(center.x-w/2)*sx,y=(center.y-h/2)*sy
+      const left=Math.floor(x)-10,top=Math.floor(y)-10
+      const width=Math.ceil(w*sx)+21,height=Math.ceil(h*sy)+21
+      if(width*height<=1000000&&width<=2048&&height<=2048){
+        let g=this.grid
+        if(!g||x!==g.x||y!==g.y||w!==g.w||h!==g.h||sx!==g.sx||sy!==g.sy){
+          const layer=g?.layer??document.createElement('canvas')
+          layer.width=width
+          layer.height=height
+          const ctx=layer.getContext('2d')
+          ctx.setTransform(sx,0,0,sy,x-left,y-top)
+          this.drawGrid(ctx,w,h)
+          g=this.grid={x,y,w,h,sx,sy,layer}
+        }
+        c.drawImage(g.layer,left/sx,top/sy,width/sx,height/sy)
+      }else{
+        // Highly magnified calibrated views can put the corners beyond
+        // the viewport. Keep the crop bounded even in those setups.
+        c.save()
+        c.translate(x/sx,y/sy)
+        this.drawGrid(c,w,h)
+        c.restore()
       }
     }
-    c.restore()
     if(!showReticle) return
     c.save()
     c.translate(this.aimCenter.x+aim.x*this.aimScale,this.aimCenter.y-aim.y*this.aimScale)
@@ -194,6 +233,17 @@ export class Scene extends PitchView {
   render(game,now) {
     const {w,h,ctx:c}=this
     if(!w||!h)return
+    const mode=game.settings.graphics,fast=!!game.fast
+    // A settings change, a move between screens or the early calibration
+    // can update the backing resolution. The simulation remains in CSS px.
+    if(this.mode!==mode||this.fast!==fast||this.ratio!==devicePixelRatio)this.setSampling(mode,fast)
+    const interval=idleInterval(game)
+    const previous=this.idle
+    if(interval&&previous&&!this.resized&&now>previous.time&&now-previous.time<interval&&
+       previous.x===game.aim.x&&previous.y===game.aim.y&&previous.path===game.path&&
+       previous.settings===game.settings&&previous.bat===this.bat&&previous.pitch===game.pitch)return false
+    this.idle=interval?{time:now,x:game.aim.x,y:game.aim.y,path:game.path,settings:game.settings,
+      pitch:game.pitch,bat:this.bat}:null
     this.resized=false
     const settings=venueSettings(game.settings)
     if(settings!==game.settings)game=Object.assign(Object.create(game),{settings})

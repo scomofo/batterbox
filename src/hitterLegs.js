@@ -116,6 +116,7 @@ function trouser(c,hip,knee,ankle,near,p){
   })
   cleat(c,ankle,p,near)
   bone(c,hip,knee,14,()=>{
+    c.scale(1+p.style.mass*.7,1)
     draw(c,panel,light(c,-4.1*sign,0,4.05*sign,0,colors))
     c.clip(shape(panel))
     // Creases gather behind the knee as the shin tucks beneath the thigh.
@@ -157,7 +158,7 @@ function seam(c,p){
   const hemY=mix(b.y,d.y,.264)-(d.x-b.x)*s*.136
   const stripe=new Path2D()
   stripe.moveTo(x,hip.y)
-  stripe.bezierCurveTo(a.x+3.63*s*a.k,a.y,kneeX-bendX,b.y-bendY,kneeX,b.y)
+  stripe.bezierCurveTo(a.x+3.63*s*a.k*(1+p.style.mass*.7),a.y,kneeX-bendX,b.y-bendY,kneeX,b.y)
   stripe.quadraticCurveTo(kneeX+bendX,b.y+bendY,hemX,hemY)
   const w=hip.k*(1-.36*s*s)
   draw(c,stripe,null,'#13214377',.64*w)

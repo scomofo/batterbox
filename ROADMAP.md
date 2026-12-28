@@ -1,6 +1,6 @@
 # BatterBox roadmap
 
-The first six phases build toward a chance to win the World Series in one half-inning. Phases 7–12 refine how the players, ballparks and replays look in motion.
+The first six phases build toward a chance to win the World Series in one half-inning. Phases 7–12 refine how the players, ballparks and replays look in motion. Phases 13–16 add graphics tuning, a customizable hitter, stadium tours and broadcast highlights.
 
 ## Phase 3 · Fielding · Complete
 
@@ -74,3 +74,27 @@ Switch between Classic, Harbor and Toronto in **O → Ballpark**. Outdoor weathe
 ## Phase 12 · Broadcast presentation · Complete
 
 [Replay cameras](README.md#replay-cameras) track a fair ball from either baseline. A walk-off celebration leads into the recap. The [browser check](checks/presentation.mjs) verifies the win is saved before the celebration and repeated viewings leave the score intact.
+
+## Phase 13 · Graphics optimization · Complete
+
+High-density displays use a pixel budget for each graphics mode. The game reduces idle drawing and filters fine uniform trim as it moves. The [graphics check](checks/graphicsBudget.mjs) measures render sizes and compares idle and live frames.
+
+## Phase 14 · Hitter customization · Complete
+
+Press **L** to visit the [locker room](README.md#locker-room). Preview your build, jersey number, skin tone, routine and equipment in two poses. [Player tests](tests/playerStyle.test.js) check equipment and the saved look.
+
+## Phase 15 · Living ballparks · Complete
+
+**O → Stadium flyover** tours all four venues, including Canyon Park. Clouds and moving shadows respond to outdoor conditions. [Park tests](tests/livingParks.test.js) cover the sky, lighting and tour.
+
+## Phase 16 · Broadcast highlights · Complete
+
+Press **I** after contact for a slow-motion highlight. Matchup graphics, crowd reactions and stadium calls follow the play. The [broadcast check](checks/broadcast.mjs) replays a walk-off and the [recording check](checks/highlightRecording.mjs) saves a video with sound and verifies the score.
+
+## Phase 17 · Historical Moments · Planned
+
+Expand the Game 7 format with more playable turning points and compare each alternate result with the historical outcome.
+
+## Phase 18 · Career mode · Planned
+
+Carry a custom hitter and their progress across a series of games.

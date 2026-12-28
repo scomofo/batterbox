@@ -1,3 +1,4 @@
+import { paintCanyon } from './canyon.js'
 import { createDome } from './dome.js'
 import { paintHarbor } from './harbor.js'
 import { Atmosphere, paintWeather } from './parkAtmosphere.js'
@@ -106,6 +107,7 @@ export class ParkLighting {
     const c=this.layer.getContext('2d',{alpha:false})
     c.drawImage(night?this.night:this.park,0,0)
     if(this.venue==='Harbor')paintHarbor(c,night)
+    if(this.venue==='Canyon')paintCanyon(c,night)
     paintWeather(c,this.weather,night)
   }
   update(game,now,pan){

@@ -73,12 +73,23 @@ function textures(){
     data.data.set([v,v,v,Math.floor(random()*9)],i)
   }
   b.putImageData(data,0,0)
-  return texture={stands:a.canvas,grain:b.canvas}
+  // Prefilter distant rows before mapping them onto the bowl. A single
+  // face can cover less than one screen pixel in the wide camera.
+  const stands=[a.canvas]
+  for(let level=1;level<=3;level++){
+    const src=stands.at(-1)
+    const mip=surface(src.width/2,src.height/2)
+    mip.drawImage(src,0,0,mip.canvas.width,mip.canvas.height)
+    stands.push(mip.canvas)
+  }
+  return texture={stands,grain:b.canvas}
 }
 
 // Affine texture mapping over two triangles keeps the aisles attached to
 // the same joints in the wall as the camera pans across the warning track.
-function section(c,map,a,b,d,e){
+function section(c,levels,a,b,d,e){
+  const span=Math.max(Math.abs(d.x-a.x),Math.abs(d.y-a.y),Math.abs(e.x-b.x),Math.abs(e.y-b.y))
+  const map=levels[span>278?0:span>139?1:span>69?2:3]
   function half(p,q,r,flip){
     c.save()
     c.beginPath()
@@ -93,9 +104,17 @@ function section(c,map,a,b,d,e){
   half(e,d,b,true)
 }
 
+const trim={
+  Harbor:['#133946','#19b69a','#ffda82'],
+  Canyon:['#34223b','#e17246','#ffcd72'],
+  Toronto:['#14304a','#2c8ce0','#87d4ff'],
+  Classic:['#133248','#218d87','#c2f84f'],
+}
+
 export function drawPark(c,w,h,lens,settings,fast){
   const {project}=lens,night=settings.lights==='Floodlights',indoor=settings.park==='Toronto'
   const {stands,grain}=textures()
+  const [wall,ribbon,accent]=trim[settings.park]??trim.Classic
   function path(vertices){
     c.beginPath()
     for(const p of vertices){
@@ -122,7 +141,21 @@ export function drawPark(c,w,h,lens,settings,fast){
   sky.addColorStop(.44,night?'#162744':'#dd8179')
   sky.addColorStop(1,night?'#3d597f':'#fdd29b')
   c.fillStyle=sky;c.fillRect(0,0,w,h)
-  if(indoor){
+  if(lens.flyover&&lens.panorama?.width){
+    // Distant scenery is effectively at infinity. Pan it at the angular
+    // rate of the lens and keep the skyline behind the center-field rim.
+    const p=lens.panorama
+    const horizon=project(0,508,settings.park==='Harbor'?52:80)
+    const span=Math.max(w*1.36,h*2.48)
+    const y=horizon.y-span*(indoor?218:290)/1672
+    const x=(w-span)/2-lens.yaw*span*.27
+    // Continue the top row up to the letterbox on portrait displays.
+    if(y>0)c.drawImage(p,0,0,p.width,1,x,0,span,y+1)
+    c.drawImage(p,0,0,p.width,p.height*395/941,x,y,span,span*395/1672)
+    const fade=c.createLinearGradient(0,y+span*314/1672,0,y+span*395/1672)
+    fade.addColorStop(0,'#09122800');fade.addColorStop(1,'#091228')
+    c.fillStyle=fade;c.fillRect(0,y+span*314/1672,w,h)
+  }else if(indoor){
     for(let j=0;j<9;j++){
       const y=h*(j*.061-.08)
       c.beginPath()
@@ -132,14 +165,25 @@ export function drawPark(c,w,h,lens,settings,fast){
       c.strokeStyle='#5c85aa';c.lineWidth=1.3;c.stroke()
     }
   }
+  if(lens.flyover){
+    // Shade the gaps beyond the overhang on the near side of the bowl.
+    c.fillStyle='#0d192f'
+    c.fillRect(0,h*.55,w,h)
+  }
   // Each upper deck sits above the real eight-foot fence.
   const height=settings.park==='Harbor'?52:80
+  const rimHeight=z=>height*(lens.flyover?Math.min(1,.29+Math.max(0,z)*.0034):1)
   // Rake the stands away from the field and wrap behind home. Draw
   // the playing surface last so the near deck never hides a runner.
   const points=padding.map(([x,z])=>{
     const step=110/Math.hypot(x,z-115)
-    return [project(x+x*step,z+(z-115)*step,height),project(x,z)]
+    const back=amount=>project(x+x*step*amount,z+(z-115)*step*amount,rimHeight(z)*amount)
+    const a=back(1),b=project(x,z)
+    // As the crane passes the near deck, keep its lower rows all the way
+    // to the edge of the frame, without projecting seats behind the lens.
+    return [lens.flyover&&a.d<8&&b.d>8?back((b.d-8)/(b.d-a.d)):a,b]
   })
+  const visible=[]
   for(let i=1;i<points.length;i++){
     const [[a,d],[b,e]]=[points[i-1],points[i]]
     if(Math.max(a.x,b.x,d.x,e.x)<0||Math.min(a.x,b.x,d.x,e.x)>w||
@@ -149,11 +193,14 @@ export function drawPark(c,w,h,lens,settings,fast){
     c.fillStyle='#101d32'
     c.beginPath();c.moveTo(a.x,a.y);c.lineTo(b.x,b.y);c.lineTo(e.x,e.y);c.lineTo(d.x,d.y);c.fill()
     section(c,stands,a,b,d,e)
-    // White-on-blue fascia and amber cap line track the wall perspective.
-    const l=padding[i-1],r=padding[i]
-    if(i<6||i>35)continue
+    if(i>=6&&i<=35)visible.push(i)
+  }
+  // Finish the whole bowl before the padded wall. From oblique angles
+  // each stand overlaps part of the neighboring section's lettering.
+  for(const i of visible){
+    const l=padding[i-1],r=padding[i],b=points[i][0]
     const low=project(...l,8),high=project(...r,8)
-    fill([l,r,[...r,8],[...l,8]],'#133248')
+    fill([l,r,[...r,8],[...l,8]],wall)
     stroke([l,[...l,8]],'#0b1f2e',1.2)
     stroke([[...l,8],[...r,8]],'#ffce65',Math.max(1,low.k*.5))
     const width=Math.hypot(high.x-low.x,high.y-low.y)
@@ -162,7 +209,7 @@ export function drawPark(c,w,h,lens,settings,fast){
       c.translate((low.x+high.x)/2,(low.y+high.y)/2)
       c.rotate(Math.atan2(high.y-low.y,high.x-low.x))
       c.font='italic 900 '+Math.max(6,low.k*3.3)+'px Barlow, sans-serif'
-      c.fillStyle=i%8?'#fff':'#baff5e'
+      c.fillStyle=i%8?'#fff':accent
       c.textAlign='center'
       c.fillText(i%8?'BATTERBOX':settings.park.toUpperCase(),0,low.k*5.4,width*.8)
       c.restore()
@@ -170,12 +217,35 @@ export function drawPark(c,w,h,lens,settings,fast){
     if(i%5===0&&!indoor){
       const step=110/Math.hypot(r[0],r[1]-115)
       const x=r[0]*(1+step),z=r[1]+(r[1]-115)*step
-      stroke([[x,z,height-1],[x,z,height+25]],'#223047',Math.max(2,b.k*1.45))
+      const rise=rimHeight(r[1])
+      stroke([[x,z,rise-1],[x,z,rise+25]],'#223047',Math.max(2,b.k*1.45))
       for(let j=0;j<3;j++){
-        const y=height+24+j*2
+        const y=rise+24+j*2
         stroke([[x-6,z,y],[x+6,z,y]],'#f9faff',Math.max(1,b.k*1.2))
       }
     }
+  }
+  if(lens.flyover){
+    const face=project(0,428,46),span=face.k*106
+    const pitch=Math.atan2(project(50,428,46).y-project(-50,428,46).y,
+      project(50,428,46).x-project(-50,428,46).x)
+    for(const x of [-44,44])stroke([[x,428,6],[x,428,53]],'#112031',3.5*face.k)
+    c.save()
+    c.translate(face.x,face.y);c.rotate(pitch)
+    c.scale(span/220,span/220)
+    c.fillStyle='#07121d';c.fillRect(-110,-36,220,72)
+    c.fillStyle=wall;c.fillRect(-106,-32,212,64)
+    c.fillStyle=ribbon
+    for(const side of [-1,1]){
+      c.beginPath()
+      c.moveTo(side*103,-28);c.lineTo(side*94,0);c.lineTo(side*103,28);c.fill()
+    }
+    c.fillStyle=accent;c.fillRect(-105,-31,210,3)
+    c.fillRect(-105,28,210,3)
+    c.textAlign='center'
+    c.font='italic 900 31px Barlow,sans-serif'
+    c.fillStyle='#fff';c.fillText('BATTERBOX',0,11,190)
+    c.restore()
   }
   // Dark center-field background and distance marker.
   fill([[-33,399,0],[33,399,0],[33,399,25],[-33,399,25]],'#0b1a28')
@@ -219,6 +289,14 @@ export function drawPark(c,w,h,lens,settings,fast){
   }
   for(const {x,z} of bags.slice(0,4)){
     fill([[x,z-1],[x+.99,z],[x,z+1],[x-.99,z]],'#fffffc')
+  }
+  if(lens.flyover&&!night){
+    const sign=settings.park==='Harbor'?1:-1
+    // The overhang shades the warning track. Its edge is interrupted by
+    // the lighting mast, projecting downfield from the sunward side.
+    const xy=[[20,425],[35,385],[84,351],[115,318],[153,271],[143,264],[152,239],
+      [176,254],[166,276],[158,273],[124,318],[199,255],[264,145],[272,425]]
+    fill(xy.map(([x,z])=>[x*sign,z]),'#15253044')
   }
   const shade=c.createLinearGradient(0,h*.25,0,h)
   shade.addColorStop(0,'#030a230e')

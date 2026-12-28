@@ -79,21 +79,26 @@ try{
     settings.stance='Open'
     const staleStance=draw(.02,3625)
     delete settings.stance
+    settings.jerseyNumber='42'
+    const staleUniform=draw(.02,3628)
     settings.batter='L'
     const mirrored=draw(.02,3632)
     settings.batter='R'
     settings.stance='High hands'
     draw(-1,3700)
     const requestedStance=worker.job.stance
+    const requestedNumber=worker.job.player.jerseyNumber
     worker.finish()
     const newStance=draw(-.9,3740)
-    return {late,swing,mirrored,staleLighting,staleStance,requestedStance,newStance,stance,before,paused,maxError:Math.max(...samples),next,
+    return {late,swing,mirrored,staleLighting,staleStance,staleUniform,requestedNumber,requestedStance,newStance,stance,before,paused,maxError:Math.max(...samples),next,
       total:new Set([...before.filter(t=>t<0&&t>-.51),...next]).size}
   })
   assert.ok(result.stance&&result.late)
   assert.equal(result.swing,false)
   assert.equal(result.staleLighting,false)
   assert.equal(result.staleStance,false)
+  assert.equal(result.staleUniform,false)
+  assert.equal(result.requestedNumber,'42')
   assert.equal(result.requestedStance,'High hands')
   assert.equal(result.newStance,true)
   assert.equal(result.mirrored,false)

@@ -12,7 +12,7 @@ import { pitchPair, tunnelMarkup, movePlane } from './tunnel.js'
 import { trajectory } from './trajectory.js'
 import { drillReport } from './drillReport.js'
 import { situationMenu } from './situationView.js'
-import { situationRecap } from './situationBoard.js'
+import { situationRecap, highlightButtons } from './situationBoard.js'
 import { momentIntro } from './momentView.js'
 import { SWING_LEAD, swingTiming, timingLabel } from './pitchTiming.js'
 import { runnerTime } from './infield.js'
@@ -24,8 +24,11 @@ import audioCredits from './audioCredits.html?raw'
 import { DeliveryStudy, studyMarkup } from './study.js'
 import { BoxPanel, boxMarkup, boxSummary } from './boxPanel.js'
 import './panels.css'
+import { playerChoices,playerDefaults } from './playerStyle.js'
+import { lockerMarkup,previewHitter } from './locker.js'
 
 const names={
+  locker:['Locker room','shirt'],
   seasons:['Game pitches','pulse'],lab:['Pitch lab','focus'],box:['Batter’s box','feet'],
   pitches:['Choose pitch','target'],tune:['Pitch settings','sliders'],settings:['Practice settings','settings'],
   strategy:['Pitch strategy','pulse'],
@@ -231,20 +234,23 @@ export class Panels {
     this.study=null
     this.box=null
     if(view==='roster' && !inRoster && AA.includes(this.p.profile))view='aa'
-    const fromSettings=view==='box'&&this.el.open&&this.view==='settings'
+    const fromSettings=['box','locker'].includes(view)&&this.el.open&&this.view==='settings'
+    const fromBox=view==='locker'&&this.el.open&&this.view==='box'
     this.pair=null
     this.view=view
     const [defaultTitle,ico]=names[view]
     const title=view==='scorebook'&&this.situation?.state.moment?'Game 7 · Bottom of the 10th':defaultTitle
-    const back=fromSettings?'settings':view==='guide'&&this.guideFromReview?'record':view==='record'?'log':view==='new'?'stats':null
+    const back=fromSettings?'settings':fromBox?'box':view==='guide'&&this.guideFromReview?'record':view==='record'?'log':view==='new'?'stats':null
     const p=this.p
     let content
     switch(view){
       case 'lab':content=this.lab();break
+      case 'locker':content=lockerMarkup(p.settings,select);break
       case 'seasons':content=rosterTabs(view)+gameLibrary(p.season);break
       case 'box':content=boxMarkup(
         select('batter','Batting side',p.settings.batter,hands,'<kbd class="box-pad">Y / △</kbd>')+
-        select('stance','Stance',p.settings.stance,stances,'<kbd class="box-pad">LB / RB</kbd>'));break
+        select('stance','Stance',p.settings.stance,stances,'<kbd class="box-pad">LB / RB</kbd>')+
+        link('locker',icon('shirt')+' Locker room <small>#'+p.settings.jerseyNumber+' · '+p.settings.gear+'</small>'));break
       case 'pitches':content=this.pitches();break
       case 'study':content=rosterTabs(view)+studyMarkup(p.profile??MAJORS.find(r=>r.id===p.season?.key),p.settings.windup);break
       case 'roster':case 'aa':content=this.roster(view);break
@@ -258,7 +264,7 @@ export class Panels {
       case 'drill':content=this.drillSummary();break
       case 'situations':content=situationMenu();break
       case 'moments':content=momentIntro();break
-      case 'scorebook':content=situationRecap(this.situation);break
+      case 'scorebook':content=situationRecap(this.situation,this.canRecord?.());break
       case 'record':content=this.review();break
       case 'new':content=desc('Save your current totals in Progress and start with a fresh count. Individual pitch replays will be cleared.')+action('reset','Save and start fresh','primary')+action('stats','Keep practicing');break
       case 'controls':content=this.controls();break
@@ -266,6 +272,7 @@ export class Panels {
     this.el.dataset.view=view
     this.el.innerHTML=`<div class="panel-top">${back?action(back,icon('back'),'squared'):icon(ico)}<h2 id="panelTitle">${title}</h2><button data-action="close" class="squared" aria-label="Close">${icon('x')}</button></div>
       <div class="panel-body">${content}</div>
+      ${view==='locker'?'<div class="panel-bottom">'+action('resetKit','Reset look')+action('close','Done','primary')+'</div>':''}
       ${['tune','settings','strategy'].includes(view)?'<div class="panel-bottom">'+action('close','Done','primary')+'</div>':''}
       ${view==='moments'?'<div class="panel-bottom">'+action('playMoment','Play Game 7','primary')+
         (this.lastMoment?action('resumeMoment',this.lastMoment.done?'Last result':'Resume inning'):'')+'</div>':''}
@@ -286,6 +293,10 @@ export class Panels {
     if(view==='study')this.study=new DeliveryStudy(this.el,p.settings.windup,p.settings.delivery)
     if(view==='tune'&&!p.season)this.breaks()
     if(view==='settings')this.venueControls()
+    if(view==='locker'){
+      this.contactPose=false
+      previewHitter(this.el,p.settings)
+    }
     if(view==='lab')this.previewLens()
     if(this.pair)movePlane(this.el.querySelector('[data-key=tunnel]'),this.pair)
     if(view==='guide')return this.selectLesson(record?.pitch.id??p.id,false)
@@ -460,13 +471,16 @@ export class Panels {
       contactToggle(s.contactPhysics,this.contactStatus)+
       select('batter','Batting side',s.batter,hands)+
       link('box',icon('feet')+' Batter’s box <small>'+s.stance+' · '+boxSummary(s)+'</small>')+
+      link('locker',icon('shirt')+' Locker room <small>#'+s.jerseyNumber+' · '+s.gear+'</small>')+
       select('camera','Camera',s.camera,cameras)+labLink()+
       select('replayCamera','Replay camera',s.replayCamera,replayCameras)+
+      toggle('broadcast',s.broadcast,'Live matchup graphic')+
       select('graphics','Graphics',s.graphics,graphicsModes)+
       desc('Detail adds finer shading and softer shadows. Auto adapts before release. Performance uses simpler lighting and cached poses.')+
       select('park','Ballpark',s.park,parkModes)+
       select('lights','Stadium lights',s.lights,lightModes)+
       select('weather','Weather',s.weather,weatherModes)+'<p class="note park-note"></p>'+
+      link('flyover',icon('focus')+' Stadium flyover')+
       (this.p.tracked||this.p.season?'':select('hand','Pitching hand',this.p.hand,hands))+
       strategyLink()+
       select('windup','Windup to release',s.windup,[[1,'1.0 s'],[1.6,'1.6 s'],[2,'2.0 s'],[2.5,'2.5 s']])+
@@ -474,6 +488,8 @@ export class Panels {
       range('batMph',s.batMph,'Bat speed',' mph',45,90)+
       range('volume',s.volume,'Volume','%',0,100)+
       toggle('umpire',s.umpire,'Umpire voice')+
+      toggle('announcements',s.announcements,'Stadium announcer')+
+      toggle('crowd',s.crowd,'Crowd sounds')+
       [['auto','Auto pitch every 3.5 seconds'],['tips','Pitch recognition tips'],['vibration','Controller vibration'],['bat','Show hitter and bat'],['gloves','Gloves in first person'],['zone','Strike zone'],['aim','Aim reticle'],['trail','Ball trail · Standard cameras'],['calibratedTrail','Pitch trail · Calibrated camera'],['fadeGuides','Fade guides during pitches']].map(([k,l])=>toggle(k,s[k],l)).join('')+
       link('tune',icon('sliders')+' Pitch settings')+link('roster',icon('shirt')+' Pitcher profiles')+link('guide',icon('book')+' Pitch recognition tips')+
       audioCredits
@@ -581,6 +597,7 @@ export class Panels {
       (compare?tunnelMarkup(previous,p,this.pair):'')+
       desc(pitchCue(p,r))+
       (r.fair?select('replayCamera','Replay camera',this.p.settings.replayCamera,replayCameras):'')+
+      (r.contact?highlightButtons(this.canRecord?.()):'')+
       action('replay',r.contact&&!r.fair?'Replay foul · ¼ speed off the bat':'Replay with slow-motion contact','primary')+
       (this.canRecord?.()?action('save','Record replay & save video'):'')+
       link('guide',icon('book')+' Read the '+pitchNames[p.id])+
@@ -593,6 +610,7 @@ export class Panels {
       ['Blind Mix','B / ○','B'],['Pitch strategy','X / □ → A / ×','Q'],['Pitch settings','X / □','P'],['Session stats','Y / △','T'],['Pitch history','—','H'],['Last pitch review','—','V'],['Center aim','—','X'],
       ['Pitcher profiles','D-pad ↑','R'],['Pitch guide','D-pad ↓','G'],['Change pitch','LB / RB','[ / ]'],
       ['Batter’s box','Click left stick','J'],['Pitch lab','Click right stick','K'],
+      ['Locker room','Settings','L'],['Last contact highlight','Pitch review','I'],
       ['Five-swing drill','Pitch review','5'],['Exit drill','B / ○','Esc'],
       ['Situational play','Stats','9'],['Exit situation','B / ○','Esc'],
       ['Major Moments','Stats → Situational play','7'],
@@ -611,6 +629,11 @@ export class Panels {
     if(!key)return
     if(this.box)return this.box.update({[key]:el.value})
     const p=this.p
+    if(Object.hasOwn(playerChoices,key)){
+      if(playerChoices[key].includes(el.value))p.settings[key]=el.value
+      previewHitter(this.el,p.settings,this.contactPose)
+      return this.refresh()
+    }
     const v=Object.hasOwn(presentation,key)||['hand','size','batter','mode','camera','delivery','calling','fatigue','graphics','lights'].includes(key)?el.value:Number(el.value)
     if(key in p.settings) p.settings[key]=v
     else if(key in p)p[key]=v
@@ -643,6 +666,22 @@ export class Panels {
     if(!el||el.getAttribute('aria-disabled')==='true')return
     const {action:a,toggle,pitch,profile,review,track}=el.dataset
     const p=this.p
+    if(a==='flyover')return this.flyover()
+    if(a==='resetKit'){
+      Object.assign(p.settings,playerDefaults)
+      for(const [key,value] of Object.entries(playerDefaults))this.el.querySelector('[data-key='+key+']').value=value
+      this.refresh()
+      return previewHitter(this.el,p.settings,this.contactPose)
+    }
+    if(a==='hitPose'||a==='readyPose'){
+      this.contactPose=a==='hitPose'
+      return previewHitter(this.el,p.settings,this.contactPose)
+    }
+    if(a==='highlight'||a==='saveHighlight'){
+      const record=this.view==='scorebook'?this.situation.records.findLast(r=>r.result.contact):this.s.records[this.index]
+      this.close()
+      return this.replay(record,a==='saveHighlight',true)
+    }
     if(a==='resumeDrill')return this.close()
     if(a==='playMoment'||a==='resumeMoment'){
       this.close()
@@ -741,6 +780,7 @@ export class Panels {
   }
   input(code){
     this.padMode=true
+    if(this.box&&code===8)return this.show('locker')
     if(this.box)return this.box.pad(code)
     if(this.view==='guide'){
       if(code===1&&this.guideFromReview)return this.show('record')

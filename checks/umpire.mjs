@@ -15,11 +15,12 @@ try {
   await page.addInitScript(()=>{
     localStorage.setItem('batterbox.options',JSON.stringify({windup:1}))
     const samples=new WeakMap()
-    window.decoded={voice:0,impact:0}
+    window.decoded={voice:0,impact:0,stadium:0}
     const decode=AudioContext.prototype.decodeAudioData
     AudioContext.prototype.decodeAudioData=async function(bytes){
-      const type=String.fromCharCode(...new Uint8Array(bytes,0,4))==='RIFF'?'impact':'voice'
+      const wav=String.fromCharCode(...new Uint8Array(bytes,0,4))==='RIFF'
       const audio=await decode.call(this,bytes)
+      const type=wav?'impact':audio.duration>10?'stadium':'voice'
       samples.set(audio,type)
       window.decoded[type]++
       return audio
@@ -51,7 +52,7 @@ try {
     await page.keyboard.press('Escape')
   }
   await take('Count 0–1',1)
-  assert.deepEqual(await page.evaluate(()=>window.decoded),{voice:4,impact:7})
+  assert.deepEqual(await page.evaluate(()=>window.decoded),{voice:4,impact:7,stadium:2})
   await voice(false)
   await take('Count 0–2',1)
   assert.equal(await page.evaluate(()=>window.impacts.length),2)

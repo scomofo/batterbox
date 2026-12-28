@@ -1,3 +1,4 @@
+import { samePlayer,playerDefaults } from './playerStyle.js'
 import { grip,wood } from './batProfile.js'
 import { Mesh,stride,basis,pt,sub,unit,add } from './mesh.js'
 import { sculptHead } from './sculptHead.js'
@@ -43,7 +44,7 @@ function sculptBat(m,p){
   }
   lathe(grip,'#211e21','rubber')
   m.barrelStart=m.elements
-  lathe(wood,'#e6a769','wood')
+  lathe(wood,p.style.finish.wood,'wood')
   m.barrelCount=m.elements-m.barrelStart
   m.tube(add(knob,axis,8.18),add(knob,axis,8.46),.526,.526,'#bb9d69','metal',14)
 }
@@ -89,10 +90,10 @@ function texture(gl,i){
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE)
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE)
 }
-export const playerMaps=()=>[jerseyMap(),brand()]
+export const playerMaps=number=>[jerseyMap(number),brand()]
 let slowFrames=0
 export const slowRenderer=()=>slowFrames>=6
-export function makeRenderer(gl,maps=playerMaps()){
+export function makeRenderer(gl,maps=playerMaps(),number=playerDefaults.jerseyNumber){
   const m=new Mesh()
   // Multisampling already covers narrow edges. Keep a little extra
   // resolution for lettering, or supersample more if MSAA is unavailable.
@@ -103,6 +104,14 @@ export function makeRenderer(gl,maps=playerMaps()){
   const shadow=program(gl,depthVertex,depthFragment,['side','sunPass','night'])
   gl.useProgram(surface.handle)
   const anisotropic=gl.getExtension('EXT_texture_filter_anisotropic')
+  function upload(map){
+    // Filter translucent stitching in premultiplied space. ImageBitmaps
+    // supplied to a worker are premultiplied at creation by default.
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true)
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,map)
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false)
+    gl.generateMipmap(gl.TEXTURE_2D)
+  }
   for(const [index,name,map] of [[0,'jersey',maps[0]],[1,'barrel',maps[1]]]){
     texture(gl,index)
     // Filter inside each mip level too. Nearest texels make thin
@@ -111,12 +120,7 @@ export function makeRenderer(gl,maps=playerMaps()){
     // Keep the narrow strokes legible when the back is nearly edge-on.
     if(anisotropic)gl.texParameterf(gl.TEXTURE_2D,anisotropic.TEXTURE_MAX_ANISOTROPY_EXT,
       Math.min(4,gl.getParameter(anisotropic.MAX_TEXTURE_MAX_ANISOTROPY_EXT)))
-    // Filter translucent stitching in premultiplied space. ImageBitmaps
-    // supplied to a worker are premultiplied at creation by default.
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true)
-    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,map)
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false)
-    gl.generateMipmap(gl.TEXTURE_2D)
+    upload(map)
     gl.uniform1i(surface[name],index)
   }
   // Keep the material detail mipmapped. At game distance the entire
@@ -169,10 +173,11 @@ export function makeRenderer(gl,maps=playerMaps()){
   // The main WebGL canvas preserves its last draw. While a slow worker
   // starts, reuse only a planted stance from the same batter's box.
   // The destination context already applies the current camera scale.
-  draw.stance=(c,{batter,boxIn,boxUp,lights,stance='Balanced'})=>{
+  draw.stance=(c,settings)=>{
+    const {batter,boxIn,boxUp,lights,stance='Balanced'}=settings
     if(!last||last.night!==(lights==='Floodlights')||gl.isContextLost())return false
     const p=last.pose
-    return p.tau===-.12&&!p.lift&&!p.stride&&p.mirror===(batter==='L')&&
+    return samePlayer(p.style,settings)&&p.tau===-.12&&!p.lift&&!p.stride&&p.mirror===(batter==='L')&&
       p.boxIn===boxIn&&p.boxUp===boxUp&&p.stance===stance&&composite(c,last)
   }
   function draw(c,p,scale,previous){
@@ -183,8 +188,16 @@ export function makeRenderer(gl,maps=playerMaps()){
     const detail=!!p.detail&&!p.fast
     if(last&&last.detail===detail&&night===last.night&&side===last.side&&scale===last.scale&&p.tau===.51&&last.pose.tau===.51&&
       Math.hypot(p.look-last.pose.look,p.tilt-last.pose.tilt)*scale<.065&&
-      p.head.y===last.pose.head.y&&p.boxIn===last.pose.boxIn&&p.boxUp===last.pose.boxUp)return composite(c,last)
+      p.head.y===last.pose.head.y&&samePlayer(last.pose.style,p.style)&&p.boxIn===last.pose.boxIn&&p.boxUp===last.pose.boxUp)return composite(c,last)
     const start=performance.now()
+    if(number!==p.style.jerseyNumber){
+      // Reuse the texture object. A personalized number is painted once
+      // per selection, never per stride or per sampled replay frame.
+      gl.activeTexture(gl.TEXTURE0)
+      upload(jerseyMap(p.style.jerseyNumber))
+      number=p.style.jerseyNumber
+      gl.activeTexture(gl.TEXTURE2)
+    }
     buildPlayer(m,p)
     // Supersample cloth and lettering as well as the silhouette. Drop
     // back to a smaller layer on browsers doing the rendering in software.
@@ -275,8 +288,9 @@ export function drawPlayer3d(c,p,scale,previous){
     const gl=layer.getContext('webgl2',{alpha:true,antialias:true,depth:true,stencil:false,preserveDrawingBuffer:true})
     if(gl){
       layer.addEventListener('webglcontextlost',e=>e.preventDefault())
+      const number=p.style.jerseyNumber
       const init=()=>{
-        try{render=makeRenderer(gl)}
+        try{render=makeRenderer(gl,playerMaps(number),number)}
         catch(error){render=null;console.warn('Using the canvas hitter',error)}
       }
       layer.addEventListener('webglcontextrestored',init)

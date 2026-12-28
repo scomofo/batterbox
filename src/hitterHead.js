@@ -16,24 +16,24 @@ function oval(c,x,y,rx,ry,fill,a=0){
   c.fillStyle=fill
   c.fill()
 }
-function tint(g,stops){
-  for(const [t,color] of stops)g.addColorStop(t,color)
+function tint(g,stops,filter){
+  for(const [t,color] of stops)g.addColorStop(t,filter?filter(color):color)
   return g
 }
 
-function face(c,f,s){
+function face(c,f,s,tone){
   // The near cheek occludes the profile as the chin turns away.
   c.save()
   c.translate(28*s,0)
   c.scale(Math.max(.01,f),.63+.37*f)
   const skin=tint(c.createRadialGradient(26,10,1,26,10,42),
-    [[0,'#bd7243'],[.27,'#885039'],[.58,'#572c28'],[1,'#251421']])
+    [[0,'#bd7243'],[.27,'#885039'],[.58,'#572c28'],[1,'#251421']],tone)
   draw(c,'M-23 -8L32 -20Q38 -14 35 -5L34 -1L40 8Q41 11 35 11L35 14L36 16L34 18L35 20L34 23Q37 31 31 34Q24 37 11 32L-13 22Z',skin,'#221422',1)
-  draw(c,'M32 1L39 8L34 9L29 7Z','#d78e52')
+  draw(c,'M32 1L39 8L34 9L29 7Z',tone('#d78e52'))
   draw(c,'M27 9Q31 7 36 11L30 11Z','#331523')
   draw(c,'M28 16Q31 14 36 16L34 18L28 18Z','#6c3430')
   draw(c,'M24 17L35 17L31 19Z','#2a111b')
-  draw(c,'M31 19L35 18L33 21L30 21Z','#bc6e51')
+  draw(c,'M31 19L35 18L33 21L30 21Z',tone('#bc6e51'))
   draw(c,'M-6 5Q7 6 9 17Q14 27 28 25L34 24Q36 35 29 36Q22 38 7 32L-12 25Z','#17111bd9')
   draw(c,'M13 -5Q23 -13 34 -7L35 1L24 7L12 2Z','#30171faa')
   draw(c,'M14 -5Q24 -11 34 -7L35 -3Q30 -6 14 -5Z','#120e17')
@@ -44,25 +44,26 @@ function face(c,f,s){
   c.restore()
 }
 
-function ear(c,x,f){
+function ear(c,x,f,tone){
   c.save()
   c.translate(x,2.8)
   c.scale(.35+.65*f,1)
   const skin=tint(c.createRadialGradient(-1,6,0,0,9,13),
-    [[0,'#27121a'],[.45,'#5f3226'],[.66,'#ad6241'],[1,'#482626']])
+    [[0,'#27121a'],[.45,'#5f3226'],[.66,'#ad6241'],[1,'#482626']],tone)
   draw(c,'M-8 2Q-7 -4 0 -4Q8 -5 9 4Q9 10 7 15Q4 23 -2 17Q-10 9 -8 2Z',skin,'#2d1518',1.3)
-  draw(c,'M-5 1Q1 -6 6 2Q8 7 6 11M2 17Q-3 14 -4 10',null,'#bd7450',1.4)
+  draw(c,'M-5 1Q1 -6 6 2Q8 7 6 11M2 17Q-3 14 -4 10',null,tone('#bd7450'),1.4)
   draw(c,'M1 14Q-8 4 0 2Q5 1 4 7Q1 7 1 10Z','#482021','#94513a',1)
   c.restore()
 }
 
-function shell(c,f,s,mirror,night,tilt){
+function shell(c,f,s,mirror,night,tilt,style){
+  const {helmet,accent,strap}=style.kit
   const width=39+4*f
   // A curved bill recedes behind the crown instead of reversing its slope.
   c.save()
   c.scale(f+.24*s,1)
   draw(c,'M21 -21Q51 -22 71 -12L73 -9Q54 -10 28 -9Z','#060e1c')
-  draw(c,'M23 -22Q47 -25 70 -15L74 -11Q52 -15 24 -13Z','#1c3159','#132549',1)
+  draw(c,'M23 -22Q47 -25 70 -15L74 -11Q52 -15 24 -13Z',style.gear==='Royal'?'#1c3159':helmet,strap,1)
   draw(c,'M58 -14L74 -11L72 -9L58 -13Z','#be4245')
   draw(c,'M28 -23Q55 -23 70 -14Q52 -19 26 -21Z','#94acd1')
   c.restore()
@@ -71,6 +72,8 @@ function shell(c,f,s,mirror,night,tilt){
   const edge=new Path2D('M-42 3C-52 -34 -23 -58 9 -52Q41 -48 43 -16L42 -12Q32 -11 26 -6L16 1L9 12Q-7 19 -36 16Q-42 15 -42 3Z')
   const key=mirror?1:-1
   const enamel=tint(c.createRadialGradient(21*key,-41,1,19*key,-42,66),
+    style.gear!=='Royal'?
+      [[0,night?'#b4d7ff':'#ffe1c6'],[.21,accent],[.46,helmet],[.67,strap],[.87,'#131828'],[1,'#040818']]:
     [[0,night?'#6da8f1':'#9faad0'],[.18,'#355a9b'],[.43,'#192e5d'],[.61,'#233971'],[.74,'#122147'],[.89,'#0b1633'],[1,'#040818']])
   draw(c,edge,enamel,'#070e20',1.5)
   c.clip(edge)
@@ -124,14 +127,14 @@ function shell(c,f,s,mirror,night,tilt){
     c.font='900 14px Barlow, sans-serif'
     c.fillStyle='#d4dbe7'
     c.textAlign='center'
-    c.fillText('24',0,0)
+    c.fillText(style.jerseyNumber,0,0)
     draw(c,'M-7 3H7V8H-7Z','#afb6cf')
     draw(c,'M-6 4H0V7H-6Z','#3664b5')
     draw(c,'M1 4H6V7H1Z','#d55142')
     c.restore()
   }
   c.restore()
-  ear(c,28*s-1,f)
+  ear(c,28*s-1,f,style.skin.tint)
 }
 
 export function head(c,p){
@@ -147,7 +150,7 @@ export function head(c,p){
   c.save()
   c.translate(x,y)
   const n=new Path2D(`M${-x-25} ${7-y} Q-22 -17 -30 2 Q-15 14 6 13L26 6 Q21 -15 ${-x+19} ${7-y}Z`)
-  draw(c,n,tint(c.createLinearGradient(-28,0,19,-4),[[0,'#e59b63'],[.11,'#9d5436'],[.46,'#522b2a'],[1,'#201428']]))
+  draw(c,n,tint(c.createLinearGradient(-28,0,19,-4),[[0,'#e59b63'],[.11,'#9d5436'],[.46,'#522b2a'],[1,'#201428']],p.style.skin.tint))
   draw(c,'M-30 -4C-20 6 8 12 25 -2L32 10Q10 26 -35 8Z','#0b1b42')
   draw(c,'M-30 3Q-7 14 22 6Q-4 14 -30 6Z','#5975a2')
   c.restore()
@@ -158,7 +161,7 @@ export function head(c,p){
   oval(c,-2*f,3,34,26,'#20161e')
   draw(c,'M-35 -7Q-39 7 -32 24L-27 23L-22 28L-17 27L-13 30L9 30L21 24L28 20L33 -4Z','#120f1a')
   for(let i=0;i<12;i++)oval(c,-29+i*4.7,18+6*Math.sin(Math.PI*i/11),4,3+(i%3),'#21181b')
-  face(c,f,s)
-  shell(c,f,s,mirror,p.night,tilt)
+  face(c,f,s,p.style.skin.tint)
+  shell(c,f,s,mirror,p.night,tilt,p.style)
   c.restore()
 }

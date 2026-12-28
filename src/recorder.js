@@ -202,10 +202,17 @@ export class PitchRecorder {
     c.translate(x,y)
     c.drawImage(park,start,0,w,park.height,0,0,w,park.height)
     this.lighting.recordLayer?.(c,w,park.height,w/park.height<.95,pan*w)
-    wordmark(c,w,park.height)
+    if (!game.highlight) wordmark(c,w,park.height)
     c.drawImage(field,0,0,w,park.height)
     c.restore()
-    if (game.result && !impact && showScore) {
+    if (game.highlight && showScore && clip.hasAudio && this.audio.audible) {
+      c.save()
+      c.textAlign='center'
+      c.fillStyle='white'
+      c.font='500 '+Math.max(10,Math.round(width*.012))+'px Inter, sans-serif'
+      c.fillText(soundCredit(game),width/2,height*.96,width*.95)
+      c.restore()
+    } else if (!game.highlight && game.result && !impact && showScore) {
       clip.board ??= scoreboard(game.pitch, game.result, game.record, clip.hasAudio && this.audio.audible && soundCredit(game))
       const size = Math.min(width * 0.94, height * 0.9)
       const h = size * clip.board.height / clip.board.width

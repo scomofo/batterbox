@@ -86,10 +86,11 @@ function jerseySleeve(m,shoulder,upper,inside,side,lead,pose){
   const time=pose.tau+(lead?.018:0)
   const lag=ease((time+.1)/.109)-1.44*ease((time-.009)/.107)+.44*ease((time-.116)/.163)
   const drift=add(pt(.33*lag*Math.sin(pose.turn),.18,-.33*lag*Math.cos(pose.turn)),upper,-.27*lag)
+  const girth=1+pose.style.mass
   for(const {cols,rows,at,color,wrap} of sleeves[+lead]){
     m.grid(cols,rows,(u,v)=>{
       const rest=at(u,v)
-      const p=add(add(add(shoulder,upper,rest.x),inside,rest.y),side,rest.z)
+      const p=add(add(add(shoulder,upper,rest.x),inside,rest.y*girth),side,rest.z*girth)
       p.y+=rest.flatten*Math.max(0,shoulder.y-p.y)
       const q=lerp(p,pose.world.chest,rest.blend)
       q.x+=rest.loose*drift.x
@@ -144,7 +145,7 @@ const profile=sections.map(([t,r,s],row)=>{
 // Roll one connected mesh through the joint. Each longitudinal line
 // takes a different route. The olecranon travels the full outside arc,
 // and the inside follows a tighter fillet tangent to both muscle bellies.
-function limb(m,elbow,upper,fore,side,lead,palm){
+function limb(m,elbow,upper,fore,side,lead,palm,style){
   const angle=Math.acos(Math.max(-1,Math.min(1,dot(upper,fore))))
   const inside=cross(side,upper)
   const tan=Math.tan(angle*.5)
@@ -170,7 +171,8 @@ function limb(m,elbow,upper,fore,side,lead,palm){
     const {axis,inward}=planes[row]
     const {t,r,s,turn,roll,k,shadow,points,twist}=profile[row]
     const {shape,fold,radial,bone,shade,bulge,dark}=points[index]
-    const growth=shape+bulge*flex+(lead?fold:0)+.069*twist*(1-2*(x*inwardPalm+y*sidePalm)**2)
+    const bulk=style.mass*(1-ease((t-4)/6))*(.67+.33*k)
+    const growth=shape+bulk+bulge*flex+(lead?fold:0)+.069*twist*(1-2*(x*inwardPalm+y*sidePalm)**2)
     // Rejoin each straight segment gradually. This keeps flexion from
     // stretching the cuff past the wrist or shortening the upper arm.
     const along=t+(t>0?-1:1)*offset*tan*k
@@ -183,7 +185,7 @@ function limb(m,elbow,upper,fore,side,lead,palm){
   }
   const base=m.count
   m.grid(28,planes.length-1,(u,v)=>section(Math.round(u*28),Math.round(v*(planes.length-1))),
-    lead?navy:'#ae6844',lead?'cloth':'skin')
+    lead?navy:style.skin.color,lead?'cloth':'skin')
   if(!lead)tintArm(m,base,profile)
   if(lead){
     // Padded guard with two molded panels, a rolled binding, and straps
@@ -201,7 +203,7 @@ function limb(m,elbow,upper,fore,side,lead,palm){
         out.tint=.89+.1*ease((1-edge)*3)
         return out
       }
-      m.grid(16,end-start,(u,v)=>onShell(Math.round(u*16),Math.round(v*(end-start)),.15),'#213b70','leather',false)
+      m.grid(16,end-start,(u,v)=>onShell(Math.round(u*16),Math.round(v*(end-start)),.15),style.kit.guard,'leather',false)
       const border=[]
       for(let i=0;i<=16;i++)border.push(onShell(i,0,.17))
       for(let j=1;j<=end-start;j++)border.push(onShell(16,j,.17))
@@ -268,7 +270,7 @@ const fingerShapes=fingertips.map(([along,r],i)=>{
   },false)
   return {finger,piping}
 })
-function fingers(m,center,b,palm,across,sign){
+function fingers(m,center,b,palm,across,sign,royal){
   function grip(p){
     const q=add(add(add(center,b,p.x),palm,p.y),across,sign*p.z)
     q.tint=p.tint
@@ -290,7 +292,7 @@ const back=[
   [.83,1.67,1.08],[.94,1.68,1.01],[1.06,1.6,.76],[1.18,1.47,.38],
   [1.21,1.22,.16]
 ]
-function backhand(m,joint,wrist,b,palm,across,sense){
+function backhand(m,joint,wrist,b,palm,across,sense,{accent:royal,strap:midnight}){
   const bridge=sub(joint,wrist),axis=unit(bridge)
   const out=unit(cross(axis,b)),width=cross(out,axis)
   function panel(a,i,raise=0){
@@ -328,8 +330,9 @@ function glove(m,p,lead,b,fore){
   const palm=lead?p.leadPalm:p.trailPalm
   const across=cross(b,palm)
   const joint=add(center,palm,.94)
-  backhand(m,joint,wrist,b,palm,across,sense)
-  fingers(m,center,b,palm,across,sense)
+  const {accent:royal,strap:midnight}=p.style.kit
+  backhand(m,joint,wrist,b,palm,across,sense,p.style.kit)
+  fingers(m,center,b,palm,across,sense,royal)
   const plate=add(center,palm,1.63)
   m.ball(plate,1.51,.26,.95,midnight,'leather',[b,palm,across],10)
   m.ball(add(plate,palm,.13),1.39,.19,.73,white,'leather',[b,palm,across],10)
@@ -375,7 +378,7 @@ export function sculptArms(m,p){
     const upper=unit(sub(elbow,shoulder)),fore=unit(sub(wrist,elbow))
     const side=unit(cross(upper,fore))
     const inside=cross(side,upper)
-    limb(m,elbow,upper,fore,side,lead,lead?p.leadPalm:p.trailPalm)
+    limb(m,elbow,upper,fore,side,lead,lead?p.leadPalm:p.trailPalm,p.style)
     jerseySleeve(m,shoulder,upper,inside,side,lead,p)
     glove(m,p,lead,batAxis,fore)
   }

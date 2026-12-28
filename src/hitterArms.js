@@ -5,7 +5,6 @@ import { fold,contactShade } from './canvasCloth.js'
 // so the sleeve, cuff and glove never inherit the barrel's rotation.
 const jersey=['#ffd8a1','#6a8aca','#294d9a','#173576','#0e2658','#091332']
 const knit=['#ffc378','#586fa1','#243f7c','#102962','#0a1b42','#060d23']
-const skin=['#ffd092','#df9466','#ab6042','#884631','#532623','#311a1f']
 const leather=['#ffdbac','#fff5df','#f1f5ff','#c8d4e5','#8391ad','#29344e']
 const navy='#091632'
 const bone='#f7f5ea'
@@ -47,7 +46,7 @@ function cylinder(c,r,palette,light){
   return g
 }
 
-function along(c,a,b,mirror,fn,bare=false){
+function along(c,a,b,mirror,fn,bare,style){
   const dx=b.x-a.x,dy=b.y-a.y
   const scale=(a.k+b.k)*.5
   const length=Math.hypot(dx,dy)
@@ -56,19 +55,19 @@ function along(c,a,b,mirror,fn,bare=false){
   c.save()
   c.translate(a.x,a.y)
   c.rotate(angle)
-  c.scale(scale,scale)
-  fn(c,Math.max(.04,length/scale),light,bare)
+  c.scale(scale,scale*(fn===strap?1:1+style.mass))
+  fn(c,Math.max(.04,length/scale),light,bare,style)
   c.restore()
 }
 
-function upper(c,h,l,bare){
+function upper(c,h,l,bare,style){
   const tube=new Path2D()
   tube.moveTo(0,-2.21)
   tube.bezierCurveTo(h*.25,-2.62,h*.64,-2.68,h,-1.84)
   tube.bezierCurveTo(h+2.41,-1.54,h+2.41,1.65,h,1.89)
   tube.bezierCurveTo(h*.63,2.52,h*.33,2.47,0,2.22)
   tube.closePath()
-  fill(c,tube,cylinder(c,2.36,bare?skin:knit,l),'#081b4050')
+  fill(c,tube,cylinder(c,2.36,bare?style.skin.ramp:knit,l),'#081b4050')
   c.save()
   c.clip(tube)
   contactShade(c,h*.48,.25,Math.max(h*.43,2.7),3.55,-.08,bare?.75:.82)
@@ -122,14 +121,14 @@ function shortSleeve(c,h,l,bare){
   c.restore()
 }
 
-function forearm(c,h,l,bare){
+function forearm(c,h,l,bare,style){
   const limb=new Path2D()
   limb.moveTo(0,-1.83)
   limb.bezierCurveTo(.28*h,-2.92,.51*h,-1.77,h,-1.22)
   limb.bezierCurveTo(h+1.59,-1.07,h+1.53,1.08,h,1.23)
   limb.bezierCurveTo(.69*h,1.42,.31*h,2.66,0,1.89)
   limb.bezierCurveTo(-2.43,1.35,-2.43,-1.46,0,-1.83)
-  fill(c,limb,cylinder(c,2.05,bare?skin:knit,l))
+  fill(c,limb,cylinder(c,2.05,bare?style.skin.ramp:knit,l))
   c.save()
   c.clip(limb)
   fade(c,h*.28,-.96*l,3.07,'#b6d5ff32')
@@ -159,7 +158,7 @@ function forearm(c,h,l,bare){
   c.scale(h/11,1)
   // The lead forearm carries a contoured guard over a compression layer.
   contactShade(c,2.8,1.72,3.74,1.19,0,.62)
-  fill(c,'M-1.31 -1.78Q.69 -2.44 2.98 -2L4.64 -1.48Q5.59 .21 4.54 1.38Q1.66 2.25 -.36 1.73Q-2.21 .31 -1.31 -1.78Z',cylinder(c,2.3,jersey,l),navy,.14)
+  fill(c,'M-1.31 -1.78Q.69 -2.44 2.98 -2L4.64 -1.48Q5.59 .21 4.54 1.38Q1.66 2.25 -.36 1.73Q-2.21 .31 -1.31 -1.78Z',style.gear==='Royal'?cylinder(c,2.3,jersey,l):style.kit.guard,navy,.14)
   fill(c,'M.48 -2.18Q1.32 -.26 .43 1.9M3.87 -1.89Q4.64 -.21 3.91 1.72',null,'#06132ae3',.39)
   fill(c,'M.73 -1.92Q.84 -.92 .89 -.48M3.94 -1.64Q4.13 -1.08 4.17 -.54',null,'#789bd69f',.09)
   fill(c,'M-.84 -.81L-.08 -.03L-.91 .99M1.47 -.98L3.42 -.63',null,bone,.17)
@@ -175,22 +174,22 @@ export function arm(c,p,lead){
   const wrist=lead?p.leadWrist:p.trailWrist
   c.save()
   c.lineJoin=c.lineCap='round'
-  along(c,shoulder,elbow,p.mirror,upper,!lead)
-  const fore=()=>along(c,elbow,wrist,p.mirror,forearm,!lead)
+  along(c,shoulder,elbow,p.mirror,upper,!lead,p.style)
+  const fore=()=>along(c,elbow,wrist,p.mirror,forearm,!lead,p.style)
   const sleeve=()=>{
     // Ease the upper edge of the sleeve into the jersey yoke.
     const cap={x:shoulder.x+.18*(p.chest.x-shoulder.x),y:shoulder.y+.32,k:shoulder.k}
-    along(c,cap,elbow,p.mirror,shortSleeve,!lead)
+    along(c,cap,elbow,p.mirror,shortSleeve,!lead,p.style)
   }
   if(wrist.z>elbow.z){fore();sleeve()}
   else {sleeve();fore()}
   c.restore()
 }
 
-function strap(c,h,l){
+function strap(c,h,l,bare,style){
   c.translate(h,0)
   fill(c,'M-1.68 -1.34 Q-1 -1.68 .58 -1.54 L1.2 -.36 L.6 1.51 Q-.51 1.67 -1.78 1.44 Q-1.41 .24 -1.68 -1.34Z',cylinder(c,1.52,leather,l),navy,.075)
-  fill(c,'M-1.41 -1.47 Q-1.03 -.05 -1.45 1.47 L-.18 1.53 Q.22 -.06 -.17 -1.58Z',cylinder(c,1.52,knit,l))
+  fill(c,'M-1.41 -1.47 Q-1.03 -.05 -1.45 1.47 L-.18 1.53 Q.22 -.06 -.17 -1.58Z',style.gear==='Royal'?cylinder(c,1.52,knit,l):style.kit.strap)
   fill(c,'M-1.21 -1.02 L-.43 -1.03 L-.17 .78 L-.97 .86Z',bone)
   fill(c,'M-1.02 -.72 L-.6 -.78 L-.37 .41 L-.8 .6Z',navy)
   fill(c,'M-1.32 -1.16 Q-1 -.14 -1.28 1.23',null,'#859cbd',.08)
@@ -202,7 +201,7 @@ export function hand(c,p,lead){
   const elbow=lead?p.leadElbow:p.trailElbow
   c.save()
   c.lineJoin=c.lineCap='round'
-  along(c,elbow,wrist,p.mirror,strap)
+  along(c,elbow,wrist,p.mirror,strap,false,p.style)
   // Keep the leather seated on the forearm. The knuckles close over
   // the center of the handle instead of rotating like a flat decal on it.
   const angle=Math.atan2(wrist.y-elbow.y,wrist.x-elbow.x)
@@ -241,7 +240,7 @@ export function hand(c,p,lead){
     c.restore()
   }
   fill(c,'M-1.37 -1.27 Q.06 -1.47 .55 -1.12 Q.85 -.53 .62 .21 L.35 1.52 Q-.44 1.75 -1.22 1.27 Q-.84 .21 -1.37 -1.27Z',white)
-  fill(c,'M-1.38 -.94 Q-.58 -1.36 .47 -1.09 Q-.38 -.92 -.91 -.63 L-.7 .47 L-.95 .19Z M-1.11 1.11 Q-.37 1.43 .38 .84 L.26 1.4 Q-.27 1.72 -1.24 1.34Z','#1e3563')
+  fill(c,'M-1.38 -.94 Q-.58 -1.36 .47 -1.09 Q-.38 -.92 -.91 -.63 L-.7 .47 L-.95 .19Z M-1.11 1.11 Q-.37 1.43 .38 .84 L.26 1.4 Q-.27 1.72 -1.24 1.34Z',p.style.kit.accent)
   fill(c,'M-1.1 -.5 Q-.32 -.45 .27 -.6 M-.89 .19 Q-.56 .17 .1 .07 M-.79 .83 Q-.42 .7 .17 .7',null,'#667392',.071)
   fill(c,'M-1 -.39Q-.39 -.23 .29 -.49M-.87 .29Q-.51 .32 .06 .17M-.71 .97Q-.29 .83 .15 .83',null,'#fffaf0c9',.115)
   fill(c,'M-.86 .16L-.21 -.11L.19 .02L-.21 .13L-.7 .36Z','#c53139')

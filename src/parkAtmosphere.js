@@ -1,7 +1,9 @@
+import { skyAndShade } from './parkSky.js'
 import { randomStream } from './harbor.js'
+import { parkNames } from './presentation.js'
 
-const teams={Classic:'BATTERBOX',Harbor:'HARBOR PARK',Toronto:'TORONTO'}
 const boards={
+  Canyon:[[702,266,268,84]],
   Classic:[[521,332,144,64],[1007,332,144,64]],
   Harbor:[[704,275,264,84]],
   Toronto:[[666,254,340,99]]
@@ -12,7 +14,7 @@ const boards={
 export function boardInfo(game,venue){
   const {scoreState:score,count,result,celebration,replay}=game
   const {balls=0,strikes=0,outs=0}=score??count??{}
-  const heading=score?.moment?'GAME 7   /   TORONTO':teams[venue]
+  const heading=score?.moment?'GAME 7   /   TORONTO':venue==='Classic'?'BATTERBOX':parkNames[venue].toUpperCase()
   const title=replay?'REPLAY':heading
   const line=balls+'–'+strikes+'   •   '+outs+' OUT'+(outs===1?'':'S')
   if(celebration||score?.status==='won'){
@@ -31,7 +33,7 @@ export function boardInfo(game,venue){
 
 function videoBoard(c,venue,lines){
   const palette={
-    Harbor:['#08424d','#72fadb','#fdd076'],Classic:['#073837','#adffb1','#ffe097'],Toronto:['#164e9c','#8bdaff','#ffffff']
+    Canyon:['#80332e','#ffc591','#ffeac7'],Harbor:['#08424d','#72fadb','#fdd076'],Classic:['#073837','#adffb1','#ffe097'],Toronto:['#164e9c','#8bdaff','#ffffff']
   }[venue]
   const [dark,light,accent]=palette
   for(const [x,y,w,h] of boards[venue]){
@@ -201,7 +203,7 @@ export class Atmosphere {
   set(venue,weather){
     this.venue=venue
     this.weather=weather
-    const height=weather==='Rain'?941:460
+    const height=weather==='Rain'?941:venue==='Toronto'?460:650
     if(this.canvas.height!==height){
       this.canvas.height=height
       this.canvas.style.height=(height/941*100)+'%'
@@ -210,6 +212,7 @@ export class Atmosphere {
     this.signature=null
     this.pitch=null
     this.hitAt=null
+    this.skyClock=null
     this.canvas.hidden=true
   }
   update(game,now,pan=0){
@@ -241,6 +244,12 @@ export class Atmosphere {
     const c=this.ctx
     c.clearRect(0,0,1672,this.canvas.height)
     const t=fast?0:now/1000
+    if(this.venue!=='Toronto'&&game.settings.graphics!=='Performance'&&!this.reduced.matches){
+      // Hold the existing shade on an Auto fallback instead of popping
+      // from a dark patch to bright sunshine at the start of a delivery.
+      if(!fast||this.skyClock==null)this.skyClock=now/1000
+      skyAndShade(c,this.skyClock,this.venue,this.weather,game.settings.lights==='Floodlights')
+    }
     const homer=onDrive&&game.resolved&&game.result?.bases===4
     const energy=cheer||homer?1:onDrive?.61:0
     c.globalAlpha=this.weather==='Clear'?.68:.42

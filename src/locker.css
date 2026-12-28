@@ -1,0 +1,29 @@
+#panel[data-view="locker"] { width:min(56rem,95vw) }
+.locker { display:grid; grid-template-columns:1fr 1fr; gap:1.55rem; padding-top:1.15rem }
+.locker-stage {
+  position:relative; display:grid; place-items:center; border:1px solid var(--line); border-radius:1rem;
+  overflow:hidden; isolation:isolate; min-height:24rem;
+  background:linear-gradient(155deg,#719ccc1c 0 32%,transparent 32% 67%,#abcfff0c 67%),
+    radial-gradient(ellipse at 50% 32%,#4674aa,#152d4a 64%,#081326);
+}
+.locker-stage:before { content:""; position:absolute; inset:70% 0 0; background:linear-gradient(#18324d44,#081728); border-top:1px solid #aaddff14 }
+.locker-number { position:absolute; bottom:20%; color:#c7e4ff1c; font:italic 900 17rem/1 Barlow; letter-spacing:-.05em; }
+.locker-stage canvas { object-fit:contain; pointer-events:none; height:92%; z-index:auto }
+.locker-pose { position:absolute; bottom:.8rem; display:flex; align-items:center; background:#081321de; border:1px solid var(--line); border-radius:5rem; padding:.23rem; }
+.locker-pose button { padding:.5rem .85rem; border-radius:5rem; font-size:.88rem; color:#bfcee2 }
+.locker-pose button[aria-pressed=true] { background:var(--accent); color:#0a131d }
+.locker-pose button:focus-visible { outline-color:white; outline-offset:1px }
+.locker-kit h3 { color:#abd3ff; margin:.15rem 0 .3rem; font-size:.81rem; text-transform:uppercase; letter-spacing:.14em }
+.locker-kit h3:not(:first-child) { margin-top:1.35rem }
+.locker-kit .row { gap:.4rem; padding:.72rem 0; }
+.locker-kit .row[style]::before { content:""; width:.82rem; height:.82rem; border-radius:50%; background:var(--sample); border:1px solid #ffffff50 }
+.locker-kit .note { margin-bottom:.15rem }
+#panel .panel-bottom [data-action="resetKit"] { margin:0; max-width:10rem }
+@media(max-width:710px) {
+  .locker { display:flex; flex-direction:column; gap:1.2rem; padding-top:.9rem }
+  .locker-stage { min-height:0; height:clamp(15rem,34dvh,21rem); flex:none }
+  .locker-number { font-size:11rem }
+  .locker-kit .row { font-size:.9rem }
+  .locker-pose { bottom:.3rem }
+  .locker-pose button { padding:.32rem .78rem; font-size:.8rem }
+}

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { RenderQuality } from '../src/renderQuality.js'
+import { fieldPixels, idleInterval, RenderQuality } from '../src/renderQuality.js'
 import { followFrame, followPlan } from '../src/followPlan.js'
 import { Practice } from '../src/practice.js'
 
@@ -31,6 +31,69 @@ test('Auto needs three consecutive smooth flights to restore detail',()=>{
   assert.equal(flight(16,33),false)
   assert.equal(q.start('Auto',0,true),false)
   assert.equal(flight(5,78),true)
+})
+
+test('Auto distinguishes steady 30 Hz from a sustained drop on a faster display',()=>{
+  const phone=new RenderQuality(),desktop=new RenderQuality()
+  for(let i=0;i<8;i++){
+    phone.sample(33.3)
+    desktop.sample(16.7)
+  }
+  for(let i=0;i<6;i++){
+    phone.sample(33.3)
+    desktop.sample(33.3)
+  }
+  assert.equal(phone.start('Auto'),false)
+  assert.equal(desktop.start('Auto'),true)
+  assert.equal(desktop.start('Detail'),false)
+})
+
+test('two slow flights trigger Auto at either practice speed without a single long gap',()=>{
+  for(const speed of [.5,1]){
+    const quality=new RenderQuality()
+    const flight={frames:10/speed-1,gapMs:48,speed}
+    quality.finish('Auto',flight,.42)
+    assert.equal(quality.start('Auto'),false)
+    quality.finish('Auto',flight,.42)
+    assert.equal(quality.start('Auto'),true)
+    for(let i=1;i<=3;i++){
+      quality.finish('Auto',{frames:20/speed-1,gapMs:28,speed},.42)
+      assert.equal(quality.start('Auto'),i<3)
+    }
+  }
+})
+
+test('high-density field buffers bound the pixel cost without changing the aspect ratio',()=>{
+  for(const [w,h] of [[390,844],[844,390],[1440,900],[2048,1536],[3840,2160],[7680,4320]]){
+    const high=fieldPixels(w,h,3,'Detail')
+    const auto=fieldPixels(w,h,3,'Auto')
+    const fast=fieldPixels(w,h,3,'Auto',true)
+    assert.deepEqual(fast,fieldPixels(w,h,3,'Performance'))
+    assert.deepEqual(high,fieldPixels(w,h,3,'Detail',true))
+    assert.ok(high.dpi>=auto.dpi&&auto.dpi>=fast.dpi)
+    for(const {width,height,dpi} of [high,auto,fast]){
+      assert.ok(Math.abs(width-w*dpi)<=.5&&Math.abs(height-h*dpi)<=.5)
+      assert.ok(Math.max(width,height)<=4096)
+      assert.ok(dpi<=2)
+      if(Math.max(w,h)<=4096)assert.ok(dpi>=1)
+    }
+  }
+  assert.equal(fieldPixels(390,844,3,'Performance').dpi,1.5)
+  assert.equal(fieldPixels(390,844,3,'Detail').dpi,2)
+  assert.equal(fieldPixels(1280,720,1,'Auto').dpi,1)
+})
+
+test('only the idle plate view can skip redundant redraws',()=>{
+  const g={settings:{graphics:'Performance'}}
+  assert.equal(idleInterval(g),32)
+  for(const state of [{pitch:{}},{result:{}},{live:true},{celebration:{}},
+      {settings:{previewWidth:320}},{settings:{graphics:'Detail'}}]){
+    assert.equal(idleInterval({...g,...state}),0)
+  }
+  const finish={...g,pitch:{},result:{},resolved:true,resetAt:4.2}
+  assert.equal(idleInterval({...finish,t:4.6}),0)
+  assert.equal(idleInterval({...finish,t:5.5,replay:true}),0)
+  assert.equal(idleInterval({...finish,t:5.5}),32)
 })
 
 test('saved graphics and light settings are validated independently',t=>{

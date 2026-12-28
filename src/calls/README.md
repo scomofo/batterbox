@@ -1,6 +1,8 @@
 # BatterBox audio credits
 
-The game embeds short edited recordings. The original works retain their licenses. Each audio file also carries its source and license in its metadata.
+The game embeds original stadium sound and short edited recordings for offline use. The stadium announcer in `park.mp3` and crowd reactions in `stands.mp3` were generated with OpenAI Sound. The game cues individual phrases and cheers as the play unfolds and adds stadium reflections.
+
+The following recordings retain their original licenses. Each of these files also carries its source and license in its metadata.
 
 | Files | Original recording | Creator | License |
 | --- | --- | --- | --- |

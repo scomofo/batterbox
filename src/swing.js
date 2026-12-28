@@ -1,3 +1,5 @@
+import { playerStyle } from './playerStyle.js'
+import { batterRoutine } from './prePitch.js'
 import { BALL_RADIUS } from './physics.js'
 import { recoilLag } from './barrelPath.js'
 import { crossingTime } from './box.js'
@@ -34,7 +36,7 @@ function angleAt(keys,t,component) {
 // The ball, barrel and strike-zone guide share one scale at contact.
 export const plateScale=view=>view.behind?view.scale:Math.min(view.h*.0205,view.w*.026)
 
-export function swingPose(view, game, now) {
+export function swingPose(view, game, now=0) {
   const {w,h,center,aimCenter=center,aimScale=view.scale}=view
   const {swing,settings,pitch,t,result}=game
   // The close-up camera travels with the hitter. The apparent size of
@@ -55,9 +57,14 @@ export function swingPose(view, game, now) {
   // The open setup rests the hands lower. The upright setup raises the
   // grip and eases the barrel away from the edge of the eye camera.
   const setup=(settings.stance==='Open'?1:settings.stance==='High hands'?-1:0)*(1-load)
-  const idleY=(portrait?h*.94:center.y+idleLength*.51)+(setup*.057-load*.036)*idleLength
-  const idleAngle=hand*(clamp((spread-w*.21)/length,.23,.35)+Math.sin(now*.0022)*.005-load*.085-.088*setup)
-  const ready={lens,x:idleX,y:idleY,a:idleAngle,len:idleLength,width:idleLength*.084,handScale:idleLength/(BAT*23)}
+  const style=playerStyle(settings)
+  const wait=1-smooth((t+.95)/.44)
+  const idle=style.routine!=='Classic'&&wait?batterRoutine(now/1000,wait,style.routine):null
+  const height=idle?.024*idle.drop+.034*idle.rock:0
+  const waggle=idle?.043*idle.waggle-.068*idle.tuck:Math.sin(now*.0022)*.005*wait
+  const idleY=(portrait?h*.94:center.y+idleLength*.51)+(setup*.057-load*.036+height)*idleLength
+  const idleAngle=hand*(clamp((spread-w*.21)/length,.23,.35)+waggle-load*.085-.088*setup)
+  const ready={style,lens,x:idleX,y:idleY,a:idleAngle,len:idleLength,width:idleLength*.084,handScale:idleLength/(BAT*23)}
   if(!swing)return ready
 
   const start=swing.time-.12
@@ -135,7 +142,7 @@ export function swingPose(view, game, now) {
   const width=2.77*sweet.units
   const facing=-(dz*CAMERA*scale+(x-center.x)*dx-(y-center.y)*dy)/
     Math.hypot(CAMERA*scale,x-center.x,y-center.y)
-  return {lens,x,y,a:Math.atan2(tip.x-x,y-tip.y),len,width,handScale:units/23,
+  return {style,lens,x,y,a:Math.atan2(tip.x-x,y-tip.y),len,width,handScale:units/23,
     hands:gripCenters.map(project),sweet,tip,facing,
     drive:v,depth:dz*BAT,turn:smooth((delta+.042)/.112),wristRoll:smooth((delta-.042)/.086)}
 }

@@ -356,7 +356,8 @@ function trouser(m,p,lead,waist){
     }
     const hem=clamp((d-19)/3)
     const muscle=kneeRelief(d-17.8,ca,sa,bend)
-    const ripple=muscle+crease+.089*Math.cos(5*a+d*.43+sign)+.063*Math.sin(3*a-.57*d)
+    const bulk=p.style.mass*3.7*clamp((16-d)/7)
+    const ripple=bulk+muscle+crease+.089*Math.cos(5*a+d*.43+sign)+.063*Math.sin(3*a-.57*d)
       +.11*hem*Math.sin(8*a+.75*d)+.085*slack*sa*ca
     const dy=r.shear*diagonal*(1-.28*rear*bend)+.16*hem*ca
     const q=r.frame((r.w+pad+ripple)*ca,dy,(r.h+pad+ripple)*sa-.15*hem)

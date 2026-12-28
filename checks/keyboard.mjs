@@ -27,7 +27,8 @@ try {
   }
   const tabTo = async selector => {
     const field = page.locator(selector)
-    for (let i = 0; i < 10; i++) {
+    const controls = await page.locator('#panel button, #panel select, #panel input, #panel a').count()
+    for (let i = 0; i <= controls; i++) {
       if (await field.evaluate(el => el.matches(':focus'))) return field
       await press('Tab')
     }
@@ -131,8 +132,17 @@ try {
   assert.equal(await text('#pitches'), '3')
   assert.equal(await text('#swings'), '2')
 
+  // A later miss must not prevent quick access to the last contact.
+  const before = await records()
+  await press('i')
+  await page.clock.fastForward(600)
+  assert.ok(await page.isVisible('#game.highlight'))
+  await press('Escape')
+  assert.ok(!(await page.isVisible('#game.highlight')))
+  assert.deepEqual(await records(), before)
+
   for (const [key, view] of Object.entries({ c: 'controls', r: 'roster',
-    g: 'guide', t: 'stats', h: 'log', v: 'record' })) {
+    g: 'guide', t: 'stats', h: 'log', v: 'record', l: 'locker' })) {
     await open(key, view)
     if (key === 'h') assert.equal(await page.locator('[data-review]').count(), 3)
     if (key === 'v') assert.match(await text('#panel h3'), /#3/)

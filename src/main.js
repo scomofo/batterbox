@@ -3,6 +3,9 @@ import { drawFollow } from './followFrames.js'
 import { RenderQuality } from './renderQuality.js'
 import { ParkLighting } from './parkLight.js'
 import { venueSettings } from './presentation.js'
+import { playerSettings } from './playerStyle.js'
+import { showFlyover,skipFlyover,flyoverActive } from './flyover.js'
+import { approach,departure,broadcast } from './broadcast.js'
 import { PitchTiming, SWING_LEAD, bannerTiming } from './pitchTiming.js'
 import { deliveryTime } from './delivery.js'
 import './style.css'
@@ -38,6 +41,7 @@ import './situationBoard.css'
 import './situationView.css'
 import './momentView.css'
 import './gameSevenHUD.css'
+import './broadcast.css'
 
 const practice=new Practice()
 const session=new Session()
@@ -73,6 +77,11 @@ const game={
 }
 const panels=new Panels(practice,session,refresh,clearPlay,setVolume)
 panels.replay=replayPitch
+panels.flyover=()=>{
+  audio.unlock()
+  audio.announce('welcome')
+  showFlyover(settings,lighting.current)
+}
 panels.startDrill=startDrill
 panels.startSituation=startSituation
 panels.lastMoment=loadMoment(settings)
@@ -98,6 +107,11 @@ const pad=new Controller({
   press:button=>{
     audio.unlock()
     input('pad')
+    if(flyoverActive())return skipFlyover()
+    if(game.highlight){
+      if(button===1)return cancelHighlight()
+      return
+    }
     if(activePanel()){ panels.input(button); return }
     if(game.celebration&&(button===0||button===1||button===7))return endCelebration()
     if(drill&&button===1)return exitDrill()
@@ -153,7 +167,9 @@ function notify(text,ms=2000){
   noticeTimer=setTimeout(()=>el.hidden=true,ms)
 }
 function setVolume(){
-  audio.setVolume(settings.volume/100)
+  audio.setParkMix(settings,situation?.state??session.count)
+  // Closing a highlight can refresh the HUD while the tab is still hidden.
+  audio.setVolume(document.hidden?0:settings.volume/100)
   const on=settings.volume>0
   $('#sound').innerHTML=icon(on?'sound':'mute')
   $('#sound').setAttribute('aria-label',on?'Mute':'Enable sound')
@@ -232,6 +248,7 @@ function setPhase(live) {
   root.classList.toggle('live',live)
   root.classList.remove('in-play')
   if(live){
+    game.wallCalled=false
     game.runPlay=null
     game.runTime=0
     game.flightTime=0
@@ -248,6 +265,9 @@ function setPhase(live) {
 function clearPlay({keepRetry=false}={}){
   if(!keepRetry)pendingPitch=null
   cancelAuto()
+  game.highlight=false
+  root.classList.remove('highlight')
+  audio.stopAnnouncement()
   replay=null
   game.settings=situation?.settings??drill?.settings??settings
   game.runPlay=null
@@ -333,6 +353,8 @@ function startSituation(id,resume=false){
   showCamera()
   prepareContact()
   displaySituation(situation)
+  audio.setParkMix(settings,situation.state)
+  if(!resume)audio.announce(major?'tenth':'ninth')
   if(situation.done)open('scorebook')
 }
 function exitSituation(){
@@ -452,6 +474,9 @@ function selectGraphics(){
 }
 function beginDelivery(pitch,retries){
   cancelAuto()
+  audio.setParkMix(settings,situation?.state??session.count)
+  if(!game.opened&&!situation&&!drill&&!retries&&(pitch.windup??settings.windup)>=1.6)audio.announce('play')
+  game.opened=true
   pendingPitch=replay=null
   const config=game.settings
   game.playbackSpeed=config.speed
@@ -460,6 +485,7 @@ function beginDelivery(pitch,retries){
   pitch.mode=config.mode
   pitch.camera=config.camera
   pitch.stance=config.stance
+  Object.assign(pitch,playerSettings(config))
   pitchTiming=new PitchTiming(pitch,config.speed,retries)
   pitch.display=pitchTiming.display
   selectGraphics()
@@ -467,7 +493,8 @@ function beginDelivery(pitch,retries){
   game.t=windupTime(-pitchDelay())
   if(config.mode==='Simple'||(lastInput==='pad'&&!pad.moving)) game.aim={x:0,y:0}
   released=false
-  releaseTime=performance.now()+pitchDelay()*1000
+  game.liveSince=performance.now()
+  game.releaseTime=releaseTime=game.liveSince+pitchDelay()*1000
   setPhase(true)
   $('#stopAuto').hidden=!config.auto
 }
@@ -496,16 +523,27 @@ function windupTime(dt){
 }
 function timeAt(now){
   const dt=(now-releaseTime)/1000
+  if(game.highlight&&dt>=0){
+    const {time,rate}=approach(dt,game.swing.impact?.time??impactTime(game.pitch))
+    game.playbackSpeed=rate
+    return time
+  }
   return dt<0?windupTime(dt):dt*game.playbackSpeed
 }
-function replayPitch(record,save){
+function replayPitch(record,save=false,highlight=false){
+  if(game.live||!record||highlight&&!record.result.contact)return
   cancelAuto()
   audio.unlock()
+  audio.stopAnnouncement()
+  game.highlight=highlight
+  root.classList.toggle('highlight',highlight)
+  $('#closeHighlight span').textContent=save?'Cancel recording':'Close'
   game.pitch=record.play?situationPitch(record.pitch):makePitch(record.pitch)
   if(record.play)updateBoard(record.play.before)
   game.fast=settings.graphics==='Performance'
-  game.settings={...(situation?.settings??settings),...boxPosition(record.pitch),mode:record.pitch.mode,batter:record.pitch.batter??settings.batter,
+  game.settings={...(situation?.settings??settings),...boxPosition(record.pitch),...playerSettings(record.pitch),mode:record.pitch.mode,batter:record.pitch.batter??settings.batter,
     camera:record.pitch.camera??settings.camera,stance:record.pitch.stance??'Balanced'}
+  if(highlight)Object.assign(game.settings,{camera:'Plate',zone:false,aim:false,bat:true})
   game.swing=record.swing
   game.aim=record.swing&&record.pitch.mode==='Hard'?{x:record.swing.x,y:record.swing.y}:{x:0,y:0}
   game.result=null
@@ -522,30 +560,43 @@ function replayPitch(record,save){
   $('#actionText').textContent=save?'Recording':'Replay · 0.5×'
   if(save&&!recorder.start()){
     notify('Recording unavailable in this browser')
+    $('#closeHighlight span').textContent='Close'
     $('#actionText').textContent='Replay'
   }
-  releaseTime=performance.now()+pitchDelay()*1000
+  releaseTime=performance.now()+(highlight?480:pitchDelay()*1000)
+}
+function cancelHighlight(){
+  if(!game.highlight)return
+  audio.stopPitch()
+  audio.stopAnnouncement()
+  recorder.cancel()
+  endReplay()
 }
 async function endReplay(){
   replayUntil=0
   replay=null
+  const highlight=game.highlight
+  const recording=recorder.active?recorder.finish():null
+  game.highlight=false
+  root.classList.remove('highlight')
   if(situation){
     clearPlay({keepRetry:true})
     showCamera()
     displaySituation(situation)
     open('scorebook')
-    return
+  }else{
+    if(highlight)clearPlay({keepRetry:true})
+    game.settings=settings
+    game.aim={x:0,y:0}
+    setPhase(false)
+    refresh()
   }
-  game.settings=settings
-  game.aim={x:0,y:0}
-  setPhase(false)
-  refresh()
-  if(!recorder.active)return
+  if(!recording)return
   try{
-    const clip=await recorder.finish()
+    const clip=await recording
     const link=document.createElement('a')
     link.href=URL.createObjectURL(clip)
-    link.download='BatterBox-'+Date.now()+(clip.type.startsWith('video/mp4')?'.mp4':'.webm')
+    link.download='BatterBox-'+(highlight?'Highlight-':'')+Date.now()+(clip.type.startsWith('video/mp4')?'.mp4':'.webm')
     link.click()
     setTimeout(()=>URL.revokeObjectURL(link.href),30000)
   }catch{notify('Could not save the replay. Try Chrome or Edge.')}
@@ -573,7 +624,7 @@ function swing(){
 }
 function atPlate(now){
   const {pitch,swing}=game
-  if(!replay)quality.finish(settings.graphics,pitch.display)
+  if(!replay)quality.finish(settings.graphics,pitch.display,pitch.duration)
   if(swing?.impact)pitch.hitTime=swing.impact.time
   const r=game.result=evaluateSwing(pitch,swing)
   if(situation){
@@ -637,11 +688,15 @@ function advanceFlight(now){
     flightStarted=now
   }
   const real=(now-flightStarted)/1000
-  const elapsed=replay&&!r.fair?foulReplaySeconds(real):real
+  const elapsed=game.highlight?departure(real):replay&&!r.fair?foulReplaySeconds(real):real
   const clock=playClock(r,elapsed,!!replay)
   game.t=impactTime(pitch)+elapsed
   const previous=game.flightTime
   game.flightTime=clock.time
+  if(r.clearsWall&&previous<r.wallTime&&clock.time>=r.wallTime){
+    audio.decision(r)
+    game.wallCalled=true
+  }
   if(r.outfield){
     const crossed=t=>previous<t&&clock.time>=t
     if(grounder(r)&&r.distance<35&&crossed(r.flightTime))audio.dirtBounce(r)
@@ -679,7 +734,13 @@ function complete(){
   game.resolved=true
   if(game.runPlay?.runs)audio.crowdReaction({...r,hit:true})
   else if(r.contact)audio.crowdReaction(r)
+  audio.decision(r,game.runPlay,game.wallCalled)
   root.classList.remove('in-play')
+  if(game.highlight){
+    game.record=replay
+    replayUntil=performance.now()+2300
+    return
+  }
   if(drill)return finishAttempt()
   if(situation)return finishSituation()
   const record=replay||session.add(pitch,r,swing)
@@ -793,6 +854,7 @@ function frame(now){
       pitchOptions:game.pitchOptions,coach:game.coach,aim:{x:0,y:0},path:0,t:-1},now)
   }else if(!activePanel()||scene.resized){
     const drewPitch=scene.render(game,now)
+    broadcast(scene,game,now)
     if(drewPitch&&game.live&&!replay)pitchTiming.drawn(game.t)
   }
   if(recorder.active)recorder.frame(game,{showScore:game.resolved,impact:game.result?.contact&&game.flightTime===0,pan:scene.pan/scene.w})
@@ -808,6 +870,7 @@ $('#stopAuto').onclick=stopAuto
 $('#exitDrill').onclick=exitDrill
 $('#exitSituation').onclick=exitSituation
 $('#seeRecap').onclick=endCelebration
+$('#closeHighlight').onclick=cancelHighlight
 $('#situations').onclick=()=>open('situations')
 $('#situationBoard').onclick=$('#situationCard').onclick=()=>open('scorebook')
 $('#sound').onclick=()=>{
@@ -850,6 +913,13 @@ document.addEventListener('keydown',e=>{
   if(e.altKey||e.ctrlKey||e.metaKey)return
   audio.unlock()
   if(activePanel())return
+  if(game.highlight&&!['KeyM','KeyF','Tab'].includes(e.code)){
+    if(e.code==='Escape'){
+      e.preventDefault()
+      cancelHighlight()
+    }
+    return
+  }
   if(e.code==='Tab'){tabFocus=true;return}
   // Only explicit Tab navigation gives a HUD button the next activation.
   // A previous click on Hard or Mute must never eat the first Space.
@@ -886,6 +956,14 @@ document.addEventListener('keydown',e=>{
     case 'KeyT': open('stats');break
     case 'KeyO': open('settings');break
     case 'KeyJ': open('box');break
+    case 'KeyL': open('locker');break
+    case 'KeyI':
+      if(!game.live&&!drill){
+        const contact=(situation??session).records.findLast(r=>r.result.contact)
+        if(contact)replayPitch(contact,false,true)
+        else notify('Make contact to see a highlight')
+      }
+      break
     case 'KeyK': open('lab');break
     case 'Digit7':
     case 'Numpad7': open('moments');break
@@ -932,6 +1010,7 @@ document.addEventListener('visibilitychange',()=>{
     cancelAuto()
     audio.stopPitch()
     audio.setVolume(0)
+    if(game.highlight)return cancelHighlight()
     if(game.live){
       if(situation){
         if(game.celebration)return endCelebration()

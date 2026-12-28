@@ -240,7 +240,7 @@ export function pitcherFrame(view,game,now,pan=0){
       p.releaseZ+(start.z-pos.z)*12/stature)
   }
   p.handDetail=!grip&&origin.r>=8
-  const lens={x:x-pan,y:rubber,scale,side,depth,eye,releaseZ:p.releaseZ,
+  const lens={x:x-pan,y:rubber,scale,side,depth,eye,releaseZ:p.releaseZ,dpi:view.dpi,
     night:game.settings?.lights==='Floodlights',fast:!!game.fast}
   return {p,lens,aim}
 }

@@ -20,7 +20,7 @@ function maple(c,bat,p,scale){
   c.rotate(Math.atan2(dx,-dy))
   // Counter the canvas reflection in the woodgrain and lettering.
   if(p.mirror)c.scale(-1,1)
-  renderBat(c,bat,{len,facing,tip:{units:tip.k*scale},handScale:knob.k*scale/23,roll:-p.batRoll})
+  renderBat(c,bat,{style:p.style,len,facing,tip:{units:tip.k*scale},handScale:knob.k*scale/23,roll:-p.batRoll})
   c.restore()
 }
 

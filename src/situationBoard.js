@@ -62,7 +62,14 @@ function pitchRow({play,pitch,swing},index){
   </button>`
 }
 
-export function situationRecap(attempt){
+export function highlightButtons(save){
+  return `<div class="highlight-actions">
+    <button data-action="highlight">${replayIcon}Slow-motion highlight</button>
+    ${save?'<button data-action="saveHighlight" aria-label="Record and save slow-motion highlight">Save video</button>':''}
+  </div>`
+}
+
+export function situationRecap(attempt,save=false){
   const {name,state,records}=attempt
   const last=records.at(-1)?.play
   const verdict=state.moment?{won:'Series won',tied:'To the 11th'}[state.status]:
@@ -73,6 +80,7 @@ export function situationRecap(attempt){
     ${last?`<div class="sb-decision"><b>${esc(last.title)}</b>
       ${last.detail?`<p>${esc(last.detail)}</p>`:''}</div>
       ${state.moment?momentComparison(attempt):''}
+      ${records.some(r=>r.result?.contact)?highlightButtons(save):''}
       <div class="sb-heading"><b>Pitch log</b><small>Select a pitch to replay</small></div>
       ${records.map(pitchRow).reverse().join('')}`
       :`<p class="note">${occupied(state.bases)} · ${plural(state.outs,'out')}. Score ${plural(state.away-state.home+1,'run')} to win.</p>`}

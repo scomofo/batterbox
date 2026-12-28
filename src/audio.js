@@ -10,13 +10,16 @@ import mitt1 from './impacts/mitt-1.wav?inline'
 import mitt2 from './impacts/mitt-2.wav?inline'
 import mitt3 from './impacts/mitt-3.wav?inline'
 import { contactSound } from './contactSound.js'
+import park from './calls/park.mp3?inline'
+import stands from './calls/stands.mp3?inline'
+import { calls, crowdLevel, roar, stadiumCall } from './stadiumMix.js'
 
 // Short, inharmonic resonances give leather and maple different impact sounds.
 // All timing is on the audio clock, independent of the display frame rate.
 const random = (lo, hi) => lo + Math.random() * (hi - lo)
 const clamp = n => Math.min(1, Math.max(0, n))
 const clips = { ball, strike, 'ball-four': ballFour, 'strike-three': strikeThree,
-  wood1, wood2, wood3, wood4, mitt1, mitt2, mitt3 }
+  wood1, wood2, wood3, wood4, mitt1, mitt2, mitt3, park, stands }
 
 // Vite embeds the clips directly in the standalone game. Decode once on the
 // first input so the mitt and voice can share the same audio clock.
@@ -65,6 +68,9 @@ function stadium(context, destination) {
 export class BallparkAudio {
   constructor() {
     this.volume = 0.8
+    this.announcements = this.fans = true
+    this.intensity = 1
+    this.cue = 0
   }
 
   unlock() {
@@ -89,6 +95,7 @@ export class BallparkAudio {
         this.noise = c.createBuffer(1, Math.floor(c.sampleRate * 3.7), c.sampleRate)
         const samples = this.noise.getChannelData(0)
         for (let i = 0; i < samples.length; i++) samples[i] = random(-1, 1)
+        this.terraces = gainNode(c, this.master, this.fans ? this.intensity : 0)
         this.startCrowd()
         this.setVolume(this.volume)
       }
@@ -103,6 +110,7 @@ export class BallparkAudio {
 
   setVolume(level) {
     this.volume = clamp(Number(level) || 0)
+    if (!this.volume) this.stopAnnouncement()
     this.master?.gain.setTargetAtTime(this.volume, this.context.currentTime, 0.018)
   }
 
@@ -122,7 +130,7 @@ export class BallparkAudio {
   // Independent narrow vocal bands give the crowd a wide, gently shifting murmur.
   startCrowd() {
     const c = this.context
-    this.crowd = gainNode(c, this.master)
+    this.crowd = gainNode(c, this.terraces)
     for (const side of [-1, 1]) {
       const pan = c.createStereoPanner()
       pan.pan.value = side * 0.78
@@ -140,6 +148,68 @@ export class BallparkAudio {
         swell.start()
         voice.start(0, random(0, this.noise.duration))
       }
+    }
+  }
+
+  setParkMix({announcements,crowd},state) {
+    this.announcements = announcements !== false
+    if (!this.announcements) this.stopAnnouncement()
+    this.fans = crowd !== false
+    this.intensity = crowdLevel(state)
+    this.terraces?.gain.setTargetAtTime(this.fans ? this.intensity : 0, this.context.currentTime, .09)
+  }
+
+  stopAnnouncement() {
+    this.cue++
+    if (!this.pa) return
+    const {source,output} = this.pa
+    const now = this.context.currentTime
+    output.gain.setTargetAtTime(0, now, .015)
+    source.stop(now + .09)
+    this.pa = null
+  }
+
+  async announce(line) {
+    if (!calls[line] || !this.volume || !this.context || !this.announcements) return
+    this.stopAnnouncement()
+    const cue = this.cue, c = this.context
+    const sample = this.clips.get('park')
+    const buffer = sample.buffer ?? await sample.pending
+    if (cue !== this.cue || !buffer || c !== this.context || !this.volume) return
+    const source = c.createBufferSource()
+    source.buffer = buffer
+    const output = gainNode(c, this.effects, .36)
+    source.connect(output)
+    const echo = c.createDelay(.3)
+    echo.delayTime.value = .103
+    output.connect(echo).connect(gainNode(c, this.room, .82))
+    this.pa = {source,output}
+    source.onended = () => { if (this.pa?.source === source) this.pa = null }
+    source.start(c.currentTime, ...calls[line])
+  }
+
+  cheer(result,play) {
+    const reaction = roar(result,play)
+    if (!this.audible || !reaction || !this.fans) return
+    const buffer = this.clips.get('stands').buffer
+    if (!buffer) return
+    const c = this.context, t = c.currentTime
+    if (this.cheering) this.cheering.gain.setTargetAtTime(0,t,.09)
+    const {level,seconds} = reaction
+    const gain = this.cheering = gainNode(c,this.terraces,0)
+    gain.gain.linearRampToValueAtTime(level,t+.19)
+    gain.gain.setTargetAtTime(0,t+seconds*.46,seconds*.10)
+    const source = c.createBufferSource()
+    source.buffer = buffer
+    source.playbackRate.value = random(.94,1.04)
+    source.connect(gain)
+    source.start(t,random(1.06,1.53),seconds)
+  }
+
+  decision(result,play,calledAtWall=false) {
+    if (!calledAtWall || play?.after.status==='won') {
+      this.cheer(result,play)
+      this.announce(stadiumCall(result,play))
     }
   }
 
@@ -348,7 +418,7 @@ export class BallparkAudio {
     swell.setValueAtTime(swell.value, t)
     swell.linearRampToValueAtTime(cheer, t + 0.46)
     swell.setTargetAtTime(1, t + (homer ? 1.2 : 0.58), hit ? 0.78 : 0.36)
-    if (hit) {
+    if (hit && this.fans) {
       const hz = random(1450, 1780)
       this.sound(t + 0.57, 0.69, 0.011, hz, hz * 1.24, { attack: 0.16, pan: 0.68 })
       this.sound(t + 0.85, 0.57, 0.009, 2110, 1820, { attack: 0.14, pan: -0.64 })
@@ -356,6 +426,8 @@ export class BallparkAudio {
   }
 
   destroy() {
+    this.stopAnnouncement()
+    this.terraces = this.cheering = null
     this.closed = true
     this.clips?.clear()
     this.context?.close?.()?.catch(() => {})

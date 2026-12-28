@@ -1,6 +1,7 @@
 import { makePitch } from './physics.js'
 import { boxPosition } from './box.js'
 import { swingTiming } from './pitchTiming.js'
+import { playerSettings } from './playerStyle.js'
 
 export const drillLength=5
 
@@ -11,7 +12,7 @@ export class HittingDrill {
     this.source=source
     const {pitch,swing}=source
     this.settings={
-      ...settings,...boxPosition(pitch),
+      ...settings,...boxPosition(pitch),...playerSettings(pitch),
       mode:pitch.mode??settings.mode,
       batter:pitch.batter??swing?.batter??settings.batter,
       stance:pitch.stance??'Balanced',

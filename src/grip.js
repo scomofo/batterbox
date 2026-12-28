@@ -110,7 +110,7 @@ export function gripPose(pose,w,h,side){
     const a=roll+(arm.trail?-2.8:0)
     arm.back=add(mul(up,Math.cos(a)),lateral,Math.sin(a))
   }
-  return {arms,eye,lens,angle,turn,axis}
+  return {arms,eye,lens,angle,turn,axis,style:pose.style}
 }
 
 // Close-up cuff and fitted compression sleeve. Orient all the sections
@@ -145,7 +145,7 @@ export function buildGrip(m,frame){
   const {arms,axis}=frame
   for(const arm of arms){
     sleeve(m,arm,frame.lens)
-    sculptGlove(m,arm.center,arm.wrist,axis,arm.back,!arm.trail,arm.fore)
+    sculptGlove(m,arm.center,arm.wrist,axis,arm.back,!arm.trail,arm.fore,frame.style?.kit.accent)
   }
   // Only the visible parts of the original maple bat should show through.
   const handle=d=>add(arms[0].center,axis,d-gripCenters[0])

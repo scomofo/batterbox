@@ -28,11 +28,34 @@ layout(location=4) in vec2 tex;
 uniform vec4 box;
 uniform float exposure;
 uniform vec3 knobDelta,tipDelta;
+uniform vec3 head,chest,waist,elbowA,elbowB,grip,kneeA,kneeB;
 out vec3 world,n,base;
 out vec2 uv;
+out float ambientVisibility;
 flat out int mat;
+// Broad joint occlusion varies gradually across a panel. Evaluate it
+// once per vertex and interpolate in perspective, leaving crisp cast
+// shadows and material highlights for the per-pixel lighting pass.
+float occlusion(vec3 p,float r,vec3 N){
+  vec3 delta=p-world;
+  float inv=inversesqrt(dot(delta,delta)+.05);
+  return clamp(r*r*inv*inv,0.,1.)*clamp(dot(delta,N)*inv+.3,0.,1.);
+}
+float ambientAt(vec3 N){
+  if(dot(vec3(0,-16,-112)-world,N)<0.)N=-N;
+  float occ=occlusion(head,4.65,N)+occlusion(chest,7.3,N)+occlusion(waist,6.3,N)
+    +occlusion(elbowA,2.45,N)+occlusion(elbowB,2.45,N)+occlusion(grip,2.4,N);
+  occ+=occlusion(mix(elbowA,grip,.48),2.05,N)+occlusion(mix(elbowB,grip,.48),2.05,N);
+  if(world.y>waist.y-5.){
+    float lower=occlusion(mix(waist,kneeA,.63),3.72,N)+occlusion(mix(waist,kneeB,.63),3.72,N)
+      +occlusion(kneeA,2.81,N)+occlusion(kneeB,2.81,N);
+    occ+=.8*lower*smoothstep(-5.,5.,world.y-waist.y);
+  }
+  return clamp(1.-.69*occ,.22,1.)*(1.-smoothstep(19.,26.2,world.y)*.39);
+}
 void main(){
   world=point+exposure*mix(knobDelta,tipDelta,tex.y);
+  ambientVisibility=exposure>0.?1.:ambientAt(normalize(normal));
   float d=1.+world.z/112.;
   vec2 xy=vec2(world.x,world.y-16.*world.z/112.);
   gl_Position=vec4((xy-box.xy*d)*box.zw,world.z/130.,d);
@@ -51,9 +74,9 @@ uniform sampler2D barrel;
 uniform sampler2D detail;
 uniform sampler2DShadow depth;
 uniform float exposure;
-uniform vec3 head,chest,waist,elbowA,elbowB,grip,kneeA,kneeB;
 uniform bool finePass;
 in vec3 world,n,base;
+in float ambientVisibility;
 in vec2 uv;
 flat in int mat;
 out vec4 color;
@@ -75,11 +98,6 @@ float visibility(vec3 normal,bool sunPass){
   return .125*light+.0625*(texture(depth,coord+u)+texture(depth,coord-u)+
          texture(depth,coord+v)+texture(depth,coord-v)+texture(depth,coord+a)+
          texture(depth,coord-a)+texture(depth,coord+b)+texture(depth,coord-b));
-}
-float occlusion(vec3 p,float r,vec3 normal){
-  vec3 delta=p-world;
-  float inv=inversesqrt(dot(delta,delta)+.05);
-  return clamp(r*r*inv*inv,0.,1.)*clamp(dot(delta,normal)*inv+.3,0.,1.);
 }
 // GGX highlight with Schlick Fresnel and Smith masking. The finite
 // size of the floodlight bank broadens even polished highlights.
@@ -147,19 +165,7 @@ void main(){
   vec3 light=stadiumKey();
   vec3 back=stadiumRim();
   vec3 stands=normalize(vec3(.96*side,-.8,.58));
-  float occ=occlusion(head,4.65,N)+occlusion(chest,7.3,N)+occlusion(waist,6.3,N)
-    +occlusion(elbowA,2.45,N)+occlusion(elbowB,2.45,N)+occlusion(grip,2.4,N);
-  // Narrow occlusion where the glove meets the forearm and along the
-  // underside of each sleeve. Keep the far arm out of the direct light.
-  occ+=occlusion(mix(elbowA,grip,.48),2.05,N)+occlusion(mix(elbowB,grip,.48),2.05,N);
-  // Occlusion at the inside of a flexed knee and between the thighs.
-  // The joints stay in 3D even when one leg crosses behind the other.
-  if(world.y>waist.y-5.){
-    float lower=occlusion(mix(waist,kneeA,.63),3.72,N)+occlusion(mix(waist,kneeB,.63),3.72,N)
-      +occlusion(kneeA,2.81,N)+occlusion(kneeB,2.81,N);
-    occ+=.8*lower*smoothstep(-5.,5.,world.y-waist.y);
-  }
-  float ao=clamp(1.-.69*occ,.22,1.)*(1.-smoothstep(19.,26.2,world.y)*.39);
+  float ao=ambientVisibility;
   vec3 fabric=base;
   vec2 local=uv;
   if(side<0.)local.x=1.-local.x;
@@ -168,6 +174,12 @@ void main(){
     // The upper 4/5 of the map holds the jersey, the rest is the badge.
     local.y=min(local.y,1.)*.8+max(0.,local.y-1.)*.2;
     vec4 mark=texture(jersey,local);
+    // Tighten only resolved edges of the number and shoulder patch.
+    // Modulate all premultiplied channels together so pale stitching
+    // doesn't grow dark halos as the player turns away from the camera.
+    vec2 span=fwidth(local)*vec2(textureSize(jersey,0));
+    float edge=1.-smoothstep(8.,18.,max(span.x,span.y));
+    mark*=1.+.72*edge*(1.-mark.a)*(mark.a-.5);
     fabric=fabric*(1.-mark.a)+mark.rgb;
     thread=uv*(uv.y>1.?vec2(4.5,5.):vec2(24.,41.));
   }else if(mat==0&&uv.x< -1.5){
@@ -182,7 +194,7 @@ void main(){
   // The knit repeats 24 by 16 times per tile. Fade its relief as
   // either stitch direction gets smaller than two screen pixels.
   vec2 stitches=fwidth(tile)*vec2(24.,16.);
-  float knit=1.-smoothstep(.23,.6,max(stitches.x,stitches.y));
+  float knit=1.-smoothstep(.18,.49,max(stitches.x,stitches.y));
   float grain=map.a;
   if(mat==0&&uv.x< -20.){
     fabric*=1.+.48*grain;
@@ -209,13 +221,19 @@ void main(){
     // Tinted lacquer on the handle gives way to exposed maple.
     fabric*=mix(vec3(.20,.16,.23),vec3(1.),smoothstep(.489,.496,ax));
     vec4 stamp=texture(barrel,local);
-    fabric=fabric*(1.-stamp.a)+stamp.rgb;
+    // Gold foil lettering remains legible on a dark wood stain.
+    vec3 label=base.r<.8?vec3(.96,.83,.62)*stamp.a:stamp.rgb;
+    fabric=fabric*(1.-stamp.a)+label;
   }
   float nv=clamp(dot(eye,N),.001,1.);
   float alpha=mat==3?.103:mat==4?.17:mat==6?.20:mat==1?.32:mat==2?.33:mat==0?.73:.49;
   float f0=mat==4?.36:mat==0?.014:mat==1?.019:.046;
   if(mat==1||mat==2)alpha+=grain*.1;
   if(mat==1)alpha+=.074;
+  // A narrow highlight can sweep over a whole fold or a helmet vent
+  // between frames. Broaden it by the local normal variance before GGX.
+  vec3 footprintN=fwidth(N);
+  alpha=sqrt(alpha*alpha+min(.055,.05*dot(footprintN,footprintN)));
   float sky=clamp(.48-.67*N.y,0.,1.);
   float clay=clamp(.22+.72*N.y,0.,1.);
   // Floodlights replace the sky fill with a neutral key and a cool rim.

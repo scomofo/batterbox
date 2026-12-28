@@ -1,0 +1,125 @@
+// Exercise the release without network access. Every pitch is driven by the
+// ordinary controls and the same timestamps the game receives when playing.
+import { chromium } from 'playwright'
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import { situationPitch } from '../src/situations.js'
+import { gameSeven } from '../src/gameSeven.js'
+
+const url='http://localhost/batterbox/'
+const html=await readFile(new URL('../dist/index.html',import.meta.url))
+const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined})
+try{
+  const p=await browser.newPage({viewport:{width:1280,height:720},offline:true})
+  const errors=[]
+  p.on('pageerror',err=>{errors.push(err.message);console.error(err.message)})
+  await p.route(url,r=>r.fulfill({contentType:'text/html',body:html}))
+  await p.clock.install()
+  await p.addInitScript(()=>{
+    if(!localStorage['batterbox.options'])localStorage.setItem('batterbox.options',JSON.stringify({volume:0,windup:1.6}))
+  })
+  const press=k=>p.keyboard.press(k)
+  const tick=async ms=>{await p.clock.fastForward(ms);assert.deepEqual(errors,[])}
+  const button=async a=>{await p.focus('[open] [data-action='+a+']');await press('Enter');await tick(40)}
+  const select=(k,v)=>p.selectOption('[open] [data-key='+k+']',v)
+  const saved=k=>p.evaluate(k=>localStorage['batterbox.'+k],k)
+  const shot=async name=>{
+    if(process.env.GFX_OUT)await p.screenshot({path:process.env.GFX_OUT+'/'+name+'.png',animations:'disabled'})
+  }
+  const visible=q=>p.isVisible(q)
+  await p.goto(url,{timeout:60000})
+  await p.waitForSelector('#simple')
+  await p.clock.pauseAt(new Date(Date.now()+60000))
+  await press('l')
+  await tick(50)
+  await shot('locker-default')
+  const choices={skinTone:'Deep',build:'Power',gear:'Crimson',jerseyNumber:'47',batFinish:'Ebony',routine:'Rock back'}
+  for(const [k,v] of Object.entries(choices))await select(k,v)
+  await button('hitPose')
+  await shot('locker')
+  assert.match(await p.getAttribute('.locker canvas','aria-label'),/47.*Crimson.*Ebony/)
+  await p.setViewportSize({width:390,height:844})
+  await tick(80)
+  await shot('locker-phone')
+  assert.ok(await p.evaluate(()=>document.querySelector('.panel-body').scrollWidth<=document.querySelector('.panel-body').clientWidth))
+  await press('Escape')
+  await p.setViewportSize({width:1280,height:720})
+  await tick(80)
+  await press('o')
+  await select('park','Canyon')
+  await button('flyover')
+  await tick(1990)
+  await shot('tour')
+  await press('Escape')
+  await tick(32)
+  assert.ok(!await visible('.park-flight')&&await visible('#panel[open]'))
+  await press('Escape')
+  await tick(80)
+  await shot('canyon')
+  await p.reload({timeout:60000})
+  await p.waitForSelector('#simple')
+  for(const [k,v] of Object.entries(choices))assert.equal(JSON.parse(await saved('options'))[k],v)
+  await press('7')
+  await button('playMoment')
+  await press('Enter')
+  await tick(680)
+  await shot('lineup')
+  const ms=Math.round(situationPitch(gameSeven[0]).duration*1000)
+  await tick(920+ms-120+17)
+  await press('Space')
+  await tick(145)
+  for(let i=0;i<70&&!await visible('#game.walkoff');i++)await tick(250)
+  assert.ok(await visible('#game.walkoff'))
+  const log=await saved('game7.v1')
+  for(const [k,v] of Object.entries(choices))assert.equal(JSON.parse(log)[0][k],v)
+  await press('Enter')
+  await tick(48)
+  await shot('recap')
+  await button('highlight')
+  await tick(510+2*ms)
+  await shot('slow')
+  await tick(580)
+  await shot('barrel')
+  await tick(100)
+  assert.ok(await visible('#game.in-play'))
+  await shot('impact')
+  await tick(300)
+  await tick(1170)
+  assert.ok(await visible('#game.highlight'))
+  assert.ok(await p.getAttribute('#field','data-angle'))
+  await shot('flight')
+  await press('Escape')
+  await tick(100)
+  assert.ok(await visible('#panel[open][data-view=scorebook]'))
+  await button('highlight')
+  let sawResult=false
+  for(let i=0;i<72&&await visible('#game.highlight');i++){
+    await tick(280)
+    if(!sawResult&&await visible('#game.highlight:not(.in-play)')&&i>32){
+      sawResult=true
+      await shot('winner')
+    }
+  }
+  assert.ok(sawResult)
+  assert.equal(await saved('game7.v1'),log)
+  assert.ok(await visible('#panel[open][data-view=scorebook]'))
+  await press('Escape')
+  await press('Escape')
+  await tick(40)
+  await press('l')
+  await button('resetKit')
+  await press('Escape')
+  await tick(48)
+  assert.equal(JSON.parse(await saved('options')).jerseyNumber,'24')
+  await press('7')
+  await button('resumeMoment')
+  await button('highlight')
+  await tick(1100)
+  await shot('restored')
+  await press('Escape')
+  await tick(48)
+  assert.equal(await saved('game7.v1'),log)
+  assert.equal(JSON.parse(await saved('options')).jerseyNumber,'24')
+  assert.deepEqual(errors,[])
+  console.log('Locker, preferences, mobile sizing, flyover, Game 7, highlight cut, skip and scoring passed.')
+}finally{await browser.close()}

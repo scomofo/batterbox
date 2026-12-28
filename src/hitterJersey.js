@@ -1,3 +1,4 @@
+import {numberPath} from './jerseyDigits.js'
 import { fold,contactShade } from './canvasCloth.js'
 // Catcher's camera. Jersey points are in inches on the projected body, with
 // y=0 at the shoulder line and y=18 at the belt. Rotation of the pelvis lags
@@ -12,14 +13,6 @@ function gradient(c,x,y,x2,y2,colors){
   return g
 }
 
-// Stitched athletic digits. Each vertex is wrapped around the shirt before
-// drawing, including the hole in the four.
-const two=[[-5.35,7],[-5.35,5.75],[-4.4,4.75],[-1.25,4.75],[-.38,5.62],[-.38,8.35],
-  [-3.79,11.6],[-3.79,12.46],[-1.92,12.46],[-1.92,11.5],[-.38,11.5],[-.38,13.93],
-  [-5.35,13.93],[-5.35,11.02],[-1.98,7.8],[-1.98,6.26],[-3.76,6.26],[-3.76,7]]
-const four=[[3.35,4.75],[5.05,4.75],[5.05,10.65],[5.76,10.65],[5.76,12.05],[5.05,12.05],
-  [5.05,13.93],[3.36,13.93],[3.36,12.05],[.4,12.05],[.4,10.4]]
-const counter=[[3.36,7.72],[1.92,10.65],[3.36,10.65]]
 
 export function jersey(c,p){
   const {hip,chest,leadShoulder:lead,trailShoulder:trail,turn,mirror}=p
@@ -30,7 +23,7 @@ export function jersey(c,p){
   const dx=trail.x-lead.x
   const slope=clamp((trail.y-lead.y)*dx/(dx*dx+22*k*k),-.6,.6)
   const radius=(depth,breadth,yaw)=>Math.hypot(depth*Math.cos(yaw),breadth*Math.sin(yaw))
-  const shoulders=radius(6.55,9.55,turn)*k
+  const shoulders=radius(6.55,9.55,turn)*k*(1+p.style.mass)
   const belt=radius(5.5,6.7,hips)*(hip.k||1)
   // The shoulders rise and fall independently while the hem stays tucked.
   const at=(u,y)=>{
@@ -142,12 +135,7 @@ export function jersey(c,p){
     c.globalAlpha*=clamp((turn+.53)*3)
     const sign=mirror?-1:1
     const back=(x,y)=>along(x*sign,y,-half)
-    const digits=new Path2D()
-    for(const polygon of [two,four,counter]){
-      digits.moveTo(...back(...polygon[0]))
-      for(let i=1;i<polygon.length;i++)digits.lineTo(...back(...polygon[i]))
-      digits.closePath()
-    }
+    const digits=numberPath(p.style.jerseyNumber,(x,y)=>back((x-57.5)*.097,4.75+y*.0918))
     const white=gradient(c,...at(-light,4),...at(light,7),[[0,'#ffc283'],[.16,'#fff9ea'],[.48,'#f2f3ee'],[.76,'#c8d7e6'],[1,'#7991b4']])
     c.save()
     c.translate(.06*k,.18*k)

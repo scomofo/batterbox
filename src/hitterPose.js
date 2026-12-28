@@ -2,6 +2,7 @@
 // from the middle of the strike zone, Z toward the mound. The entire body
 // is mirrored at draw time, after converting the target to the hitter's side.
 import { battingSole as sole } from './cleats.js'
+import {playerStyle} from './playerStyle.js'
 import {batterRoutine} from './prePitch.js'
 import {crossingTime} from './box.js'
 import {trackedBall} from './flight.js'
@@ -234,7 +235,7 @@ export function hitterPose(game,now=0){
   // Be still before the load starts. The worker can now prepare the
   // entire stride without knowing the wall clock of the live game.
   const waiting=Math.max(1-phase(t,-.95,-.51),settle)*(1-drive)
-  const {sway,waggle,breath,blink,drop:lowerHands,dip,tuck,rock,glance,eyes}=batterRoutine(now/1000,waiting)
+  const {sway,waggle,breath,blink,drop:lowerHands,dip,tuck,rock,glance,eyes}=batterRoutine(now/1000,waiting,settings.routine)
   // Bring different starting positions into the same slot before the
   // barrel accelerates. Use the player's swing clock for an early whiff.
   const setup=Math.max(1-phase(t,-.43,.2),settle)*(1-drive)
@@ -483,7 +484,7 @@ export function hitterPose(game,now=0){
   const world={hip,leadHip,trailHip,leadAnkle,trailAnkle,leadKnee,trailKnee,trailHeel,pivotKnee,chest,neck,head,
     leadShoulder,trailShoulder,leadElbow,trailElbow,leadWrist,trailWrist,leadHand,trailHand,
     knob,tip,sweet:add(knob,dir,swing?.swept?swing.impact?.along??27:sweetAt)}
-  const pose={mirror,boxIn,boxUp,stance,turn,hips,look,tilt:nod,eyeX,eyeY,breath,blink,stride,pivot,lift,frontYaw,frontPitch,
+  const pose={style:playerStyle(settings),mirror,boxIn,boxUp,stance,turn,hips,look,tilt:nod,eyeX,eyeY,breath,blink,stride,pivot,lift,frontYaw,frontPitch,
     drive,tau,sinceImpact,sincePlant,sincePivot,batRoll:grip.batRoll,leadPalm,trailPalm,world}
   // Move every joint in inches before projection. Mirroring at draw time
   // keeps a positive move toward the plate for either batting side.

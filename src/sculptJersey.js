@@ -1,3 +1,4 @@
+import {numberPath} from './jerseyDigits.js'
 import { pt, mix, lerp, length, sub } from './mesh.js'
 
 const blue='#20488e'
@@ -112,7 +113,10 @@ export function sculptJersey(m,p) {
     const blades=yoke(y)
     const cap=.62*smooth((width-2.85)/4.65)*(1-smooth((y+1.37)/4))
     const wrinkle=smooth((y+.5)/3)*(1-smooth((y-15.25)/1.08))
-    return {y,width,depth,axis,lean,cap,belly,blades,inhale,lag,ride,wrinkle,
+    // Taper the build at the collar and belt, keeping the skeletal
+    // landmarks and every bat/ball contact calculation unchanged.
+    const volume=p.style.mass*smooth((y+2)/4)*(1-smooth((y-10)/6))
+    return {y,width:width*(1+volume),depth:depth*(1+volume),axis,lean,cap,belly,blades,inhale,lag,ride,wrinkle,
       co:Math.cos(angle),si:Math.sin(angle),vertical:Math.sqrt(1-lean*lean)}
   })
 
@@ -205,11 +209,12 @@ export function sculptJersey(m,p) {
 
 // The atlas contains only surface graphics. The same cloth lighting,
 // creases and cast shadows therefore fall across the sewn-on numerals.
-export function jerseyMap(){
-  const canvas=document.createElement('canvas')
+export function jerseyMap(jerseyNumber='24'){
+  const canvas=typeof document==='undefined'?new OffscreenCanvas(1024,1280):document.createElement('canvas')
   canvas.width=1024
   canvas.height=1280
-  const c=canvas.getContext('2d')
+  // This image will be read by the GL uploader as soon as it is painted.
+  const c=canvas.getContext('2d',{willReadFrequently:true})
   c.scale(2,2)
   function seam(d,base='#0a1b43a0',edge='#dceaff4d',width=3){
     const path=new Path2D(d)
@@ -223,8 +228,7 @@ export function jerseyMap(){
     c.setLineDash([])
   }
   function number(x,y,w,h){
-    // Varsity twill, with a cut-out in the four.
-    const digits=new Path2D('M0 27V10L10 0H40L50 10V40L17 74V84H34V73H50V100H0V68L33 34V16H17V27Z M90 0H108V62H115V78H108V100H90V78H58V62Z M90 30L74 62H90Z')
+    const digits=numberPath(jerseyNumber,(x,y)=>[x,y])
     c.save()
     c.translate(x-w/2,y)
     c.scale(w/115,h/100)

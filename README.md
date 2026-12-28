@@ -6,7 +6,7 @@ Practice batting in a desktop browser with a controller or keyboard. Time your s
 
 Try a [five-swing drill](#five-swing-drill) after a miss, step in with the winning run on third in [Situational play](#situational-play), or bat for Toronto in Game 7 of the 2025 World Series in [Major Moments](#major-moments).
 
-For a waterfront night game, press **O**, select **Harbor** under **Ballpark**, and turn on **Floodlights**. Press **J** to try the three batting stances. After a fair hit, open **V** to choose a replay camera.
+Press **L** to outfit your hitter, then **J** to try the three batting stances. For a sunset game in the desert, press **O**, select **Canyon** under **Ballpark** and choose **Stadium flyover**. After making contact, press **I** to watch the swing in slow motion.
 
 [![A right-handed hitter tracks an incoming pitch from behind home plate in BatterBox](screenshots/batting.jpg)](https://scomofo.github.io/batterbox/)
 
@@ -38,10 +38,12 @@ Connect a standard controller and press a button with the game tab active. A gre
 | Cycle pitches with Blind Mix off | LB or RB | L1 or R1 | `[` or `]` |
 | Pitch recognition guide | D-pad ↓ | D-pad ↓ | G |
 | Batter’s box | Click left stick | L3 | J or **Stance** |
+| Locker room | Menu → Locker room | Options → Locker room | L |
 | Change stance in the box | LB / RB | L1 / R1 | Stance menu |
 | Practice settings | Menu | Options | O |
 | Session stats and progress | Y | △ | T |
 | Review last pitch | Y → Review last pitch | △ → Review last pitch | V |
+| Slow-motion highlight | Pitch review → Slow-motion highlight | Pitch review → Slow-motion highlight | I for last contact |
 | Five-swing drill | Pitch review → Five-swing drill | Pitch review → Five-swing drill | 5 or **5-swing drill** |
 | Exit drill | B | ○ | Esc or **Exit drill** |
 | Situational play | Y → Situational play | △ → Situational play | 9 or the trophy |
@@ -51,6 +53,12 @@ Connect a standard controller and press a button with the game tab active. A gre
 | Pitch history | Y → Pitch history | △ → Pitch history | H |
 
 In menus, move with the D-pad, adjust with left or right, select with **A / ✕** and close with **B / ○**. On the keyboard use **Tab**, arrow keys, **Enter** and **Esc**. Press **F** for fullscreen, **M** for mute or **Esc** to stop auto pitch. On a touch screen, drag the reticle and tap **Swing**.
+
+## Locker room
+
+Press **L** or open **Locker room** from Practice settings or the batter’s box. Pick a jersey number, skin tone, build, pre-pitch routine, helmet and gloves, and bat finish. Switch between **Stance** and **Contact** to see how the same hitter looks at the plate and mid-swing. A different build or routine leaves timing and reach unchanged.
+
+Your choices persist in this browser. Each saved pitch keeps the look you wore for that swing. **Reset look** restores the default outfit for future pitches.
 
 ## Major Moments
 
@@ -233,7 +241,9 @@ In **Flight & replay**, **Off bat** gives the initial direction. Follow the curv
 
 Foul replays slow the first 150 ms after contact to quarter speed. Replays reconstruct the play from the saved pitch, swing and contact model. Earlier recordings keep their original flight paths, fielding calls and roll lengths. Watching a replay leaves your count and stats unchanged.
 
-**Save clips before starting a new session.** In browsers with canvas recording, choose **Record replay & save video**. The export includes game audio when enabled and never records your microphone, camera or desktop.
+Press **I** between pitches to watch the most recent contact in practice or the current inning. For a specific swing, choose **Slow-motion highlight** in pitch review. The highlight slows to one-eighth speed at contact, holds the impact briefly, then follows a fair ball from your chosen replay camera. Press **Esc** or **B / ○** to stop. The situation scorebook also offers a highlight of your last contact.
+
+**Save clips before starting a new session.** In browsers with canvas recording, choose **Save video** beside the highlight or **Record replay & save video** for the regular replay. The export includes game audio when enabled and never records your microphone, camera or desktop.
 
 **New session** archives your totals and clears individual replays. Progress stays in this browser for this site. A downloaded copy and the GitHub Pages site have separate histories. If storage is blocked, the current session runs in memory.
 
@@ -328,7 +338,11 @@ Each adjustable profile uses the same origin for every pitch in its mix. Adjusti
 
 Press **O** to open Practice settings. **Stadium lights** switches between the warm **Sunset** view and **Floodlights** at night. The field, player highlights and shadows change together. Replays and saved videos use the selected lighting.
 
-**Ballpark** offers Classic, Harbor and Toronto. The live boards show the count, score or exit speed. The crowd reacts as the play unfolds. **Weather** offers Clear, Mist and Rain outdoors. Weather changes visibility only. Toronto always uses a closed roof and floodlights, including in Game 7. Your outdoor choices return when you leave Toronto. Performance and reduced motion keep crowd and rain effects still.
+**Ballpark** offers Classic, Harbor, Toronto and Canyon. Choose **Stadium flyover** for a 6.4-second tour of the selected park. Click or press **Esc** to return early. Reduced motion gives you a still view.
+
+Outdoors, watch clouds drift and shadows move across the field. **Weather** offers Clear, Mist and Rain and changes visibility only. Toronto always uses a closed roof and floodlights, including in Game 7. Your outdoor choices return when you leave Toronto. Performance and reduced motion keep crowd and rain effects still.
+
+The live boards show the count, score or exit speed. **Live matchup graphic** introduces your hitter during the windup on larger screens. Switch **Stadium announcer** and **Crowd sounds** on or off independently. A home run gets a call when the ball clears the fence. A winning run gets a separate call at home.
 
 | Graphics | How it draws a pitch |
 | --- | --- |
@@ -336,7 +350,7 @@ Press **O** to open Practice settings. **Stadium lights** switches between the w
 | Detail | Increases WebGL sampling and shadow maps to 1024 × 1024 per light, with finer cloth, softer contact shadows and bat motion blur. This is the most demanding option. |
 | Performance | Prepares the hitter’s stride during the windup, uses one ground shadow per player and allows nearby poses during the pitcher’s follow-through. |
 
-These options leave the pitch clock, swing timing and contact calculations unchanged. **Pitch review** reports how many times the game drew the incoming ball, the longest gap between frames and whether Performance was active.
+The game limits the number of pixels it draws on high-density displays and draws fewer frames between pitches. These options leave the pitch clock, swing timing and contact calculations unchanged. **Pitch review** reports how many times the game drew the incoming ball, the longest gap between frames and whether Performance was active.
 
 All three cameras use a 3D pitcher. The hips start down the slope while the shoulders stay closed. Watch the front knee bend on landing, then brace as the chest comes forward and the back knee folds. The simulator estimates joint motion from the delivery style and matches the ball to the throwing hand at release. **Behind home plate** uses WebGL 2 for the hitter and falls back to a 2D view of the same pose when necessary.
 
@@ -426,6 +440,9 @@ node checks/situations.mjs
 node checks/moments.mjs
 node checks/ballparks.mjs
 node checks/presentation.mjs
+node checks/graphicsBudget.mjs
+node checks/broadcast.mjs
+node checks/highlightRecording.mjs
 node checks/swingtiming.mjs
 ```
 
@@ -440,6 +457,8 @@ The situations check plays all four ninth-inning challenges, retries a close pla
 The moments check plays all 13 recorded pitches and a walk-off, then reloads and resumes a simulated inning. Set `MOMENTS_OUT` to an existing folder for desktop and phone screenshots. Run `python3 scripts/game_seven.py` to regenerate the pitch data from MLB, or pass a local play-by-play JSON file as the first argument.
 
 The ballpark check covers animated and static crowds, weather, changing venues and mobile alignment. The presentation check changes stance, scores a walk-off, replays both camera angles and rotates to portrait. Set `GFX_OUT` to an existing folder to save screenshots.
+
+The graphics budget check measures canvas resolution and draw frequency. The broadcast check uses the locker room on desktop and phone, takes a stadium tour, then scores and replays a Game 7 walk-off. It also accepts `GFX_OUT`. The recording check uses real-time browser video capture and verifies both calls and the saved scorebook. Set `MOVIE_OUT` to a file path to keep the recording.
 
 Run `node checks/skipped.mjs` after a build to force two missed 105.5 mph deliveries with two strikes, swing with a simulated controller, and check pitch order, workload and replay. Run `node checks/warmup.mjs` to check the hitter cache with a controlled worker. Use `node checks/cadence.mjs` to compare the first two pitches at real speed with the 1.6-second and 1-second windups.
 

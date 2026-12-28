@@ -3,12 +3,12 @@
 import { add,mul,sub,cross,basis,unit,lerp,pt } from './mesh.js'
 
 const tau=Math.PI*2
-const leather='#eeeae2',shell='#fbf8ef',navy='#17294d',seam='#8995a4',ink='#0b1835'
+const leather='#eeeae2',shell='#fbf8ef',blue='#17294d',seam='#8995a4',ink='#0b1835'
 const digits=[[-1.25,.394,4.98],[-.444,.42,5.38],[.39,.44,5.55],[1.224,.418,5.37]]
 
 // Sweep from knuckle to pad around the rubber. The wider knuckle bends
 // over the top of the grip and the fingertips tuck under the thumb.
-function fingers(m,at,back,across){
+function fingers(m,at,back,across,navy){
   for(const [i,[along,r,arc]] of digits.entries()){
     const around=(angle,d)=>add(mul(back,Math.cos(angle)*d),across,Math.sin(angle)*d)
     const count=23
@@ -30,7 +30,7 @@ function fingers(m,at,back,across){
   }
 }
 
-function cuff(m,wrist,fore){
+function cuff(m,wrist,fore,navy){
   const [u,v]=basis(fore,pt(1,0,0))
   const point=(t,r,a)=>add(add(add(wrist,fore,t),u,r*Math.cos(a)),v,r*Math.sin(a)*.94)
   const strip=(x,y,r,q,color)=>m.grid(20,1,(s,t)=>point(t?y:x,t?q:r,tau*s),color,'leather')
@@ -50,7 +50,7 @@ function cuff(m,wrist,fore){
   }
 }
 
-export function sculptGlove(m,center,wrist,b,back,lead,fore){
+export function sculptGlove(m,center,wrist,b,back,lead,fore,navy=blue){
   const across=mul(cross(b,back),lead?-1:1)
   const at=(s,height,v)=>add(add(add(center,b,s),back,height),across,v)
   const axes=[b,back,across]
@@ -63,7 +63,7 @@ export function sculptGlove(m,center,wrist,b,back,lead,fore){
   m.ball(wrist,1.26,1.17,1.2,leather,'leather',null,16)
   m.ball(heel,1.37,1.15,1.83,leather,'leather',[wide,thick,along],16)
   m.ball(palm,1.76,.85,1.43,leather,'leather',axes,16)
-  fingers(m,at,back,across)
+  fingers(m,at,back,across,navy)
   // A domed piece of leather follows the backs of the metacarpals.
   function panel(x,y,h){
     const u=1.64*x*Math.sqrt(1-.38*y*y),v=1.15*y*Math.sqrt(1-.34*x*x)
@@ -83,5 +83,5 @@ export function sculptGlove(m,center,wrist,b,back,lead,fore){
   m.line(thumb,.46,leather,'leather',10)
   m.ball(thumb[thumb.length-1],.48,.48,.46,leather,'leather',axes,12)
   m.line(thumb.slice(1).map(p=>add(add(p,across,-.445),b,-.16)),.052,navy,'leather')
-  cuff(m,wrist,fore)
+  cuff(m,wrist,fore,navy)
 }

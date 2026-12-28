@@ -6,8 +6,10 @@ import { callPitch, scouting, workload, tiredPitch } from './duel.js'
 import { boxPosition, reachCenter } from './box.js'
 import { graphicsModes, lightModes } from './renderQuality.js'
 import { presentation } from './presentation.js'
+import { playerDefaults,playerSettings } from './playerStyle.js'
 
 export const defaults = {
+  ...playerDefaults, announcements:true, crowd:true, broadcast:true,
   batter:'R', boxIn:0, boxUp:0, camera:'Plate', batMph:74, contactPhysics:false, speed:1, windup:1.6, auto:false, volume:80,
   screenWidth:60, eyeDistance:60, calibratedTrail:false, fadeGuides:true,
   graphics:'Auto', lights:'Sunset',
@@ -77,7 +79,7 @@ export class Practice {
         if(Number.isFinite(v)&&v>=3&&v<=9)this.extensions[key]=v
       }
     } catch {}
-    Object.assign(this.settings,boxPosition(this.settings))
+    Object.assign(this.settings,boxPosition(this.settings),playerSettings(this.settings))
     if(!graphicsModes.includes(this.settings.graphics))this.settings.graphics=defaults.graphics
     if(!lightModes.includes(this.settings.lights))this.settings.lights=defaults.lights
     for(const [key,choices] of Object.entries(presentation)){

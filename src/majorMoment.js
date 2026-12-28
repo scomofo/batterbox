@@ -4,6 +4,7 @@ import { Situation, situationPitch } from './situations.js'
 import { evaluateSwing } from './physics.js'
 import { boxPosition } from './box.js'
 import { venueSettings, stances } from './presentation.js'
+import { playerSettings } from './playerStyle.js'
 
 export const gameSevenScenario={
   id:'game7',name:'World Series · Game 7',inning:10,away:4,home:4,outs:0,bases:[false,false,false],
@@ -36,6 +37,7 @@ export class MajorMoment extends Situation {
     const options=row?{savant:row.savant}:momentMix(this.state,this.records)
     const {boxIn,boxUp,windup,delivery}=config
     const pitch=situationPitch({...options,batter,boxIn,boxUp,windup,delivery})
+    Object.assign(pitch,playerSettings(config))
     pitch.source=source
     if(row)pitch.playId=row.playId
     return pitch
@@ -82,7 +84,7 @@ export function saveMoment(attempt,storage){
   try{
     const inputs=attempt.records.map(({pitch,swing})=>({
       ...boxPosition(pitch),mode:pitch.mode,camera:pitch.camera,windup:pitch.windup,stance:pitch.stance,
-      delivery:pitch.delivery,display:pitch.display,source:pitch.source,swing,
+      ...playerSettings(pitch),delivery:pitch.delivery,display:pitch.display,source:pitch.source,swing,
     }))
     const target=storage??globalThis.localStorage
     target.setItem(saveKey,JSON.stringify(inputs))
@@ -99,7 +101,7 @@ export function loadMoment(settings,storage){
       if(attempt.done||input.source!==attempt.state.source)return null
       const {mode,camera,windup,delivery,display,swing}=input
       if(swing!=null&&!Number.isFinite(swing.time))return null
-      const pitch=attempt.next({...boxPosition(input),windup,delivery})
+      const pitch=attempt.next({...boxPosition(input),...playerSettings(input),windup,delivery})
       if(stances.includes(input.stance))pitch.stance=input.stance
       Object.assign(pitch,{mode,camera,display})
       if(swing?.impact)pitch.hitTime=swing.impact.time

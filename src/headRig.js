@@ -173,6 +173,7 @@ const {bind,indices,lids,focus}=unpack()
 // Blend the head transform into the collar. The lower neck turns with
 // the shoulders and the jaw is free to move as the eyes follow the pitch.
 export function skinHead(mesh,p,[X,Y,Z]){
+  const [red,green,blue]=p.style.skin.ratio
   const {head,neck}=p.world,blink=p.blink??0,set=p.stride??0
   const {count:base,vertices:v,elements}=mesh
   if((base+count)*stride>v.length||elements+indices.length>mesh.indices.length)
@@ -191,7 +192,7 @@ export function skinHead(mesh,p,[X,Y,Z]){
     const inv=1/Math.sqrt(nx*nx+ny*ny+nz*nz)
     v[j]=px;v[j+1]=py;v[j+2]=pz
     v[j+3]=nx*inv;v[j+4]=ny*inv;v[j+5]=nz*inv
-    v[j+6]=bind[i+6];v[j+7]=bind[i+7];v[j+8]=bind[i+8]
+    v[j+6]=bind[i+6]*red;v[j+7]=bind[i+7]*green;v[j+8]=bind[i+8]*blue
     v[j+9]=1;v[j+10]=x+.43*z;v[j+11]=bind[i+1]-.48*z
     const scale=112/(112+pz),sx=px*scale,sy=(py+16)*scale-16
     if(sx<mesh.left)mesh.left=sx

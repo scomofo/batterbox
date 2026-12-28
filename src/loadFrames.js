@@ -1,3 +1,4 @@
+import {samePlayer,playerSettings} from './playerStyle.js'
 import LoadWorker from './load.worker.js?worker&inline'
 import { drawStance, playerMaps, slowRenderer } from './player3d.js'
 import { makePitch } from './physics.js'
@@ -38,11 +39,11 @@ function stop(){
   worker?.terminate()
 }
 function request(t,idleTime){
-  const {duration,pitch,batter,boxIn,boxUp,scale,lights,stance}=batch
+  const {duration,pitch,batter,boxIn,boxUp,scale,lights,stance,player}=batch
   sent=batch
   busy=true
   const sight=t>0?pitch.position(t):null
-  worker.postMessage({t,duration,sight,batter,boxIn,boxUp,scale,lights,stance,idleTime})
+  worker.postMessage({t,duration,sight,batter,boxIn,boxUp,scale,lights,stance,player,idleTime})
 }
 function next(){
   if(!batch?.queue.length||batch.paused||busy||disabled)return
@@ -60,8 +61,9 @@ async function init(){
   try{
     worker=new LoadWorker()
     worker.onerror=event=>{event.preventDefault();stop()}
-    const maps=await Promise.all(playerMaps().map(map=>createImageBitmap(map)))
-    worker.postMessage({maps},maps)
+    const number=batch?.player.jerseyNumber
+    const maps=await Promise.all(playerMaps(number).map(map=>createImageBitmap(map)))
+    worker.postMessage({maps,number},maps)
     worker.onmessage=({data})=>{
       busy=false
       // A pitch can be selected while the worker is still preparing the
@@ -72,8 +74,8 @@ async function init(){
         idleFrame=data
       }else if(usable&&data.t===ready){
         readyFrame?.image.close()
-        const {batter,boxIn,boxUp,scale,lights,stance}=batch
-        readyFrame={...data,batter,boxIn,boxUp,scale,lights,stance}
+        const {batter,boxIn,boxUp,scale,lights,stance,player}=batch
+        readyFrame={...data,batter,boxIn,boxUp,scale,lights,stance,player}
       }else if(usable){
         batch.frames.get(data.t)?.image.close()
         batch.frames.set(data.t,data)
@@ -84,9 +86,10 @@ async function init(){
     next()
   }catch{stop()}
 }
-function sameBox(saved,{batter,boxIn,boxUp,lights,stance='Balanced'},scale){
+function sameBox(saved,settings,scale){
+  const {batter,boxIn,boxUp,lights,stance='Balanced'}=settings
   return saved&&saved.scale===scale&&saved.lights===lights&&saved.batter===batter&&
-    saved.boxIn===boxIn&&saved.boxUp===boxUp&&saved.stance===stance
+    saved.boxIn===boxIn&&saved.boxUp===boxUp&&saved.stance===stance&&samePlayer(saved.player,settings.player??settings)
 }
 function matches(pitch,settings,scale){
   if(!sameBox(batch,settings,scale))return false
@@ -134,7 +137,7 @@ function prepare(pitch,settings,scale){
     }
   }
   const {batter,boxIn,boxUp,lights}=settings
-  batch={queue,frames,duration,pitch,batter,boxIn,boxUp,scale,lights,stance:settings.stance??'Balanced'}
+  batch={queue,frames,duration,pitch,batter,boxIn,boxUp,scale,lights,stance:settings.stance??'Balanced',player:playerSettings(settings)}
   if(!worker)init()
   else next()
 }

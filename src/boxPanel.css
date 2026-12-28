@@ -14,6 +14,7 @@
 .box-field:active, .box-field:active * { cursor:grabbing; }
 #box-help { text-align:center; margin:.78rem 0 0; font-size:.87rem; }
 .box-controls .row { padding-top:0; }
+.box-controls [data-action=locker] { padding:.65rem 0; font-size:.88rem; }
 .box-controls .slider { padding-top:1.12rem; }
 .box-controls .slider>span { margin-bottom:.45rem; }
 .box-controls .slider small { display:flex; justify-content:space-between; color:var(--muted); margin-top:.37rem; font-weight:500; font-size:.79rem; }

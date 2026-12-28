@@ -42,7 +42,7 @@ const print=new Uint8Array(circumference*900)
 const radii=new Float32Array(height)
 const slopeLight=new Float32Array(height)
 let ready=false
-function finish(){
+function bakeGrain(){
   const logo=ink()
   let seed=3344
   const random=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296)
@@ -111,7 +111,9 @@ const normals=Array.from({length:2049},(_,i)=>{
 // Reuse a staging surface just large enough for the projected bat. The
 // full-resolution idle view is drawn directly from its cached image.
 let scratch
-function raster(c, pixels, w, h, tip, handle, length, facing, roll) {
+function raster(c, pixels, w, h, tip, handle, length, facing, roll,finish) {
+  const [red,green,blue]=finish?.grain??[224,157,92]
+  const dark=red<200
   const data=pixels.data
   const offset=(h-length)*.5
   const rotation=circumference*(1.5-(roll%tau)/tau)
@@ -158,18 +160,23 @@ function raster(c, pixels, w, h, tip, handle, length, facing, roll) {
         }
         const lacquer=diffuse*(1-ink*.95)
         const glint=(1-ink*.68)*(.88+tone*.003)*slopeLight[y]
-        data[at]=(224+tone)*lacquer+n.red*glint+13
-        data[at+1]=(157+tone)*lacquer+n.green*glint+9
-        data[at+2]=(92+tone*.82)*lacquer+n.blue*glint+8
+        const foil=dark&&y<790?ink*diffuse:0
+        data[at]=(red+tone)*lacquer+n.red*glint+13+foil*239
+        data[at+1]=(green+tone)*lacquer+n.green*glint+9+foil*210
+        data[at+2]=(blue+tone*.82)*lacquer+n.blue*glint+8+foil*161
       }
       data[at+3]=255*Math.min(1,edge)
     }
   }
+  // Interpolation at the edge of a smaller crop can otherwise mix in
+  // the edge of the previous bat, especially after changing finishes.
+  if(w<stride)c.clearRect(w,0,2,h+2)
+  if(h<pixels.height)c.clearRect(0,h,w,2)
   c.putImageData(pixels,0,0,0,0,w,h)
-  if(facing>.012)cup(c,w/2,offset+15*length*tip/(height*handle),tip*108,facing,roll)
+  if(facing>.012)cup(c,w/2,offset+15*length*tip/(height*handle),tip*108,facing,roll,dark?finish.wood:null)
 }
 
-function cup(c,x,y,r,facing,roll){
+function cup(c,x,y,r,facing,roll,stain){
   c.save()
   c.translate(x,y)
   c.scale(r,r*facing)
@@ -181,6 +188,11 @@ function cup(c,x,y,r,facing,roll){
   for(const [t,color] of [[0,'#dc9753'],[.21,'#ffdfab'],[.58,'#eeb977'],[1,'#a76d3f']])
     cap.addColorStop(t,color)
   disk(1,cap)
+  if(stain){
+    c.globalAlpha=.71
+    disk(1,stain)
+    c.globalAlpha=1
+  }
   c.save()
   c.clip()
   c.rotate(roll)
@@ -200,18 +212,24 @@ function cup(c,x,y,r,facing,roll){
   c.restore()
 }
 
-export function makeBat(endTilt=.105){
-  if(!ready)finish()
+export function makeBat(endTilt=.105,finish){
+  if(!ready)bakeGrain()
   const bat=document.createElement('canvas')
   bat.width=width;bat.height=height
   const c=bat.getContext('2d')
-  raster(c,c.createImageData(width,height),width,height,1,1,height,endTilt,0)
+  raster(c,c.createImageData(width,height),width,height,1,1,height,endTilt,0,finish)
   return bat
 }
 
+let resting
 export function renderBat(c,bat,pose){
   const {len,width:w,turn=0,tip,handScale,facing=.105}=pose
   if(!tip){
+    if(pose.style&&pose.style.batFinish!=='Natural'){
+      const finish=pose.style.finish
+      if(resting?.finish!==finish)resting={finish,bat:makeBat(.105,finish)}
+      bat=resting.bat
+    }
     c.drawImage(bat,-w/2,-len,w,len)
     return
   }
@@ -231,6 +249,6 @@ export function renderBat(c,bat,pose){
     scratch={canvas,ctx,pixels:ctx.createImageData(canvas.width,canvas.height)}
   }
   const roll=pose.roll??-2.65*turn
-  raster(scratch.ctx,scratch.pixels,cols,rows,far*ratio,near*ratio,len*ratio,facing,roll)
+  raster(scratch.ctx,scratch.pixels,cols,rows,far*ratio,near*ratio,len*ratio,facing,roll,pose.style?.finish)
   c.drawImage(scratch.canvas,0,0,cols,rows,-cols/(2*ratio),-(rows/ratio+len)*.5,cols/ratio,rows/ratio)
 }

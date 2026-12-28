@@ -44,7 +44,7 @@ export function drawFollow(c,p,lens,aim,pitch){
   if(disabled||!globalThis.Worker||!globalThis.createImageBitmap)return false
   const {t,armSlot,coach,motion,grip,armRate}=p
   const {scale,side,depth,eye,releaseZ}=lens
-  const dpi=Math.min(2,globalThis.devicePixelRatio||1)
+  const dpi=lens.dpi??Math.min(2,globalThis.devicePixelRatio||1)
   const key=[motion,grip,armSlot,armRate,coach,side,scale,depth,eye,releaseZ,aim.x,aim.y,
     dpi,lens.night,p.radius,p.handDetail].join('/')
   if(t<-.08){
