@@ -1,3 +1,5 @@
+import { createDome } from './dome.js'
+
 const clamp=x=>Math.max(0,Math.min(x,1))
 const fade=x=>x*x*(3-2*x)
 
@@ -55,12 +57,13 @@ export class ParkLighting {
     this.park=new Image()
     const image=getComputedStyle(stadium).backgroundImage
     const url=image.match(/^url\(["']?(.*?)["']?\)$/)?.[1]
-    this.park.onload=()=>this.set(this.mode)
+    this.park.onload=()=>this.set(this.mode,this.indoor)
     if(url)this.park.src=url
     this.stadium=stadium
   }
-  set(mode){
+  set(mode,indoor=false){
     this.mode=mode
+    this.indoor=indoor
     const night=mode==='Floodlights'
     if(night&&!this.layer&&this.park.naturalWidth){
       this.layer=document.createElement('canvas')
@@ -68,6 +71,11 @@ export class ParkLighting {
       this.stadium.append(this.layer)
     }
     if(this.layer)this.layer.hidden=!night
+    if(indoor&&this.layer&&!this.dome){
+      this.dome=createDome()
+      this.stadium.append(this.dome)
+    }
+    if(this.dome)this.dome.hidden=!indoor
   }
   get current(){
     return this.layer&&!this.layer.hidden?this.layer:this.park

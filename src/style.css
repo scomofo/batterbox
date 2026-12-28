@@ -49,6 +49,7 @@ svg { width:1.4rem; height:1.4rem; flex:none; }
   z-index:auto; width:var(--span); left:calc(50% + var(--park-pan,0px));
   top:var(--park-top,0px); transform:translateX(-50%); pointer-events:none;
 }
+.stadium canvas.dome { height:calc(100% * 470 / 941); }
 .shade {
   z-index:-2;
   background:linear-gradient(to bottom,#020a1d85,transparent 22%,transparent 72%,#090d1850 85%,#050911bc);

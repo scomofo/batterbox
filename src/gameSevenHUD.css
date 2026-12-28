@@ -1,0 +1,36 @@
+#panel[data-view=moments] .panel-bottom button { margin:0; padding:.9rem .3rem; }
+#momentStatus { display:none; }
+#game.major #momentStatus {
+  display:block; position:absolute; left:50%; top:3.23rem; transform:translateX(-50%);
+  padding:.38rem .85rem; background:#071628ee; border:1px solid #90c8ff69; color:#ade3ff;
+  border-radius:2rem; font-size:.75rem; font-weight:720; letter-spacing:.047em;
+  text-transform:uppercase; pointer-events:none; white-space:nowrap;
+}
+#game.major #momentStatus[data-source=simulated] { color:#ffcf80; border-color:#ffca7880; }
+#game.major #result { top:calc(var(--bottom) + 5.7rem); }
+#game.major #result .moment-switch { color:#ffcf80; font-size:.84rem; font-weight:600; }
+#game.major #situationCard span:first-child { color:#99d9ff; }
+#game.major #situationCard span:first-child svg { margin-left:0; color:#ffcf80; }
+#game.major #situationCard { background:linear-gradient(115deg,#0b2741f5,#0a1525ed); border-color:#99d9ff70; }
+.sb-replay small.sb-origin { color:#9ddfff; }
+@media(max-width:560px) {
+  #game.major #momentStatus { top:6.57rem; }
+  #game.major #result { top:calc(var(--bottom) + 8.9rem); }
+}
+@media(max-height:570px) and (min-aspect-ratio:19/20) {
+  #game.major #result { padding:.52rem .75rem; }
+  #game.major #result p { line-height:1.23; }
+  #game.major[data-hitter=L] #result { left:var(--side); right:auto; }
+}
+@media(max-height:420px) and (max-width:560px) {
+  #game.major #result { width:19rem; max-width:65vw; }
+  #game.major #situationCard span:first-child { display:none; }
+}
+@media(min-aspect-ratio:19/20) and (max-width:655px) {
+  #game.major #situationCard { width:33vw; }
+}
+@media(min-aspect-ratio:19/20) and (max-width:470px) {
+  #game.major #situationCard { width:45vw; }
+  #game.major .play { left:0; transform:none; }
+  #game.major[data-hitter=L] .play { left:auto; right:0; }
+}

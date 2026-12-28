@@ -26,7 +26,7 @@ export const situations=[
 
 export function openingState(scenario){
   const {home,away,bases,outs,balls=0,strikes=0}=scenario
-  return {inning:9,home,away,bases:[...bases],outs,balls,strikes,status:'live'}
+  return {inning:scenario.inning??9,home,away,bases:[...bases],outs,balls,strikes,status:'live'}
 }
 
 // Detect the first touch using the bottom of the ball. Retain the fitted

@@ -14,19 +14,19 @@ Press **5** after a pitch to [practice the same delivery](README.md#five-swing-d
 
 Press **9** to play [four bottom-of-the-ninth situations](README.md#situational-play). Start with a runner on third and one out. Follow each runner and throw on the diamond, then open the pitch log to see why a run counted or why the final out erased it. The [browser check](checks/situations.mjs) covers close plays at home, a double play, a walk, a walk-off grand slam and a pitch in the dirt.
 
-## Phase 6 · Major Moments
+## Phase 6 · Major Moments · First challenge complete
 
 ### First challenge — Win Game 7 in the bottom of the 10th
 
 Toronto hosts Los Angeles at Rogers Centre on November 1, 2025. The World Series is tied 3–3. Start the half-inning **tied 4–4, bases empty, nobody out, 0–0 count**. Postseason extra innings have no automatic runner.
 
-Use original, generic player models. Lead off left-handed for Toronto against a right-hander who opens with a 91.5 mph cutter. The next two hitters bat right-handed. Hide pitch types until review. Your swings and takes determine the count, and the defense reacts to your contact.
+Press **7** to open [Major Moments](README.md#major-moments). Lead off left-handed for Toronto against a right-hander who opens with a 91.5 mph cutter. The next two hitters bat right-handed. The game uses original, generic player models and keeps pitch types hidden until review. Your swings and takes determine the count, and the defense reacts to your contact.
 
-- **Recorded pitches** come from the [MLB Game 7 play-by-play](https://statsapi.mlb.com/api/v1/game/813024/playByPlay). The three plate appearances contain 3, 7 and 3 pitches. Check all 13 paths, especially the low 91.8 mph splitter in the second matchup.
-- **Your inning** follows the recorded sequence while the game state matches. Once the count, outs or runners diverge, label subsequent pitches as simulated and use the pitcher’s repertoire. Save the branch for replay.
-- **Score the winning run** to take the series. Three outs with the score tied send the game to the 11th and end the attempt. Offer a retry from the original state.
+- **Recorded pitches** come from the [MLB Game 7 play-by-play](https://statsapi.mlb.com/api/v1/game/813024/playByPlay). The three plate appearances contain 3, 7 and 3 pitches. [Tracking tests](tests/gameSeven.test.js) check all 13 paths, including the low 91.8 mph splitter in the second matchup.
+- **Your inning** follows the recorded sequence while the game state matches. Once the count, outs or runners diverge, the game labels subsequent pitches as simulated and draws from the pitcher’s repertoire. Your latest attempt is saved locally for replay.
+- **Score the winning run** to take the Series. Three outs with the score tied send the game to the 11th and end the attempt. Retry from the original state at the end of the inning.
 
-After the attempt, show **What happened in 2025** beside **Your result**. Toronto went down in order on a groundout, a strikeout and a flyout. Los Angeles won 5–4 in 11 innings.
+The recap compares **What happened in 2025** with **Your result**. Toronto went down in order on a groundout, a strikeout and a flyout. Los Angeles won 5–4 in 11 innings. The [browser check](checks/moments.mjs) plays that inning, wins on a first-pitch home run and resumes an alternate sequence after a reload.
 
 <details>
 <summary>Recorded sequence for testing and postgame review</summary>

@@ -3,6 +3,7 @@ import { pitchNames } from './practice.js'
 import { swingTiming } from './pitchTiming.js'
 import { situations, openingState } from './situations.js'
 import { situationBoard } from './situationBoard.js'
+import { momentLink } from './momentView.js'
 
 export function situationMenu(){
   const cards=situations.map(s=>{
@@ -17,7 +18,7 @@ export function situationMenu(){
       <span><b>${s.name}</b><small>${score} · ${s.outs} out${s.outs===1?'':'s'}${count}</small>
       <span>${s.goal}</span></span>${icon('right')}</button>`
   }).join('')
-  return `<div class="situation-intro"><small>Bottom of the ninth</small>
+  return momentLink()+`<div class="situation-intro"><small>Bottom of the ninth</small>
     <strong>Win it at home</strong>
     <p>Take the lead before the third out. Runners advance automatically.</p></div>
     <div class="situation-options">${cards}</div>
@@ -26,6 +27,11 @@ export function situationMenu(){
 
 export function updateBoard(state){
   $('#situationBoard').innerHTML=situationBoard(state)
+  if(state.moment){
+    const tag=$('#momentStatus')
+    tag.dataset.source=state.source
+    tag.textContent='Game 7 · '+(state.source==='recorded'?'Recorded':'Simulated')+' · '+state.batter+'HB'
+  }
 }
 
 export function displaySituation(attempt,record=attempt.records.at(-1)){
@@ -35,7 +41,9 @@ export function displaySituation(attempt,record=attempt.records.at(-1)){
   const needed=state.away-state.home+1
   const summary=state.status!=='live'?({won:'Walk-off win',tied:'Still tied',lost:'Game over'})[state.status]:
     needed===1?'1 run to win':needed+' runs to win'
-  $('#situationCard').innerHTML=`<span>${icon('trophy')}${name}</span><b>${summary}</b>
+  const headline=state.moment&&state.status==='live'?
+    'Hitter '+state.hitter+' · '+(state.batter==='L'?'Left':'Right')+'-handed':summary
+  $('#situationCard').innerHTML=`<span>${icon('trophy')}${name}</span><b>${esc(headline)}</b>
     <span>${icon('history')} Pitch log · ${records.length} ${icon('right')}</span>`
   const banner=$('#result')
   if(!record){
@@ -45,9 +53,12 @@ export function displaySituation(attempt,record=attempt.records.at(-1)){
     const {pitch,play,result}=record
     const timing=result.swung?' · '+swingTiming(record).label:''
     const runs=play.runs?' · +'+play.runs:''
+    const type=state.moment?'':pitchNames[pitch.id]+' · '
+    const branch=state.moment&&state.source!==play.before.source?
+      '<p class="moment-switch">The inning changed. Pitches are now simulated.</p>':''
     banner.innerHTML=`<strong class="${play.runs?'accent':''}">${esc(play.title)}${runs}</strong>
       <p>${esc(play.detail)}</p>
-      <p class="reveal">${pitchNames[pitch.id]} · ${pitch.mph} mph${timing}</p>`
+      <p class="reveal">${type}${pitch.mph} mph${timing}</p>${branch}`
   }
   banner.hidden=false
 }

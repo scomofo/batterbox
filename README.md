@@ -4,7 +4,7 @@
 
 Practice batting in a desktop browser with a controller or keyboard. Time your swing against a BP coach, learn to pick up a slider, or face **26,248 pitches from real MLB games**. Review the ball’s path, your timing and the result of each swing. No installation or account required.
 
-Try a [five-swing drill](#five-swing-drill) after a miss, or step in with the winning run on third in [Situational play](#situational-play). The [roadmap](ROADMAP.md) describes the first **Major Moments** challenge.
+Try a [five-swing drill](#five-swing-drill) after a miss, step in with the winning run on third in [Situational play](#situational-play), or bat for Toronto in Game 7 of the 2025 World Series in [Major Moments](#major-moments).
 
 [![A right-handed hitter tracks an incoming pitch from behind home plate in BatterBox](screenshots/batting.jpg)](https://scomofo.github.io/batterbox/)
 
@@ -42,11 +42,25 @@ Connect a standard controller and press a button with the game tab active. A gre
 | Five-swing drill | Pitch review → Five-swing drill | Pitch review → Five-swing drill | 5 or **5-swing drill** |
 | Exit drill | B | ○ | Esc or **Exit drill** |
 | Situational play | Y → Situational play | △ → Situational play | 9 or the trophy |
+| Major Moments | Y → Situational play → Major Moments | △ → Situational play → Major Moments | 7 or trophy → Major Moments |
 | Situation pitch log | Y | △ | T or the scoreboard |
 | Exit situation | B | ○ | Esc or **Exit** |
 | Pitch history | Y → Pitch history | △ → Pitch history | H |
 
 In menus, move with the D-pad, adjust with left or right, select with **A / ✕** and close with **B / ○**. On the keyboard use **Tab**, arrow keys, **Enter** and **Esc**. Press **F** for fullscreen, **M** for mute or **Esc** to stop auto pitch. On a touch screen, drag the reticle and tap **Swing**.
+
+## Major Moments
+
+Press **7** or select **Trophy → Major Moments → Play Game 7**. Add `#moments` to the game URL to open the challenge directly.
+
+Bat for Toronto in the bottom of the 10th on November 1, 2025. The Series is tied 3–3 and the score is 4–4. There’s nobody out and no automatic runner in postseason extras. **Score one run to win the World Series.** Three outs end the attempt and send the game to the 11th.
+
+- **Recorded** means you’re facing one of the 13 pitches from that half-inning. Toronto leads off left-handed against a right-hander. The batting side changes with the lineup. Pitch types stay hidden until review.
+- **Simulated** appears if your count, outs or runners differ from the next recorded pitch. The rest of that attempt uses the opposing pitcher’s Game 7 repertoire, taking the count and your swing decisions into account. Repeating the same decisions produces the same sequence.
+- **T** opens the pitch log. Replay any pitch or compare your finished inning with the 2025 result. **Retry** starts the 10th again. **Exit** restores practice.
+- **Resume inning** or **Last result** reopens your latest Game 7 attempt, even after reloading if browser storage is available. A new attempt replaces the previous save when you finish its first pitch. Practice stats stay separate.
+
+The game bundles tracking data from the [MLB play-by-play](https://statsapi.mlb.com/api/v1/game/813024/playByPlay). The [game feed](https://statsapi.mlb.com/api/v1.1/game/813024/feed/live) supplies the game context. The closed-roof Toronto backdrop and generic players are original artwork. Hits, fielding and baserunning use BatterBox’s usual field dimensions and physics. See the [roadmap](ROADMAP.md) for the recorded sequence and outcomes.
 
 ## Situational play
 
@@ -396,6 +410,7 @@ node checks/outfield.mjs
 node checks/drill.mjs
 node checks/drillControls.mjs
 node checks/situations.mjs
+node checks/moments.mjs
 node checks/swingtiming.mjs
 ```
 
@@ -406,6 +421,8 @@ The outfield check compares a catch and two doubles in live play, review and rep
 The drill checks use a recorded sequence and an archived 3D swing. They verify the five-swing report, controller navigation, a tab switch during contact, and the next hidden pitch after resuming. Set `DRILL_OUT` to an existing folder to save desktop and phone screenshots.
 
 The situations check plays all four ninth-inning challenges, retries a close play at home, replays a bases-loaded walk after a grand slam and returns to a pending practice pitch with a simulated controller. Set `SITUATIONS_OUT` to an existing folder to capture the scoreboard, runner inset and pitch log.
+
+The moments check plays all 13 recorded pitches and a walk-off, then reloads and resumes a simulated inning. Set `MOMENTS_OUT` to an existing folder for desktop and phone screenshots. Run `python3 scripts/game_seven.py` to regenerate the pitch data from MLB, or pass a local play-by-play JSON file as the first argument.
 
 Run `node checks/skipped.mjs` after a build to force two missed 105.5 mph deliveries with two strikes, swing with a simulated controller, and check pitch order, workload and replay. Run `node checks/warmup.mjs` to check the hitter cache with a controlled worker. Use `node checks/cadence.mjs` to compare the first two pitches at real speed with the 1.6-second and 1-second windups.
 

@@ -29,11 +29,14 @@ import { displayDrill } from './drillDisplay.js'
 import './hittingDrill.css'
 import './drillReport.css'
 import { Situation, situations, situationPitch } from './situations.js'
+import { MajorMoment, loadMoment, saveMoment } from './majorMoment.js'
 import { displaySituation, updateBoard } from './situationView.js'
 import { runnerClock } from './runnerClock.js'
 import { scoreAt } from './situationScore.js'
 import './situationBoard.css'
 import './situationView.css'
+import './momentView.css'
+import './gameSevenHUD.css'
 
 const practice=new Practice()
 const session=new Session()
@@ -60,6 +63,7 @@ const panels=new Panels(practice,session,refresh,clearPlay,setVolume)
 panels.replay=replayPitch
 panels.startDrill=startDrill
 panels.startSituation=startSituation
+panels.lastMoment=loadMoment(settings)
 panels.canRecord=()=>recorder.supported
 let replay=null, replayUntil=0, playedSwing=false
 let impactAt,flightStarted,landedAt,fieldedAt
@@ -253,7 +257,7 @@ function open(view){
   if(game.live||drill)return
   if(situation){
     if(['stats','log','record'].includes(view))view='scorebook'
-    if(view!=='scorebook'&&view!=='situations')return
+    if(!['scorebook','situations','moments'].includes(view))return
   }
   cancelAuto()
   keys.clear()
@@ -289,27 +293,39 @@ function switchMode(to=settings.mode==='Simple'?'Hard':'Simple'){
   refresh()
   notify(to==='Simple'?'Auto aim · Time your swing':lastInput==='pad'?'Left stick to aim · Right stick for path':lastInput==='touch'?'Drag to aim':'Arrows to aim · W / S for path · X to center')
 }
-function startSituation(id){
+function startSituation(id,resume=false){
   if(game.live||drill)return
-  const scenario=situations.find(s=>s.id===id)
-  if(!scenario)return
+  const major=id==='game7'
+  let attempt
+  if(major){
+    attempt=resume?panels.lastMoment:new MajorMoment(settings)
+    if(!attempt)return
+    if(resume)attempt.settings={...settings,batter:attempt.state.batter,lights:'Floodlights',auto:false}
+  }else{
+    const scenario=situations.find(s=>s.id===id)
+    if(!scenario)return
+    attempt=new Situation(scenario,settings)
+  }
   const paused=situation?situation.pausedPitch:pendingPitch
-  situation=panels.situation=new Situation(scenario,settings)
+  situation=panels.situation=attempt
   situation.pausedPitch=paused
   root.classList.add('situational')
+  root.classList.toggle('major',major)
+  lighting.set(situation.settings.lights,major)
   keys.clear()
   game.path=0
   clearPlay()
   showCamera()
   prepareContact()
   displaySituation(situation)
+  if(situation.done)open('scorebook')
 }
 function exitSituation(){
   if(!situation)return
   audio.stopPitch()
   pendingPitch=situation.pausedPitch
   situation=panels.situation=null
-  root.classList.remove('situational')
+  root.classList.remove('situational','major')
   keys.clear()
   game.path=0
   clearPlay({keepRetry:true})
@@ -320,12 +336,25 @@ function finishSituation(){
   game.record=record
   const ruling=umpireCall({...record,call:record.play.title})
   if(ruling&&settings.umpire)audio.umpire(ruling,game.pitch.seed,game.result.swung)
-  displaySituation(situation,record)
   if(replay){
+    displaySituation(situation,record)
     replayUntil=performance.now()+1500
     return
   }
-  setPhase(false)
+  const {before,after}=record.play
+  if(after.moment){
+    panels.lastMoment=situation
+    if(!saveMoment(situation)&&!situation.storageWarning){
+      situation.storageWarning=true
+      notify('Game 7 saved in this tab only')
+    }
+  }
+  if(before.hitter!==after.hitter){
+    // Retire the old swing before showing the next hitter on the other side.
+    clearPlay()
+    showCamera()
+  }else setPhase(false)
+  displaySituation(situation,record)
   if(situation.done)open('scorebook')
 }
 function startDrill(record,fresh=false){
@@ -443,7 +472,7 @@ function replayPitch(record,save){
   game.pitch=record.play?situationPitch(record.pitch):makePitch(record.pitch)
   if(record.play)updateBoard(record.play.before)
   game.fast=settings.graphics==='Performance'
-  game.settings={...settings,...boxPosition(record.pitch),mode:record.pitch.mode,batter:record.pitch.batter??settings.batter,
+  game.settings={...(situation?.settings??settings),...boxPosition(record.pitch),mode:record.pitch.mode,batter:record.pitch.batter??settings.batter,
     camera:record.pitch.camera??settings.camera}
   game.swing=record.swing
   game.aim=record.swing&&record.pitch.mode==='Hard'?{x:record.swing.x,y:record.swing.y}:{x:0,y:0}
@@ -470,6 +499,7 @@ async function endReplay(){
   replay=null
   if(situation){
     clearPlay({keepRetry:true})
+    showCamera()
     displaySituation(situation)
     open('scorebook')
     return
@@ -818,6 +848,8 @@ document.addEventListener('keydown',e=>{
     case 'KeyO': open('settings');break
     case 'KeyJ': open('box');break
     case 'KeyK': open('lab');break
+    case 'Digit7':
+    case 'Numpad7': open('moments');break
     case 'Digit9':
     case 'Numpad9': open('situations');break
     case 'Digit5':
@@ -866,6 +898,7 @@ document.addEventListener('visibilitychange',()=>{
         if(!replay&&game.result&&!game.resolved)complete()
         else{
           clearPlay({keepRetry:true})
+          showCamera()
           displaySituation(situation)
         }
         return
@@ -893,4 +926,5 @@ refresh()
 setPhase(false)
 if(location.hash==='#pitch-lab')open('lab')
 if(location.hash==='#situations')open('situations')
+if(location.hash==='#moments')open('moments')
 requestAnimationFrame(frame)

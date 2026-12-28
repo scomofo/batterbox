@@ -13,6 +13,7 @@ import { trajectory } from './trajectory.js'
 import { drillReport } from './drillReport.js'
 import { situationMenu } from './situationView.js'
 import { situationRecap } from './situationBoard.js'
+import { momentIntro } from './momentView.js'
 import { SWING_LEAD, swingTiming, timingLabel } from './pitchTiming.js'
 import { runnerTime } from './infield.js'
 import { graphicsModes, lightModes } from './renderQuality.js'
@@ -29,6 +30,7 @@ const names={
   strategy:['Pitch strategy','pulse'],
   drill:['Five-swing drill','target'],
   situations:['Situational play','trophy'],scorebook:['Bottom of the ninth','trophy'],
+  moments:['Major Moments','trophy'],
   study:['Pitcher profiles','shirt'],roster:['Pitcher profiles','shirt'],aa:['Pitcher profiles','shirt'],controls:['Controls','gamepad'],
   stats:['Session stats','stats'],log:['Pitch history','history'],progress:['Progress','trend'],
   guide:['Pitch recognition','book'],record:['Pitch review','pulse'],new:['New session','reset'],
@@ -231,7 +233,8 @@ export class Panels {
     const fromSettings=view==='box'&&this.el.open&&this.view==='settings'
     this.pair=null
     this.view=view
-    const [title,ico]=names[view]
+    const [defaultTitle,ico]=names[view]
+    const title=view==='scorebook'&&this.situation?.state.moment?'Game 7 · Bottom of the 10th':defaultTitle
     const back=fromSettings?'settings':view==='guide'&&this.guideFromReview?'record':view==='record'?'log':view==='new'?'stats':null
     const p=this.p
     let content
@@ -251,6 +254,7 @@ export class Panels {
       case 'progress':content=this.progress();break
       case 'drill':content=this.drillSummary();break
       case 'situations':content=situationMenu();break
+      case 'moments':content=momentIntro();break
       case 'scorebook':content=situationRecap(this.situation);break
       case 'record':content=this.review();break
       case 'new':content=desc('Save your current totals in Progress and start with a fresh count. Individual pitch replays will be cleared.')+action('reset','Save and start fresh','primary')+action('stats','Keep practicing');break
@@ -260,11 +264,13 @@ export class Panels {
     this.el.innerHTML=`<div class="panel-top">${back?action(back,icon('back'),'squared'):icon(ico)}<h2 id="panelTitle">${title}</h2><button data-action="close" class="squared" aria-label="Close">${icon('x')}</button></div>
       <div class="panel-body">${content}</div>
       ${['tune','settings','strategy'].includes(view)?'<div class="panel-bottom">'+action('close','Done','primary')+'</div>':''}
+      ${view==='moments'?'<div class="panel-bottom">'+action('playMoment','Play Game 7','primary')+
+        (this.lastMoment?action('resumeMoment',this.lastMoment.done?'Last result':'Resume inning'):'')+'</div>':''}
       ${view==='scorebook'?'<div class="panel-bottom">'+(this.situation.done?action('retrySituation','Retry','primary'):action('close','Continue','primary'))+action('situations','Situations')+'</div>':''}
       ${view==='drill'?'<div class="panel-bottom">'+action('resumeDrill',p.blind?'Resume matchup':'Resume practice','primary')+action('againDrill','Five more swings')+'</div>':''}`
     if(!this.el.open)this.el.showModal()
     this.el.querySelector('.panel-body').scrollTop=0
-    if(['drill','scorebook','situations'].includes(view)){
+    if(['drill','scorebook','situations','moments'].includes(view)){
       const resume=this.el.querySelector(view==='situations'?'[data-scenario]':'.panel-bottom .primary')
       if(this.padMode)this.focus(resume)
       else resume.focus({preventScroll:true})
@@ -570,6 +576,7 @@ export class Panels {
       ['Batter’s box','Click left stick','J'],['Pitch lab','Click right stick','K'],
       ['Five-swing drill','Pitch review','5'],['Exit drill','B / ○','Esc'],
       ['Situational play','Stats','9'],['Exit situation','B / ○','Esc'],
+      ['Major Moments','Stats → Situational play','7'],
       ['Settings','Start','O'],['Controls','View','C'],['Mute / fullscreen','—','M / F'],['Navigate','D-pad','Tab / arrows'],['Select or back','A / B','Enter / Esc']]
     return `<div class="device">${icon('gamepad')}${this.connected?'Controller connected':'Keyboard ready · Press a gamepad button to connect'}</div>`+
       desc('Press Enter to start a pitch and Space to swing. Simple aims for you. Press D for Hard, then use the arrows to aim. Hold W to swing up or S to swing down. Press X to center the barrel.')+
@@ -617,6 +624,10 @@ export class Panels {
     const {action:a,toggle,pitch,profile,review,track}=el.dataset
     const p=this.p
     if(a==='resumeDrill')return this.close()
+    if(a==='playMoment'||a==='resumeMoment'){
+      this.close()
+      return this.startSituation('game7',a==='resumeMoment')
+    }
     if(el.dataset.scenario||a==='retrySituation'){
       const id=el.dataset.scenario??this.situation.scenario.id
       this.close()
