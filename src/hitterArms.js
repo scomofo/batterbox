@@ -1,11 +1,12 @@
 import { sleeveBadge } from './sculptJersey.js'
+import { fold,contactShade } from './canvasCloth.js'
 
 // Draw in the batter's projected inches. Each segment has its own tangent,
 // so the sleeve, cuff and glove never inherit the barrel's rotation.
 const jersey=['#ffd8a1','#6a8aca','#294d9a','#173576','#0e2658','#091332']
 const knit=['#ffc378','#586fa1','#243f7c','#102962','#0a1b42','#060d23']
-const skin=['#ffc184','#dc9262','#b56c49','#88452d','#653122','#361d1b']
-const leather=['#ffce89','#fff7da','#ebedf2','#bdc8d9','#8590aa','#354460']
+const skin=['#ffd092','#df9466','#ab6042','#884631','#532623','#311a1f']
+const leather=['#ffdbac','#fff5df','#f1f5ff','#c8d4e5','#8391ad','#29344e']
 const navy='#091632'
 const bone='#f7f5ea'
 
@@ -70,8 +71,12 @@ function upper(c,h,l,bare){
   fill(c,tube,cylinder(c,2.36,bare?skin:knit,l),'#081b4050')
   c.save()
   c.clip(tube)
-  fade(c,h*.54,.6,4.1,bare?'#381712a9':'#010820e9')
-  if(bare){c.restore();return}
+  contactShade(c,h*.48,.25,Math.max(h*.43,2.7),3.55,-.08,bare?.75:.82)
+  if(bare){
+    fade(c,h*.81,-1.33*l,2.94,'#ffb8844b')
+    c.restore()
+    return
+  }
   // Compression folds at the inside of the elbow.
   c.translate(h,0)
   fill(c,'M-3 -2 Q-1.2 -1.5 -.9 .2 Q-2 -1.6 -3 -1.3Z M-2.4 2 Q-.9 .9 -.5 -.8 Q-.5 .7 -1.2 2.1Z','#050d2d75')
@@ -98,8 +103,10 @@ function shortSleeve(c,h,l,bare){
   fill(c,'M-.05 -3.2 Q-2.2 -1.27 -1.3 2.25 M.16 -3.21 Q-1.87 -1.12 -1.11 2.28',null,'#0e24558e',.075)
   fill(c,'M.12 -3.22 Q-1.96 -1.5 -1.28 1.16',null,'#a6c5ed4a',.086)
   c.translate(end,0)
-  fill(c,'M-4.3 -2.88 Q-1.62 -2.8 -.2 -.64 Q-2.04 -2.25 -4.3 -2.88 M-5.2 .8 Q-3.18 1.05 -1.27 .51 Q-3.13 1.53 -5.2 .8 M-3.8 2.95 Q-2.34 2.18 -.43 2.06 L-2.27 2.84 L-1.78 2.2Z','#08162f78')
-  fill(c,'M-3.23 -2.85 Q-1.83 -2.63 -1.13 -2 M-4.2 1.17 Q-2.4 1.29 -1.36 .89',null,'#93b7ef48',.12)
+  fold(c,[-4.54,-2.91],[-2.03,-2.5],[-.37,-.64],.57,.8)
+  fold(c,[-4.89,.85],[-3.3,1.32],[-1.3,.56],.63,.6)
+  fold(c,[-3.83,3.21],[-2.54,2.58],[-.48,1.89],.82,.83)
+  contactShade(c,.13,.32,.75,4.6,.03,.68)
   const cuff='M-.66 -3.18 Q.1 -.01 -.81 3.21'
   fill(c,cuff,null,'#09172d',.58)
   fill(c,cuff,null,cylinder(c,3.18,leather,l),.33)
@@ -108,8 +115,8 @@ function shortSleeve(c,h,l,bare){
   if(bare){
     c.translate(-.61*end,0)
     c.rotate(-Math.PI/2)
-    c.scale(.026,Math.min(.028,.004*end))
-    c.globalAlpha*=.85
+    c.scale(.027,Math.min(.029,.0051*end))
+    c.globalAlpha*=.94
     sleeveBadge(c)
   }
   c.restore()
@@ -118,7 +125,7 @@ function shortSleeve(c,h,l,bare){
 function forearm(c,h,l,bare){
   const limb=new Path2D()
   limb.moveTo(0,-1.83)
-  limb.bezierCurveTo(.23*h,-2.58,.57*h,-1.89,h,-1.22)
+  limb.bezierCurveTo(.28*h,-2.92,.51*h,-1.77,h,-1.22)
   limb.bezierCurveTo(h+1.59,-1.07,h+1.53,1.08,h,1.23)
   limb.bezierCurveTo(.69*h,1.42,.31*h,2.66,0,1.89)
   limb.bezierCurveTo(-2.43,1.35,-2.43,-1.46,0,-1.83)
@@ -128,6 +135,20 @@ function forearm(c,h,l,bare){
   fade(c,h*.28,-.96*l,3.07,'#b6d5ff32')
   fade(c,h-.31,.27,2.59,'#02071ad4')
   if(bare){
+    // Extensor ridge over the forearm, tapering into the wrist tape.
+    // Keep transitions broad where the arm points toward the viewer.
+    c.save()
+    c.scale(h/10,1)
+    const tendon=new Path2D('M-.36 .78Q1.64 -.88 7.06 -.1Q3.12 -.42 .36 1.46Z')
+    const roll=c.createLinearGradient(.5,0,7,0)
+    roll.addColorStop(0,'#3f191500')
+    roll.addColorStop(.36,'#34152636')
+    roll.addColorStop(1,'#49161800')
+    fill(c,tendon,roll)
+    fill(c,'M-.26 .49Q1.42 -1.1 7.87 -.73Q2.23 -1.86 .62 -.61Z','#ffca9a1f')
+    fade(c,1.31,-.74*l,2.09,'#ffe8d125')
+    contactShade(c,8.31,.2,2.62,2.63,0,.67)
+    c.restore()
     c.translate(h,0)
     c.fillStyle=cylinder(c,1.75,leather,l)
     c.fillRect(-Math.min(h*.37,3.5),-2,3.6,4)
@@ -136,7 +157,13 @@ function forearm(c,h,l,bare){
     return
   }
   c.scale(h/11,1)
-  fill(c,'M-.77 1.67 Q1.7 1.48 3.75 1.63 Q1.03 .86 .05 .21 Q1.14 .92 2.39 1.29 L-.1 1.13Z M.92 -2.16 Q1.04 -.99 2.45 -.68 Q1.17 -1.27 1.36 -2.17Z','#040a2866')
+  // The lead forearm carries a contoured guard over a compression layer.
+  contactShade(c,2.8,1.72,3.74,1.19,0,.62)
+  fill(c,'M-1.31 -1.78Q.69 -2.44 2.98 -2L4.64 -1.48Q5.59 .21 4.54 1.38Q1.66 2.25 -.36 1.73Q-2.21 .31 -1.31 -1.78Z',cylinder(c,2.3,jersey,l),navy,.14)
+  fill(c,'M.48 -2.18Q1.32 -.26 .43 1.9M3.87 -1.89Q4.64 -.21 3.91 1.72',null,'#06132ae3',.39)
+  fill(c,'M.73 -1.92Q.84 -.92 .89 -.48M3.94 -1.64Q4.13 -1.08 4.17 -.54',null,'#789bd69f',.09)
+  fill(c,'M-.84 -.81L-.08 -.03L-.91 .99M1.47 -.98L3.42 -.63',null,bone,.17)
+  fill(c,'M1.47 -.69L3.42 -.32',null,'#e34e48',.16)
   fill(c,'M1.8 -1.28 Q5.29 -.71 10.5 -.87 M-.67 .93 Q.15 1.22 2.02 1.36',null,'#a5bce742',.071)
   fill(c,'M2 -1.17 Q5.45 -.58 10.5 -.75',null,'#02072272',.087)
   c.restore()
@@ -194,6 +221,11 @@ export function hand(c,p,lead){
   palm.quadraticCurveTo(x*.41,y*.69+1.56,-.26,1.36)
   palm.closePath()
   fill(c,palm,hide,navy,.08)
+  c.save()
+  c.clip(palm)
+  contactShade(c,.48*x,.55*y+1.36,2.83,1.25,angle*.07,.55)
+  fade(c,.62*x,.52*y-.81,1.78,'#ffffff90')
+  c.restore()
   c.translate(x,y)
   if(lead)c.scale(1,-1)
   const white=cylinder(c,1.85,leather,lead?-light:light)
@@ -205,11 +237,14 @@ export function hand(c,p,lead){
     c.rotate((i-1.4)*.13)
     fill(c,'M-.92 -.4 L.36 -.4 Q.87 -.4 .83 .1 Q.76 .4 .48 .4 L-.78 .4Z',cylinder(c,.43,leather,.9),'#29395c',.057)
     fill(c,'M.17 -.35 Q.09 -.04 .15 .3',null,'#697187',.059)
+    fill(c,'M-.62 -.31L-.17 -.28M.27 -.27Q.52 -.27 .59 -.14',null,'#ffffffcc',.085)
     c.restore()
   }
   fill(c,'M-1.37 -1.27 Q.06 -1.47 .55 -1.12 Q.85 -.53 .62 .21 L.35 1.52 Q-.44 1.75 -1.22 1.27 Q-.84 .21 -1.37 -1.27Z',white)
   fill(c,'M-1.38 -.94 Q-.58 -1.36 .47 -1.09 Q-.38 -.92 -.91 -.63 L-.7 .47 L-.95 .19Z M-1.11 1.11 Q-.37 1.43 .38 .84 L.26 1.4 Q-.27 1.72 -1.24 1.34Z','#1e3563')
   fill(c,'M-1.1 -.5 Q-.32 -.45 .27 -.6 M-.89 .19 Q-.56 .17 .1 .07 M-.79 .83 Q-.42 .7 .17 .7',null,'#667392',.071)
+  fill(c,'M-1 -.39Q-.39 -.23 .29 -.49M-.87 .29Q-.51 .32 .06 .17M-.71 .97Q-.29 .83 .15 .83',null,'#fffaf0c9',.115)
+  fill(c,'M-.86 .16L-.21 -.11L.19 .02L-.21 .13L-.7 .36Z','#c53139')
   fill(c,'M-1.04 -1.27 Q-.56 -1.98 .27 -1.96 L1.28 -1.73 Q1.8 -1.53 1.6 -1.08 Q1.49 -.77 1.05 -.78 L.28 -.97 Q.03 -.46 -.61 -.49Z',white,'#26375d',.09)
   fill(c,'M-.85 -1.37 Q-.42 -1.73 .03 -1.57 L.51 -1.21 Q-.16 -1.27 -.41 -.88Z',navy)
   ellipse(c,.84,-1.63,.33,.074,bone,.18)

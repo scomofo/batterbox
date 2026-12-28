@@ -1,4 +1,7 @@
 import { createDome } from './dome.js'
+import { paintHarbor } from './harbor.js'
+import { Atmosphere, paintWeather } from './parkAtmosphere.js'
+import './park.css'
 
 const clamp=x=>Math.max(0,Math.min(x,1))
 const fade=x=>x*x*(3-2*x)
@@ -52,32 +55,80 @@ function lightPark(layer,park){
   }
 }
 
+function surface(){
+  const layer=document.createElement('canvas')
+  layer.width=1672
+  layer.height=941
+  layer.setAttribute('aria-hidden','true')
+  return layer
+}
+
 export class ParkLighting {
   constructor(stadium){
+    this.stadium=stadium
+    this.air=new Atmosphere(stadium)
     this.park=new Image()
     const image=getComputedStyle(stadium).backgroundImage
     const url=image.match(/^url\(["']?(.*?)["']?\)$/)?.[1]
-    this.park.onload=()=>this.set(this.mode,this.indoor)
+    this.park.onload=()=>this.set(this.mode,this.indoor,this.venue,this.weather)
     if(url)this.park.src=url
-    this.stadium=stadium
   }
-  set(mode,indoor=false){
-    this.mode=mode
-    this.indoor=indoor
-    const night=mode==='Floodlights'
-    if(night&&!this.layer&&this.park.naturalWidth){
-      this.layer=document.createElement('canvas')
-      lightPark(this.layer,this.park)
-      this.stadium.append(this.layer)
+  set(mode,indoor=false,venue='Classic',weather='Clear'){
+    this.indoor=indoor||venue==='Toronto'
+    this.mode=this.indoor?'Floodlights':mode
+    this.venue=this.indoor?'Toronto':venue
+    this.weather=this.indoor?'Clear':weather
+    if(!this.park.naturalWidth)return
+    const key=[this.mode,this.venue,this.weather].join()
+    if(key===this.key)return
+    this.key=key
+    this.air.set(this.venue,this.weather)
+    const night=this.mode==='Floodlights'
+    if(night&&!this.night){
+      this.night=surface()
+      lightPark(this.night,this.park)
     }
-    if(this.layer)this.layer.hidden=!night
-    if(indoor&&this.layer&&!this.dome){
+    if(this.indoor&&!this.dome){
       this.dome=createDome()
       this.stadium.append(this.dome)
     }
-    if(this.dome)this.dome.hidden=!indoor
+    if(this.dome)this.dome.hidden=!this.indoor
+    this.composite=null
+    if(!night&&this.venue==='Classic'&&this.weather==='Clear'){
+      if(this.layer)this.layer.hidden=true
+      return
+    }
+    if(!this.layer){
+      this.layer=surface()
+      this.stadium.prepend(this.layer)
+    }
+    this.layer.hidden=false
+    const c=this.layer.getContext('2d',{alpha:false})
+    c.drawImage(night?this.night:this.park,0,0)
+    if(this.venue==='Harbor')paintHarbor(c,night)
+    paintWeather(c,this.weather,night)
   }
+  update(game,now,pan){
+    if(this.key)this.air.update(game,now,pan)
+  }
+  // The clip recorder caches this static panorama, including the roof.
+  // Animated layers are then composited separately, frame by frame.
   get current(){
-    return this.layer&&!this.layer.hidden?this.layer:this.park
+    const base=this.layer&&!this.layer.hidden?this.layer:this.park
+    if(!this.dome||this.dome.hidden)return base
+    if(!this.composite){
+      this.composite=surface()
+      const c=this.composite.getContext('2d')
+      c.drawImage(base,0,0)
+      c.drawImage(this.dome,0,0)
+    }
+    return this.composite
+  }
+  recordLayer(c,width,height,portrait,pan){
+    const {canvas}=this.air
+    if(canvas.hidden)return
+    const span=Math.max(width,Math.ceil(1.58*height))
+    const x=clamp(.5+pan/(span-width||1))*(span-width)
+    c.drawImage(canvas,-x,portrait?-.094*height:0,span,height*canvas.height/941)
   }
 }

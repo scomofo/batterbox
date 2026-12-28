@@ -1,0 +1,254 @@
+import { randomStream } from './harbor.js'
+
+const teams={Classic:'BATTERBOX',Harbor:'HARBOR PARK',Toronto:'TORONTO'}
+const boards={
+  Classic:[[521,332,144,64],[1007,332,144,64]],
+  Harbor:[[704,275,264,84]],
+  Toronto:[[666,254,340,99]]
+}
+
+// The display reads the running game clock. No hidden pitch data or
+// projected winners are shown before the umpire has ruled on the play.
+export function boardInfo(game,venue){
+  const {scoreState:score,count,result,celebration,replay}=game
+  const {balls=0,strikes=0,outs=0}=score??count??{}
+  const heading=score?.moment?'GAME 7   /   TORONTO':teams[venue]
+  const title=replay?'REPLAY':heading
+  const line=balls+'–'+strikes+'   •   '+outs+' OUT'+(outs===1?'':'S')
+  if(celebration||score?.status==='won'){
+    return [title,score?.moment?'SERIES WON':'WALK-OFF',score?score.home+' – '+score.away:'']
+  }
+  if(result?.contact&&Number.isFinite(result.exitMph)){
+    const name=game.resolved?game.record?.play?.title??result.outcome:null
+    return [title,name?.toUpperCase()??'EXIT VELOCITY',result.exitMph+' MPH']
+  }
+  if(score){
+    const sides=score.moment?['LAD','TOR']:['AWAY','HOME']
+    return [title,sides[0]+' '+score.away+'–'+score.home+' '+sides[1],line]
+  }
+  return [title,balls+' – '+strikes,outs+' OUT'+(outs===1?'':'S')]
+}
+
+function videoBoard(c,venue,lines){
+  const palette={
+    Harbor:['#08424d','#72fadb','#fdd076'],Classic:['#073837','#adffb1','#ffe097'],Toronto:['#164e9c','#8bdaff','#ffffff']
+  }[venue]
+  const [dark,light,accent]=palette
+  for(const [x,y,w,h] of boards[venue]){
+    c.save()
+    c.translate(x,y)
+    if(venue!=='Toronto'){
+      c.fillStyle='#102331'
+      if(venue==='Classic'){
+        // Both pylons reach down behind the tree line.
+        for(const u of [13,w-29]){
+          c.fillRect(u,h,15,32)
+          c.fillStyle='#395469'
+          c.fillRect(u+2,h,3,30)
+          c.fillStyle='#102331'
+          c.fillRect(u-3,h+29,20,4)
+        }
+        c.fillRect(20,h+8,w-40,3)
+        c.lineWidth=2
+        c.strokeStyle='#122231'
+        c.beginPath()
+        c.moveTo(28,h+26)
+        c.lineTo(w-29,h+6)
+        c.moveTo(w-29,h+26)
+        c.lineTo(28,h+6)
+        c.stroke()
+      }
+      c.fillRect(-7,-7,w+14,h+14)
+      c.fillStyle='#7298a3'
+      c.fillRect(-5,-6,w+10,1)
+      c.fillStyle='#030d1a'
+      c.fillRect(-3,-3,w+6,h+6)
+    }
+    c.scale(w/300,h/100)
+    const classic=venue==='Classic'
+    const g=c.createLinearGradient(0,0,0,100)
+    g.addColorStop(0,dark)
+    g.addColorStop(1,'#071731')
+    c.fillStyle=g
+    c.fillRect(0,0,300,100)
+    for(const side of [-1,1]){
+      for(let j=0;j<(classic?2:3);j++){
+        const dx=side*(146-j*11)
+        c.strokeStyle=j===1?accent:light
+        c.lineWidth=4
+        c.beginPath()
+        c.moveTo(150+dx,4)
+        c.lineTo(150+dx-side*23,50)
+        c.lineTo(150+dx,96)
+        c.stroke()
+      }
+    }
+    c.textAlign='center'
+    c.fillStyle=light
+    c.font='bold '+(classic?20:17)+'px sans-serif'
+    c.fillText(lines[0],150,22,190)
+    c.fillStyle='#fff'
+    c.font='italic 900 '+(classic?48:44)+'px Barlow,sans-serif'
+    c.fillText(lines[1],150,65,184)
+    c.fillStyle=accent
+    c.font='bold 20px sans-serif'
+    c.fillText(lines[2],150,92,190)
+    c.fillStyle='#00061935'
+    for(let v=0;v<100;v+=3)c.fillRect(0,v,300,1)
+    c.restore()
+  }
+}
+
+const rand=randomStream(2821)
+const shirts=['#e5944c','#9fc6e4','#ba4851','#e2e2ca','#4382ad']
+const fans=Array.from({length:620},(_,i)=>{
+  const fromCenter=211+rand()*623
+  const x=836+fromCenter*(i%2?1:-1)
+  return {x,y:447-rand()*(fromCenter<345?8:21),offset:rand()*6.28,rate:rand(),color:shirts[i%5]}
+})
+const drizzle=Array.from({length:540},()=>({x:rand()*1672,y:rand()*941,v:rand()}))
+
+// One fan pass per section. A wave travels out from the landing area
+// after hard contact. Keep the dark sightline behind the pitcher clear.
+function crowd(c,clock,energy,focus){
+  c.lineWidth=1.15
+  c.strokeStyle='#e4bd98'
+  c.beginPath()
+  for(const fan of fans){
+    const {x,offset,rate,color}=fan
+    const cheer=energy>.15&&rate<energy
+    const wave=Math.sin(clock*(cheer?9:3)-Math.abs(focus-x)*.009+offset*.66)
+    const y=fan.y-(cheer?(1+wave)*2.7+1:1.2*wave)-Math.abs(x-836)*.008
+    c.fillStyle=color
+    c.fillRect(x,y-4,3.3,4.2)
+    c.fillStyle=rate>.5?'#d7ad88':'#936352'
+    c.fillRect(x+.65,y-6,2,2.4)
+    if(cheer){
+      c.moveTo(x+.8,y-3)
+      c.lineTo(x-1.4+wave,y-7)
+      c.moveTo(x+2.5,y-3)
+      c.lineTo(x+5+wave,y-7)
+      if(rate<.055){
+        // Waving pennants on a scoring play.
+        c.fillStyle=color
+        c.fillRect(x-1.5+wave,y-14,1,8)
+        c.fillRect(x-1.5+wave,y-14,7,4)
+      }
+    }
+  }
+  c.stroke()
+}
+
+export function rain(c,clock){
+  c.beginPath()
+  for(const d of drizzle){
+    const distance=clock*(405+d.v*300)
+    const x=1672-(d.x+distance*.22)%1672
+    const y=(d.y+distance)%941
+    // Backlight the rain out toward the light banks, leaving the pitch lane clear.
+    if(Math.abs(x-836)<180&&y>260)continue
+    const length=5+d.v*13
+    c.moveTo(x,y)
+    c.lineTo(x-.22*length,y+length)
+  }
+  c.strokeStyle='#d5edff48'
+  c.lineWidth=1.05
+  c.stroke()
+}
+
+// Prepared only on venue/weather changes. Distance haze remains behind
+// the ball and players. The infield picks up scattered light in the rain.
+export function paintWeather(c,weather,night){
+  if(weather==='Clear')return
+  const mist=weather==='Mist'
+  const g=c.createLinearGradient(0,0,0,941)
+  g.addColorStop(0,mist?'#d0eaf51a':'#11274094')
+  g.addColorStop(.34,mist?(night?'#adc3de56':'#ffebd970'):'#354f69a6')
+  g.addColorStop(.45,mist?(night?'#c8eaff44':'#fff0e972'):'#6689a05b')
+  g.addColorStop(.67,mist?'#dae9f10e':'#12314738')
+  g.addColorStop(1,mist?'#ffffff00':'#0d203c59')
+  c.fillStyle=g
+  c.fillRect(0,0,1672,941)
+  if(mist)return
+  const rand=randomStream(2382)
+  for(const x of [104,1568]){
+    for(let i=0;i<1300;i++){
+      const y=rand()**2
+      c.fillStyle='rgba(184,226,255,'+((1-y)*rand()*.19)+')'
+      c.fillRect(x+(rand()+rand()-1)*(140+110*y),481+y*460,rand()*18,.5+rand())
+    }
+  }
+}
+
+export class Atmosphere {
+  constructor(stadium){
+    this.reduced=window.matchMedia('(prefers-reduced-motion: reduce)')
+    const canvas=this.canvas=document.createElement('canvas')
+    canvas.className='park-air'
+    canvas.width=1672
+    canvas.hidden=true
+    canvas.setAttribute('aria-hidden','true')
+    stadium.after(canvas)
+    this.ctx=canvas.getContext('2d')
+    // Both classic boards and either center board fit inside this crop.
+    // Rain and applause can refresh without rerasterizing the lettering.
+    const board=document.createElement('canvas')
+    board.width=648
+    board.height=192
+    this.board=board.getContext('2d')
+    this.board.translate(-512,-240)
+  }
+  set(venue,weather){
+    this.venue=venue
+    this.weather=weather
+    const height=weather==='Rain'?941:460
+    if(this.canvas.height!==height){
+      this.canvas.height=height
+      this.canvas.style.height=(height/941*100)+'%'
+    }
+    this.last=-Infinity
+    this.signature=null
+    this.pitch=null
+    this.hitAt=null
+    this.canvas.hidden=true
+  }
+  update(game,now,pan=0){
+    if(pan!==this.pan){
+      this.pan=pan
+      this.canvas.style.setProperty('--park-pan',-pan+'px')
+    }
+    const lines=boardInfo(game,this.venue)
+    const fast=game.settings?.graphics==='Performance'||game.fast||this.reduced.matches
+    const cheer=Boolean(game.celebration)
+    const signature=lines.join('|')+fast+cheer
+    if(game.pitch!==this.pitch){
+      this.pitch=game.pitch
+      this.hitAt=null
+    }
+    if(game.result?.fair&&this.hitAt==null)this.hitAt=now
+    const onDrive=this.hitAt!=null&&now-this.hitAt<4000
+    const drizzle=this.weather==='Rain'
+    // Never contend with a live pitch for frames on slow machines.
+    const pitching=game.live&&!game.result
+    const cadence=fast||pitching&&!drizzle?Infinity:drizzle?50:onDrive||cheer?80:160
+    if(signature===this.signature&&now-this.last<cadence)return
+    this.last=now
+    if(this.signature!==signature){
+      this.signature=signature
+      this.board.clearRect(512,240,648,192)
+      videoBoard(this.board,this.venue,lines)
+    }
+    const c=this.ctx
+    c.clearRect(0,0,1672,this.canvas.height)
+    const t=fast?0:now/1000
+    const homer=onDrive&&game.resolved&&game.result?.bases===4
+    const energy=cheer||homer?1:onDrive?.61:0
+    c.globalAlpha=this.weather==='Clear'?.68:.42
+    crowd(c,t,energy,836+(game.result?.fieldAngle??0)*18)
+    c.globalAlpha=this.weather==='Clear'?1:.82
+    c.drawImage(this.board.canvas,512,240)
+    c.globalAlpha=1
+    if(drizzle)rain(c,t)
+    this.canvas.hidden=false
+  }
+}

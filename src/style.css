@@ -58,6 +58,17 @@ canvas { z-index:-1; touch-action:none }
 /* Give the moving playfield its own layer so the browser can reuse the
    stadium and its lighting while the ball approaches. */
 #field { will-change:transform }
+#seeRecap { display:none; }
+#game.walkoff #seeRecap {
+  display:flex; position:absolute; bottom:9%; left:50%; transform:translateX(-50%);
+  color:white; background:#071324db; border:1px solid #c2ff32a0;
+  align-items:center; gap:.45rem; padding:.8rem 1.25rem; border-radius:2rem; width:auto; white-space:nowrap;
+}
+#game.walkoff :is(header,.hud,#read,#result,.difficulty,.notification) { visibility:hidden; }
+#game.walkoff #momentStatus, #game.walkoff #situationBoard { display:none; }
+#game:has(#field[data-angle]) :is(header,.hud,#read,.difficulty) { visibility:hidden; }
+#game:has(#field[data-angle]) #momentStatus { display:none; }
+#game:has(#field[data-angle]) #situationBoard { visibility:hidden; }
 header,.hud { position:absolute; left:var(--side); right:var(--side); display:flex; align-items:center; justify-content:space-between; pointer-events:none; }
 header { top:var(--bottom) }
 header>*, .hud>* { pointer-events:auto; }

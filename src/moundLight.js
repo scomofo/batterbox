@@ -1,5 +1,5 @@
 import { stride } from './mesh.js'
-import { playerSurface } from './playerSurface.js'
+import { playerSurface,surfaceSample } from './playerSurface.js'
 import { applyInk, shirtInk } from './moundScript.js'
 
 // The pitcher is typically only 110 pixels tall. Render to a cropped,
@@ -74,9 +74,8 @@ function draw(mesh,p,zBuffer,w,h,pitch,pixels,side=1,scale=0,density=1){
           // contrast below the cheekbones resolves as short stubble.
           const x=t*vtx[ia+10]+u*vtx[ib+10]+v*vtx[ic+10]
           const y=t*vtx[ia+11]+u*vtx[ib+11]+v*vtx[ic+11]
-          const index=4*((Math.floor(y*18)&127)*128+(Math.floor(x*21)&127))
           const beard=Math.min(1,Math.max(0,-y-2.28+.45*Math.abs(x)))
-          const shade=1+grain*(surface[index+3]-128)*(.00035+.0011*beard)
+          const shade=1+grain*(surfaceSample(surface,x*21,y*18,3)-128)*(.00028+.001*beard)
           pixels[at]*=shade
           pixels[at+1]*=shade
           pixels[at+2]*=shade
@@ -85,8 +84,7 @@ function draw(mesh,p,zBuffer,w,h,pitch,pixels,side=1,scale=0,density=1){
           const x=.5+side*(t*vtx[ia+10]+u*vtx[ib+10]+v*vtx[ic+10]-.5)
           const y=t*vtx[ia+11]+u*vtx[ib+11]+v*vtx[ic+11]
           if(grain){
-            const idx=4*((Math.floor(y*158)&127)*128+(Math.floor(x*287)&127))
-            const shade=1+grain*(surface[idx+2]-128)*.00024
+            const shade=1+grain*(surfaceSample(surface,x*287,y*158,2)-128)*.00018
             pixels[at]*=shade
             pixels[at+1]*=shade
             pixels[at+2]*=shade
@@ -155,7 +153,9 @@ function light(v,i,p,j,side,d,eye,detail,night){
   const fill=Math.max(0,.68*nx+.53*ny+.5*nz)
   const edge=Math.max(0,1-Math.abs(facing)),rim=edge*edge
   const lit=key>0?visible(p[j],p[j+1],p[j+2]+(1.1-.62*key)*(detail?.08:1)):1
-  const direct=key*(.16+.84*lit)
+  // The jersey and cap scatter a little of the key around their folds.
+  // Preserve the sharper terminator on the hard, polished surfaces.
+  const direct=(mat===0?.17*key*key+.74*key+.09:key)*(.16+.84*lit)
   let shine=Math.max(0,Math.min(1,2*nz*key-.38))
   shine*=shine;shine*=shine;shine*=shine;shine*=shine
   // Skin and cloth highlights spread across the normal field. Attenuate
@@ -168,8 +168,9 @@ function light(v,i,p,j,side,d,eye,detail,night){
   // leather and cloth. Its reflection is broader than the key light.
   let bank=detail?0:Math.max(0,Math.min(1,2*nz*fill-.5))
   bank*=bank;bank*=bank;bank*=bank
-  const sheen=bank*gloss[mat]*reflect*scatter
-  const spec=shine*gloss[mat]*lit*reflect*scatter
+  const leather=mat===2?(.33+.67*reflect)*rim*lit:0
+  const sheen=bank*gloss[mat]*reflect*scatter+.083*leather*fill
+  const spec=shine*gloss[mat]*lit*reflect*scatter+.095*leather*key
   // Thin skin around the fingers, cheeks and ears picks up warm bounce.
   const skin=mat===1?r*(.039+.14*rear):0
   const dirt=Math.min(1,Math.max(0,1-v[i+1]/13))

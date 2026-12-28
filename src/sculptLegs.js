@@ -409,22 +409,32 @@ function trouser(m,p,lead,waist){
       clay(m,base+j*cols+i,Math.max(0,wear)*(scuff+cuff*.19))
     }
   }
-  // Woven side stripe follows the same folds as the trouser mesh.
+  // Woven stripe with a narrow raised cord on the edge. Give each
+  // edge its own shade so the centre stays legible at playing distance.
+  function stripe(offset,j,pad){
+    const depth=j<thighRow?mix(5.5,4.28,j/thighRow):rings[j-thighRow+1].h
+    return surface(offset/depth,j,pad)
+  }
   m.grid(3,n-1,(u,v)=>{
-    const j=row(v,n),depth=j<thighRow?mix(5.5,4.28,j/thighRow):rings[j-thighRow+1].h
-    const q=surface((u-.5)*.39/depth,j,.035+.027*Math.sin(u*Math.PI))
+    const q=stripe((u-.5)*.46,row(v,n),.035+.027*Math.sin(u*Math.PI))
     q.tint*=.58+.68*Math.sin(u*Math.PI)
     return q
   },blue,'cloth',false)
+  for(const side of [-1,1])m.grid(2,n-1,(u,v)=>{
+    const q=stripe(side*(.23+u*.104),row(v,n),u===.5?.072:.035)
+    q.tint*=u===.5?1.12:u?.75:.9
+    return q
+  },'#a5bbd4','cloth',false)
   // Place the pocket welt along actual seat vertices so that it doesn't
   // float in silhouette when the hitter turns through the ball.
-  const pocket=(u,j,pad=.079)=>surface(-tau/cols*(1+4*u),j,pad)
-  m.grid(5,3,(u,v)=>{
-    const q=lerp(pocket(u,4,[.05,.052,.12,.08][v*3]),pocket(u,5),v*.44)
-    q.tint=[.58,.67,1.01,.89][v*3]
+  const pocket=(u,j,pad=.097)=>surface(-tau/cols*(1+4*u),j,pad)
+  m.grid(8,4,(u,v)=>{
+    const pad=[.065,.076,.151,.143,.078][v*4]
+    const q=lerp(pocket(u,4,pad),pocket(u,5,pad),v*.58)
+    q.tint=[.4,.51,1.07,.92,.76][v*4]
     return q
   },cloth,'cloth',false)
-  m.line([pocket(0,4),pocket(0,5),pocket(0,6),pocket(.25,7),pocket(.5,7),pocket(.75,7),pocket(1,6),pocket(1,5),pocket(1,4)],.037,'#b2b3b6','cloth',4)
+  m.line([pocket(0,4),pocket(0,5),pocket(0,6),pocket(.25,7),pocket(.5,7),pocket(.75,7),pocket(1,6),pocket(1,5),pocket(1,4)],.046,'#8994a4','cloth',4)
 }
 
 export function sculptLegs(m,p){

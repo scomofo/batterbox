@@ -6,6 +6,8 @@ Practice batting in a desktop browser with a controller or keyboard. Time your s
 
 Try a [five-swing drill](#five-swing-drill) after a miss, step in with the winning run on third in [Situational play](#situational-play), or bat for Toronto in Game 7 of the 2025 World Series in [Major Moments](#major-moments).
 
+For a waterfront night game, press **O**, select **Harbor** under **Ballpark**, and turn on **Floodlights**. Press **J** to try the three batting stances. After a fair hit, open **V** to choose a replay camera.
+
 [![A right-handed hitter tracks an incoming pitch from behind home plate in BatterBox](screenshots/batting.jpg)](https://scomofo.github.io/batterbox/)
 
 ## First at-bat
@@ -36,6 +38,7 @@ Connect a standard controller and press a button with the game tab active. A gre
 | Cycle pitches with Blind Mix off | LB or RB | L1 or R1 | `[` or `]` |
 | Pitch recognition guide | D-pad ↓ | D-pad ↓ | G |
 | Batter’s box | Click left stick | L3 | J or **Stance** |
+| Change stance in the box | LB / RB | L1 / R1 | Stance menu |
 | Practice settings | Menu | Options | O |
 | Session stats and progress | Y | △ | T |
 | Review last pitch | Y → Review last pitch | △ → Review last pitch | V |
@@ -167,6 +170,8 @@ Each lesson gives an early cue, a typical finish, and a practice drill. The char
 
 ## Batting stance and camera
 
+Choose **Balanced**, **Open** or **High hands** in the batter’s box. Open starts with the lead foot farther from the plate and steps back in during the gather. High hands starts the grip higher and shortens the leg kick. Each setup comes through the same hitting position. Saved pitches and drills remember the stance that you used. Older saved pitches use Balanced.
+
 **Simple** handles aim within the batter’s reach. **Hard** gives you control of barrel placement and swing path through contact. Press **O** to change batting side, bat speed, auto pitch or windup length. The default windup is 1.6 seconds and the available settings range from 1 to 2.5 seconds.
 
 Between pitches, open **Stance** with **J** or click the left stick. Drag the cleats or use the arrow keys or D-pad to move one inch at a time. Up moves toward the pitcher and down moves toward the catcher. Left and right follow the picture for either batting side. You can move up to 8 inches toward or away from the plate, 8 inches forward or 12 inches back. Press **X** on the keyboard, **X** on Xbox or **□** on PlayStation to reset. Press **Enter**, **A** or **✕** to finish.
@@ -177,7 +182,13 @@ Stepping closer improves outside reach but can jam you on an inside pitch. Movin
 - **Batter’s eyes** puts the bat and hands in the foreground. Turn off **Gloves in first person** for the bat alone.
 - **Calibrated** uses your display size and viewing distance to scale the ball. Follow the [Pitch lab setup](#pitch-lab) before judging perceived speed.
 
-Change cameras in **O → Camera**. The pitch keeps the same release, movement and flight time in every view. Switching views preserves the next hidden pitch and any pending retry. Replays use the original camera with your current display measurements.
+Change cameras in **O → Camera**. The pitch keeps the same release, movement and flight time in every view. Switching views preserves the next hidden pitch and any pending retry. Replays start with the original camera and your current display measurements.
+
+### Replay cameras
+
+Use **O → Replay camera** before a game, or change the camera in **Pitch review** after hitting a fair ball. **Broadcast** holds the original view through contact and cuts to an elevated view from the opposite side of the field. Select **First base** or **Third base** to choose the side yourself. **Original** keeps the whole play in the batting view. Takes, misses and fouls stay in that view for every setting.
+
+The elevated camera uses the same flight, fielding and runner clocks as the play. Track the throw on the diamond while the camera follows the ball. Walk-off wins trigger a short celebration. Select **View recap**, press **Enter** or tap **A / ✕** to skip it. Your device’s reduced-motion preference disables the camera cut and celebration.
 
 ### Try 3D contact
 
@@ -317,10 +328,12 @@ Each adjustable profile uses the same origin for every pitch in its mix. Adjusti
 
 Press **O** to open Practice settings. **Stadium lights** switches between the warm **Sunset** view and **Floodlights** at night. The field, player highlights and shadows change together. Replays and saved videos use the selected lighting.
 
+**Ballpark** offers Classic, Harbor and Toronto. The live boards show the count, score or exit speed. The crowd reacts as the play unfolds. **Weather** offers Clear, Mist and Rain outdoors. Weather changes visibility only. Toronto always uses a closed roof and floodlights, including in Game 7. Your outdoor choices return when you leave Toronto. Performance and reduced motion keep crowd and rain effects still.
+
 | Graphics | How it draws a pitch |
 | --- | --- |
-| Auto | Checks for slow frames during the first windup and between pitches. Uses Performance after a rough delivery or a skipped pitch. Tries Detail again after three smooth pitches. |
-| Detail | Keeps both ground shadows, the finer pitcher rendering and the bat’s motion blur. |
+| Auto | Checks for slow frames during the first windup and between pitches. Uses Performance after a rough delivery or a skipped pitch. Tries regular rendering again after three smooth pitches. |
+| Detail | Increases WebGL sampling and shadow maps to 1024 × 1024 per light, with finer cloth, softer contact shadows and bat motion blur. This is the most demanding option. |
 | Performance | Prepares the hitter’s stride during the windup, uses one ground shadow per player and allows nearby poses during the pitcher’s follow-through. |
 
 These options leave the pitch clock, swing timing and contact calculations unchanged. **Pitch review** reports how many times the game drew the incoming ball, the longest gap between frames and whether Performance was active.
@@ -411,6 +424,8 @@ node checks/drill.mjs
 node checks/drillControls.mjs
 node checks/situations.mjs
 node checks/moments.mjs
+node checks/ballparks.mjs
+node checks/presentation.mjs
 node checks/swingtiming.mjs
 ```
 
@@ -423,6 +438,8 @@ The drill checks use a recorded sequence and an archived 3D swing. They verify t
 The situations check plays all four ninth-inning challenges, retries a close play at home, replays a bases-loaded walk after a grand slam and returns to a pending practice pitch with a simulated controller. Set `SITUATIONS_OUT` to an existing folder to capture the scoreboard, runner inset and pitch log.
 
 The moments check plays all 13 recorded pitches and a walk-off, then reloads and resumes a simulated inning. Set `MOMENTS_OUT` to an existing folder for desktop and phone screenshots. Run `python3 scripts/game_seven.py` to regenerate the pitch data from MLB, or pass a local play-by-play JSON file as the first argument.
+
+The ballpark check covers animated and static crowds, weather, changing venues and mobile alignment. The presentation check changes stance, scores a walk-off, replays both camera angles and rotates to portrait. Set `GFX_OUT` to an existing folder to save screenshots.
 
 Run `node checks/skipped.mjs` after a build to force two missed 105.5 mph deliveries with two strikes, swing with a simulated controller, and check pitch order, workload and replay. Run `node checks/warmup.mjs` to check the hitter cache with a controlled worker. Use `node checks/cadence.mjs` to compare the first two pitches at real speed with the 1.6-second and 1-second windups.
 

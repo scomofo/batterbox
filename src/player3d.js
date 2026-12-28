@@ -32,7 +32,9 @@ function sculptBat(m,p){
     m.grid(24,rows.length-1,(u,v)=>{
       const [offset,r]=rows[Math.round(v*(rows.length-1))]
       // The grain and barrel stamp rotate with the gloves.
-      const angle=2*Math.PI*(u-.5)-1.57-p.batRoll
+      // Clock the stamp toward the plate camera in the loaded stance.
+      // An integer number of facets preserves the barrel's silhouette.
+      const angle=2*Math.PI*(u-.5+9/24)-1.57-p.batRoll
       const q=add(add(add(knob,axis,offset),a,r*Math.cos(angle)),b,r*Math.sin(angle))
       q.uv=[u,offset/33]
       if(offset>32.25&&r<.9)q.tint=.57
@@ -73,7 +75,14 @@ function program(gl,vs,fs,uniforms){
   return out
 }
 
-const shadowSize=512
+// The Performance and worker paths keep a 512px pair of shadow maps.
+// Size the cropped color pass in pixels per inch, bounded for tall and
+// high-DPI displays. Detail can spend more on a clean final downsample.
+export function playerSampling(scale,dpr,msaa,detail,limited){
+  const samples=detail?(msaa?1.75:2):(msaa?1.2:1.55)
+  const density=Math.min(detail?22:18,scale*Math.max(dpr,samples))
+  return {density:limited?Math.min(8,density):density,shadow:detail?1024:512}
+}
 function texture(gl,i){
   gl.activeTexture(gl.TEXTURE0+i)
   gl.bindTexture(gl.TEXTURE_2D,gl.createTexture())
@@ -87,10 +96,10 @@ export function makeRenderer(gl,maps=playerMaps()){
   const m=new Mesh()
   // Multisampling already covers narrow edges. Keep a little extra
   // resolution for lettering, or supersample more if MSAA is unavailable.
-  const oversample=gl.getContextAttributes()?.antialias?1.2:1.55
-  const joints=['head','chest','waist','elbowA','elbowB','grip']
+  const msaa=gl.getContextAttributes()?.antialias
+  const joints=['head','chest','waist','elbowA','elbowB','grip','kneeA','kneeB']
   const surface=program(gl,playerVertex,playerFragment,['box','jersey','barrel','depth','detail','side','night',
-    'exposure','knobDelta','tipDelta',...joints])
+    'exposure','knobDelta','tipDelta','finePass',...joints])
   const shadow=program(gl,depthVertex,depthFragment,['side','sunPass','night'])
   gl.useProgram(surface.handle)
   const anisotropic=gl.getExtension('EXT_texture_filter_anisotropic')
@@ -100,8 +109,13 @@ export function makeRenderer(gl,maps=playerMaps()){
     // lettering shimmer as the shoulders turn through a swing.
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)
     // Keep the narrow strokes legible when the back is nearly edge-on.
-    if(index===0&&anisotropic)gl.texParameterf(gl.TEXTURE_2D,anisotropic.TEXTURE_MAX_ANISOTROPY_EXT,2)
+    if(anisotropic)gl.texParameterf(gl.TEXTURE_2D,anisotropic.TEXTURE_MAX_ANISOTROPY_EXT,
+      Math.min(4,gl.getParameter(anisotropic.MAX_TEXTURE_MAX_ANISOTROPY_EXT)))
+    // Filter translucent stitching in premultiplied space. ImageBitmaps
+    // supplied to a worker are premultiplied at creation by default.
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true)
     gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,map)
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false)
     gl.generateMipmap(gl.TEXTURE_2D)
     gl.uniform1i(surface[name],index)
   }
@@ -119,7 +133,14 @@ export function makeRenderer(gl,maps=playerMaps()){
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR)
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR)
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_COMPARE_MODE,gl.COMPARE_REF_TO_TEXTURE)
-  gl.texStorage2D(gl.TEXTURE_2D,1,gl.DEPTH_COMPONENT24,2*shadowSize,shadowSize)
+  let shadowSize=512
+  function allocateShadow(size){
+    // Unit 2 remains bound to this depth atlas throughout the draw loop.
+    gl.activeTexture(gl.TEXTURE2)
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.DEPTH_COMPONENT24,2*size,size,0,gl.DEPTH_COMPONENT,gl.UNSIGNED_INT,null)
+    shadowSize=size
+  }
+  allocateShadow(shadowSize)
   gl.uniform1i(surface.depth,2)
   const fbo=gl.createFramebuffer()
   gl.bindFramebuffer(gl.FRAMEBUFFER,fbo)
@@ -148,26 +169,29 @@ export function makeRenderer(gl,maps=playerMaps()){
   // The main WebGL canvas preserves its last draw. While a slow worker
   // starts, reuse only a planted stance from the same batter's box.
   // The destination context already applies the current camera scale.
-  draw.stance=(c,{batter,boxIn,boxUp,lights})=>{
+  draw.stance=(c,{batter,boxIn,boxUp,lights,stance='Balanced'})=>{
     if(!last||last.night!==(lights==='Floodlights')||gl.isContextLost())return false
     const p=last.pose
     return p.tau===-.12&&!p.lift&&!p.stride&&p.mirror===(batter==='L')&&
-      p.boxIn===boxIn&&p.boxUp===boxUp&&composite(c,last)
+      p.boxIn===boxIn&&p.boxUp===boxUp&&p.stance===stance&&composite(c,last)
   }
   function draw(c,p,scale,previous){
     if(gl.isContextLost())return false
     // While holding the finish, reuse the layer until the head turns
     // enough to move the tip of the visor by about half a pixel.
     const side=p.mirror?-1:1,night=!!p.night
-    if(last&&night===last.night&&side===last.side&&scale===last.scale&&p.tau===.51&&last.pose.tau===.51&&
+    const detail=!!p.detail&&!p.fast
+    if(last&&last.detail===detail&&night===last.night&&side===last.side&&scale===last.scale&&p.tau===.51&&last.pose.tau===.51&&
       Math.hypot(p.look-last.pose.look,p.tilt-last.pose.tilt)*scale<.065&&
       p.head.y===last.pose.head.y&&p.boxIn===last.pose.boxIn&&p.boxUp===last.pose.boxUp)return composite(c,last)
     const start=performance.now()
     buildPlayer(m,p)
     // Supersample cloth and lettering as well as the silhouette. Drop
     // back to a smaller layer on browsers doing the rendering in software.
-    const fine=c?Math.min(18,scale*Math.max(oversample,globalThis.devicePixelRatio||1)):scale
-    const density=(p.fast||slowFrames>=6)&&p.tau!==0?Math.min(8,fine):fine
+    const limited=!detail&&(p.fast||slowFrames>=6)&&p.tau!==0
+    const samples=playerSampling(scale,globalThis.devicePixelRatio||1,msaa,detail,limited)
+    const density=c?samples.density:scale
+    if(shadowSize!==samples.shadow)allocateShadow(samples.shadow)
     const pad=previous?Math.ceil(Math.min(4.5,Math.hypot(previous.tip.x-p.tip.x,previous.tip.y-p.tip.y))*density)+2:2
     const x0=Math.floor(m.left*density)-pad,y0=Math.floor(m.top*density)-pad
     const w=Math.ceil(m.right*density)-x0+pad,h=Math.ceil(m.bottom*density)-y0+pad
@@ -191,9 +215,11 @@ export function makeRenderer(gl,maps=playerMaps()){
     gl.useProgram(surface.handle)
     gl.uniform1f(surface.side,side)
     gl.uniform1i(surface.night,night)
+    gl.uniform1i(surface.finePass,detail)
     gl.uniform4f(surface.box,(x0+w*.5)/density,(y0+h*.5)/density,2*density/w,-2*density/h)
     const body=p.world
-    const points=[body.head,body.chest,body.hip,body.leadElbow,body.trailElbow,body.leadHand]
+    const points=[body.head,body.chest,body.hip,body.leadElbow,body.trailElbow,body.leadHand,
+      body.leadKnee,body.pivotKnee]
     for(let i=0;i<points.length;i++){
       const q=points[i]
       gl.uniform3f(surface[joints[i]],q.x,q.y,q.z)
@@ -222,7 +248,7 @@ export function makeRenderer(gl,maps=playerMaps()){
       gl.depthMask(true)
     }
     if(!c)return {x0,y0,w,h,density}
-    last={pose:p,scale,side,night,x0,y0,w,h,density}
+    last={pose:p,scale,side,night,detail,x0,y0,w,h,density}
     composite(c,last)
     if(slowFrames<6){
       // A synchronous draw that lasts an entire fastball flight needs

@@ -1,3 +1,4 @@
+import { fold,contactShade } from './canvasCloth.js'
 // Catcher's camera. Jersey points are in inches on the projected body, with
 // y=0 at the shoulder line and y=18 at the belt. Rotation of the pelvis lags
 // or leads the chest, so a single flat transform would slide the numerals.
@@ -61,9 +62,12 @@ export function jersey(c,p){
 
   c.save()
   c.lineJoin=c.lineCap='round'
-  const blue=gradient(c,...at(-light*1.12,1),...at(light*1.12,4),[
-    [0,'#6e91c4'],[.045,'#537aba'],[.14,'#335ca1'],[.32,'#22488f'],
-    [.57,'#16377a'],[.84,'#102559'],[.98,'#09183b'],[1,'#294072']])
+  // Keep the rim on the edge of the shirt when the upper body leans.
+  const lean=(hip.x-chest.x)/Math.max(1,h)
+  const edge=light*1.13*Math.max(shoulders,belt)/(1+lean*lean)
+  const blue=gradient(c,chest.x-edge,chest.y+edge*lean,chest.x+edge,chest.y-edge*lean,[
+    [0,p.night?'#b4d5ff':'#ffcf9b'],[.046,'#5980bb'],[.14,'#375ca7'],[.32,'#214895'],
+    [.57,'#17377a'],[.84,'#0d2254'],[.94,'#0a173b'],[1,'#4062a0']])
   const body=curve(blue,'#101f3e',.11,
     -.30,-2.03, -.55,-1.62,-.96,-1.53,-1.02,.42,
     -1.12,3.05,-1,6.7,-.93,8.6, -.87,10.3,-.88,12.45,-1,13.93,
@@ -73,7 +77,7 @@ export function jersey(c,p){
     1.14,3.93,1.09,1.36,1.01,.32, .91,-1.52,.55,-1.67,.29,-2.03,
     .07,-2.22,-.08,-2.19,-.30,-2.03)
   c.clip(body)
-  c.strokeStyle='#ffcc8996'
+  c.strokeStyle=p.night?'#bddfffaa':'#ffcc8996'
   c.lineWidth=.21*k
   c.stroke(body)
   const sky=gradient(c,...at(0,-2),...at(0,17),[[0,'#9cc4ff80'],[.23,'#5774b100'],[.68,'#081a480a'],[1,'#02092970']])
@@ -85,8 +89,26 @@ export function jersey(c,p){
     ink(line,null,color,width)
   }
   if(Math.abs(turn)<half){
-    seam(0,3,18,'#04163961',.17)
-    seam(-.028,3,18,'#9bbaf44c',.07)
+    // Match the curved side gusset on the WebGL jersey atlas.
+    const piping=(offset,width,color)=>{
+      const line=new Path2D()
+      for(let y=3;y<=18;y+=.5){
+        const tuck=clamp((y-7)/11)
+        line.lineTo(...along(0,y,offset-.084*tuck*tuck))
+      }
+      ink(line,null,color,width)
+    }
+    piping(-.02,.96,'#03123072')
+    piping(-.096,.078,'#9bbaf450')
+    piping(.044,.067,'#a5d0ff58')
+    piping(-.045,.14,'#d1e8ff99')
+    piping(-.011,.11,'#e95049cc')
+    if(!p.fast){
+      c.save()
+      c.setLineDash([.17*k,.16*k])
+      piping(.021,.078,'#bed4ed88')
+      c.restore()
+    }
   }
   if(turn<0){
     c.save()
@@ -127,9 +149,19 @@ export function jersey(c,p){
       digits.closePath()
     }
     const white=gradient(c,...at(-light,4),...at(light,7),[[0,'#ffc283'],[.16,'#fff9ea'],[.48,'#f2f3ee'],[.76,'#c8d7e6'],[1,'#7991b4']])
+    c.save()
+    c.translate(.06*k,.18*k)
+    ink(digits,'#050f24b5','#050f248a',.55)
+    c.restore()
     ink(digits,null,'#07163b',.5)
     ink(digits,null,'#da5148',.26)
     ink(digits,white)
+    if(!p.fast){
+      c.save()
+      c.setLineDash([.18*k,.11*k])
+      ink(digits,null,'#6f332879',.072)
+      c.restore()
+    }
     for(const [i,letter] of [...'BATTERBOX'].entries()){
       const x=(i-4)*1.39,y=3.95-.023*x*x
       const [cx,cy]=back(x,y)
@@ -148,21 +180,35 @@ export function jersey(c,p){
     c.restore()
   }
 
-  // Seam highlights and creases run across the stitched graphics as well
-  // as the field of the jersey, bunching above the waistband.
-  c.save()
-  c.globalAlpha*=.74
-  curve('#030a275c',null,0,-1,2.1,-.87,5.9,-.39,6.17,.18,5.7,-.34,6.6,-.79,6.64,-1,5.32)
-  curve('#060e3359',null,0,1,3.3,.86,5.47,.71,7.3,.25,8.21,.82,7.41,.98,6.49,1.05,5.42)
-  curve('#9ebbf94a',null,0,-1,6.4,-.81,7.43,-.55,8.5,.2,8.7,-.58,8.9,-.84,7.74,-1,6.4)
-  curve('#060c2f55',null,0,-1,7.2,-.57,10.05,-.06,10.4,.46,10.08,-.05,11.36,-.83,10.4,-1,7.2)
-  curve('#0913317f',null,0,1,8.7,.8,11.47,.26,11.83,-.51,12.88,.33,12.06,.79,12.54,.99,11.07)
-  curve('#789ade4d',null,0,1,11.3,.73,12.84,.14,12.71,-.24,13.25,.41,13.12,.82,12.98,1,11.3)
-  curve('#010b2c72',null,0,-1,11.12,-.8,12.85,-.63,13.44,.38,14.44,-.36,14.07,-.89,13.64,-1,12.76)
-  curve('#050e3275',null,0,-1,13.18,-.84,14.72,-.25,15.8,.69,14.83,-.14,16.44,-.68,16.32,-1,14.26)
-  curve('#8fb6ff5a',null,0,-1,14.82,-.57,16.52,-.33,16.83,.32,16.47,-.45,17.28,-.9,16.31,-1,14.82)
-  curve('#02061891',null,0,1,14.54,.84,16.81,.39,17.24,-.61,17.25,.26,17.91,.88,17.51,1.02,16.7)
-  c.restore()
+  // Pull the folds with the shoulder and gather cloth over the rotating
+  // belt. The edge light and valley cross the sewn numbers together.
+  const drag=clamp(hips-turn,-.58,.58)
+  const lift=p.lift??0
+  const pleat=(x,y,ax,ay,bx,by,r,weight)=>{
+    fold(c,at(x,y),at(ax,ay+drag*ax),at(bx,by),k*r,weight*.78)
+  }
+  pleat(-1.12,2.24,-.96,6.65,.14,5.62,.81,.94)
+  pleat(1.08,4.09,.88,6.62,.28,8.34,.97,.79)
+  pleat(-1.11,6.73,-.49,10.13,.26,9.16,.8,.68)
+  pleat(.98,8.07,.77,10.52-lift,.08,10.76,1.02,.81)
+  pleat(-1.08,9.49,-.68,12.28,.29,12.84,1.24,.87)
+  pleat(1.1,10.4,.59,12.77-lift,-.27,13.65,1.03,.88)
+  pleat(-1.13,12.12,-.7,14.88,.78,14.17,1.27,1.03)
+  pleat(-1.06,13.68,-.93,16.11,.33,15.95,.92,.83)
+  pleat(1.07,13.1,.82,16.49,-.16,16.29,1.15,1.11)
+  if(!p.fast){
+    pleat(.1,16.62,.39,16.88,.26,18,.82,.73)
+    pleat(-.72,18,-.93,16.12,-.35,15.84,.8,.91)
+    pleat(1,8.08,.9,8.74,.58,8.69,.43,.64)
+  }
+  // Move the shadow over the shirt as the foreground arm comes up.
+  const shoulder=turn>half?lead:trail
+  const elbow=turn>half?p.leadElbow:p.trailElbow
+  const dxArm=elbow.x-shoulder.x,dyArm=elbow.y-shoulder.y
+  const reach=Math.hypot(dxArm,dyArm)
+  contactShade(c,shoulder.x+.42*dxArm,shoulder.y+.42*dyArm+1.43*k,
+    4.43*k+.52*reach,4.93*k,Math.atan2(dyArm,dxArm),.59)
+  contactShade(c,...at(0,17.97),belt*1.58,2.06*k,0,.64)
   const shadow=gradient(c,...at(0,-1.7),...at(.08,2.5),[[0,'#020924c9'],[1,'#050c2700']])
   curve(shadow,null,0,-.56,-2.45,-.48,1.18,-.03,2.61,.77,2.58,.75,-1.63,.56,-1.98,.31,-2.36)
   c.restore()

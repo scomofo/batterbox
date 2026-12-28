@@ -4,10 +4,11 @@ import { base } from './infield.js'
 import { fenceRadius } from './outfieldPath.js'
 import { advanceTime } from './runnerPlays.js'
 import { batterTimes } from './situationScore.js'
+import { insetLayout } from './presentation.js'
 
 const lime='#c0fa37', blue='#81d6ff', amber='#ffc16d', red='#ff9288', white='#ecf5ff', ink='#091521'
 const names=['Home','First','Second','Third','Home']
-const bags=[{x:0,z:0},{x:base,z:base},{x:0,z:2*base},{x:-base,z:base},{x:0,z:0}]
+export const bags=[{x:0,z:0},{x:base,z:base},{x:0,z:2*base},{x:-base,z:base},{x:0,z:0}]
 const mix=(a,b,u)=>({x:a.x+(b.x-a.x)*u,z:a.z+(b.z-a.z)*u})
 const clock=t=>t.toFixed(2)+' s'
 
@@ -65,7 +66,7 @@ function park(c){
 
 // Derive the whole scene from the play clock, never from a previous
 // animation frame. A runner rounds each intermediate bag in order.
-function advance(move,t){
+export function advance(move,t){
   const {from,to,start,end,out}=move
   if(t<start)return from
   // A force ends when the defense gets the ball, often with the runner
@@ -184,13 +185,10 @@ export function runnerInset(c,view,game,play,seconds){
   const {w,h}=view, {result:r,settings}=game
   const {moves,before,throws,endTime:end}=play
   const done=seconds>=end,t=Math.min(seconds,end)
-  const beside=w/h>=1.2,margin=Math.min(w,h)*.035
-  const width=beside?Math.min(690,w*.44,h*.99):Math.min(540,w-2*margin)
-  const k=width/448
-  const left=beside?(settings.batter==='L'?margin:w-margin-width):(w-width)/2
+  const {left,top,k}=insetLayout(view,settings.batter)
 
   c.save()
-  c.translate(left,h-margin-k*176)
+  c.translate(left,top)
   c.scale(k,k)
   c.globalAlpha=clamp(seconds/.14,0,1)
   c.lineJoin=c.lineCap='round'

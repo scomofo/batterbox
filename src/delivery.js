@@ -228,6 +228,13 @@ function trunk(t,slot,coach,idle,play,style,shift=0,opening=null){
   const open=play?play.open-hips*play.body:0
   const pelvis=hips+1.6*rock+5*coil-(coach?moving*18:0)+open
   const hip=pt(x+.36*sway+(4.3*low**2+shift)*load,y+(coach?moving*2.1:0)-.39*sign-.24*rock,z*scale)
+  // Drift over the instep, load the rear glute and drive off the slope.
+  // Scripted deliveries already supply their own centre-of-mass paths.
+  // Finish the correction before the release fit or fast arm sweep.
+  const sit=style===standard?
+    effort*(1-(opening?.set??0))*ramp(t,-.51,-.325)*ramp(t,-.195,-.325):0
+  hip.y-=.86*sit
+  hip.z+=1.1*sit
   // The free hip rises with the stride knee. Let it settle as the
   // front leg takes the load and the trailing hip passes over it.
   const [liftStart,top,straighten,drop]=opening?.lift??style.kneeLift
@@ -394,8 +401,11 @@ function trunk(t,slot,coach,idle,play,style,shift=0,opening=null){
 
   // The torso tilts with the arm slot. A low slot has more forward flex
   // and a lower throwing shoulder. The head keeps its gaze on the plate.
-  const lean=tilt-.68*rock+load*(6*high-36*low**1.48)+.62*sway
-  const bend=flex+2.85*sign+.73*rock+load*(12*low-6*high)-kick*(1-effort)*48
+  // The throwing shoulder follows the hips through the deceleration
+  // arc. Let the trunk rebound just as the rear foot comes back down.
+  const fold=effort*ramp(t,.115,.21)*ramp(t,.46,.225)
+  const lean=tilt-.68*rock+load*(6*high-36*low**1.48)+.62*sway-1.9*fold
+  const bend=flex+2.85*sign+.73*rock+load*(12*low-6*high)-kick*(1-effort)*48+2.7*fold-1.35*sit
   const yawChest=2.1*rock+turn*(1-(play?.body??0))+7*coil-(coach?moving*14:0)
   const spine=pt(sin(lean),cos(lean)*cos(bend),cos(lean)*sin(bend))
   const flank=pt(cos(lean),-sin(lean)*cos(bend),-sin(lean)*sin(bend))
@@ -403,7 +413,7 @@ function trunk(t,slot,coach,idle,play,style,shift=0,opening=null){
   const shoulders=add(mul(flank,cos(yawChest)),front,sin(yawChest))
   const chest=add(hip,spine,20.65+.18*breath)
   const shoulder=add(chest,shoulders,-8.05),gloveShoulder=add(chest,shoulders,8.05)
-  const head=add(chest,unit(add(spine,up,.22+.43*kick)),9.75)
+  const head=add(chest,unit(add(spine,up,.22+.43*kick+.24*fold)),9.75)
   return {t,coach,plant,play,hip,driveHip,leadHip,driveKnee,leadKnee,driveAnkle:drive,leadAnkle:lead,
     driveToe:b.toe,driveRight:b.right,leadToe:a.toe,leadRight:a.right,
     chest,head,shoulder,gloveShoulder,spine,shoulders,breath,coil,

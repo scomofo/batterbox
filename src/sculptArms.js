@@ -138,13 +138,13 @@ const profile=sections.map(([t,r,s],row)=>{
     const radial=(r-1.72)*x+reach*k-fillet
     return {skin,shape:shape+.09*bone,fold,radial,bone,shade,bulge:flex,dark:.32*inner*bell(t*.35)}
   })
-  return {t,r,s,turn,roll,k,shadow,points}
+  return {t,r,s,turn,roll,k,shadow,points,twist:ease((t-4.2)/5.3)}
 })
 
 // Roll one connected mesh through the joint. Each longitudinal line
 // takes a different route. The olecranon travels the full outside arc,
 // and the inside follows a tighter fillet tangent to both muscle bellies.
-function limb(m,elbow,upper,fore,side,lead){
+function limb(m,elbow,upper,fore,side,lead,palm){
   const angle=Math.acos(Math.max(-1,Math.min(1,dot(upper,fore))))
   const inside=cross(side,upper)
   const tan=Math.tan(angle*.5)
@@ -160,13 +160,17 @@ function limb(m,elbow,upper,fore,side,lead){
     const center=add(add(elbow,upper,-offset*tan),inside,offset)
     return {center,offset}
   })
+  // A flattened wrist rotates with the grip. Resolve the palm normal
+  // in the last forearm ring so the radius rolls around the ulna as the
+  // batter turns the hands over, even when the bat points at the camera.
+  const inwardPalm=dot(palm,cross(side,fore)),sidePalm=dot(palm,side)
   function section(index,row){
     const {x,y}=around[index]
     const {center,offset}=curves[index]
     const {axis,inward}=planes[row]
-    const {t,r,s,turn,roll,k,shadow,points}=profile[row]
+    const {t,r,s,turn,roll,k,shadow,points,twist}=profile[row]
     const {shape,fold,radial,bone,shade,bulge,dark}=points[index]
-    const growth=shape+bulge*flex+(lead?fold:0)
+    const growth=shape+bulge*flex+(lead?fold:0)+.069*twist*(1-2*(x*inwardPalm+y*sidePalm)**2)
     // Rejoin each straight segment gradually. This keeps flexion from
     // stretching the cuff past the wrist or shortening the upper arm.
     const along=t+(t>0?-1:1)*offset*tan*k
@@ -249,6 +253,7 @@ const fingerShapes=fingertips.map(([along,r],i)=>{
     const p=polar(c,b,radial,u*tau,radius,radius*.98)
     const pad=.96+.04*Math.cos(4*Math.PI*v)
     p.tint=(.66+.34*Math.abs(Math.sin(tau*u)))*(1-.26*end)*pad
+    p.uv=[4*u,4*v]
     return p
   })
   // Flexible piping over the outside knuckle. The distal fingertip
@@ -257,7 +262,9 @@ const fingerShapes=fingertips.map(([along,r],i)=>{
     const a=.34+v*1.17
     const radial=polar(center,palm,across,a,1)
     const c=add(add(center,b,along+.07*Math.sin(a+i*.7)),radial,.88+.04*Math.cos(a*.8))
-    return polar(c,b,radial,.67+1.72*u,r*1.08)
+    const p=polar(c,b,radial,.67+1.72*u,r*1.08)
+    p.uv=[.8*u,v]
+    return p
   },false)
   return {finger,piping}
 })
@@ -265,6 +272,7 @@ function fingers(m,center,b,palm,across,sign){
   function grip(p){
     const q=add(add(add(center,b,p.x),palm,p.y),across,sign*p.z)
     q.tint=p.tint
+    q.uv=p.uv
     return q
   }
   fingerShapes.forEach(({finger,piping},i)=>{
@@ -292,6 +300,7 @@ function backhand(m,joint,wrist,b,palm,across,sense){
     const groove=.05*Math.sin(v*24+x*2)*bell((v-.27)*5)
     const q=polar(add(wrist,bridge,v),width,out,a,w+raise,d+pad+groove+raise)
     q.tint=1+pad+groove-.15*ease(-sense*Math.sin(a))-.16*ease((.29-v)/.3)
+    q.uv=[a*1.4,v*3.6]
     return q
   }
   m.grid(18,back.length-1,(u,v)=>panel(u*tau,Math.round(v*(back.length-1))),white,'leather')
@@ -366,7 +375,7 @@ export function sculptArms(m,p){
     const upper=unit(sub(elbow,shoulder)),fore=unit(sub(wrist,elbow))
     const side=unit(cross(upper,fore))
     const inside=cross(side,upper)
-    limb(m,elbow,upper,fore,side,lead)
+    limb(m,elbow,upper,fore,side,lead,lead?p.leadPalm:p.trailPalm)
     jerseySleeve(m,shoulder,upper,inside,side,lead,p)
     glove(m,p,lead,batAxis,fore)
   }

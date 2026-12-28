@@ -2,6 +2,7 @@ import { drawLoad, slowHitter } from './loadFrames.js'
 import { drawFollow } from './followFrames.js'
 import { RenderQuality } from './renderQuality.js'
 import { ParkLighting } from './parkLight.js'
+import { venueSettings } from './presentation.js'
 import { PitchTiming, SWING_LEAD, bannerTiming } from './pitchTiming.js'
 import { deliveryTime } from './delivery.js'
 import './style.css'
@@ -45,14 +46,25 @@ const scene=new Scene($('#field'))
 scene.drawLoad=drawLoad
 scene.drawFollow=drawFollow
 const lighting=new ParkLighting(scene.park)
+scene.lighting=lighting
 const recorder=new PitchRecorder($('#field'),lighting,audio)
 const settings=practice.settings
 const quality=new RenderQuality()
+const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)')
 let drill=null
 let situation=null
 const game={
   settings, playbackSpeed:1, live:false, pitch:null, result:null, swing:null, aim:{x:0,y:0}, path:0, t:-1,
   get pitchOptions(){return situation?.preview??drill?.source.pitch??practice.pitchOptions},
+  get replay(){return !!replay},
+  get reducedMotion(){return reducedMotion.matches},
+  get count(){return replay?.count??session.count},
+  get scoreState(){
+    if(!situation)return null
+    if(this.runPlay&&!this.resolved)return scoreAt(this.runPlay,this.runTime)
+    if(replay?.play)return this.resolved?replay.play.after:replay.play.before
+    return situation.state
+  },
   get coach(){
     if(situation)return false
     const recorded=replay??drill?.source
@@ -87,6 +99,7 @@ const pad=new Controller({
     audio.unlock()
     input('pad')
     if(activePanel()){ panels.input(button); return }
+    if(game.celebration&&(button===0||button===1||button===7))return endCelebration()
     if(drill&&button===1)return exitDrill()
     if(situation&&button===1)return exitSituation()
     switch(button){
@@ -180,7 +193,7 @@ function prepareContact(){
 function refresh(){
   prepareContact()
   if(drill||situation)return
-  lighting.set(settings.lights)
+  lighting.set(settings.lights,false,settings.park,settings.weather)
   if(!game.live)game.fast=settings.graphics==='Performance'
   const pitch=practice.pitchOptions
   const blind=practice.blind
@@ -214,6 +227,8 @@ function refresh(){
 }
 function setPhase(live) {
   game.live=live
+  game.celebration=null
+  root.classList.remove('walkoff')
   root.classList.toggle('live',live)
   root.classList.remove('in-play')
   if(live){
@@ -300,7 +315,7 @@ function startSituation(id,resume=false){
   if(major){
     attempt=resume?panels.lastMoment:new MajorMoment(settings)
     if(!attempt)return
-    if(resume)attempt.settings={...settings,batter:attempt.state.batter,lights:'Floodlights',auto:false}
+    if(resume)attempt.settings={...venueSettings(settings,true),batter:attempt.state.batter,auto:false}
   }else{
     const scenario=situations.find(s=>s.id===id)
     if(!scenario)return
@@ -311,7 +326,7 @@ function startSituation(id,resume=false){
   situation.pausedPitch=paused
   root.classList.add('situational')
   root.classList.toggle('major',major)
-  lighting.set(situation.settings.lights,major)
+  lighting.set(situation.settings.lights,major,situation.settings.park,situation.settings.weather)
   keys.clear()
   game.path=0
   clearPlay()
@@ -349,6 +364,16 @@ function finishSituation(){
       notify('Game 7 saved in this tab only')
     }
   }
+  if(after.status==='won'){
+    // The score and save are final before the celebration begins. A skip,
+    // hidden tab or delayed frame cannot score this play a second time.
+    if(!document.hidden&&!game.reducedMotion){
+      game.celebration={start:performance.now(),play:record.play}
+      root.classList.add('walkoff')
+      updateBoard(after)
+      return
+    }
+  }
   if(before.hitter!==after.hitter){
     // Retire the old swing before showing the next hitter on the other side.
     clearPlay()
@@ -356,6 +381,12 @@ function finishSituation(){
   }else setPhase(false)
   displaySituation(situation,record)
   if(situation.done)open('scorebook')
+}
+function endCelebration(){
+  if(!game.celebration)return
+  setPhase(false)
+  displaySituation(situation)
+  open('scorebook')
 }
 function startDrill(record,fresh=false){
   if(drill||situation||game.live||!record)return
@@ -428,6 +459,7 @@ function beginDelivery(pitch,retries){
   game.pitch=pitch
   pitch.mode=config.mode
   pitch.camera=config.camera
+  pitch.stance=config.stance
   pitchTiming=new PitchTiming(pitch,config.speed,retries)
   pitch.display=pitchTiming.display
   selectGraphics()
@@ -473,7 +505,7 @@ function replayPitch(record,save){
   if(record.play)updateBoard(record.play.before)
   game.fast=settings.graphics==='Performance'
   game.settings={...(situation?.settings??settings),...boxPosition(record.pitch),mode:record.pitch.mode,batter:record.pitch.batter??settings.batter,
-    camera:record.pitch.camera??settings.camera}
+    camera:record.pitch.camera??settings.camera,stance:record.pitch.stance??'Balanced'}
   game.swing=record.swing
   game.aim=record.swing&&record.pitch.mode==='Hard'?{x:record.swing.x,y:record.swing.y}:{x:0,y:0}
   game.result=null
@@ -703,6 +735,7 @@ function aim(x,y){
 }
 let last=performance.now()
 function frame(now){
+  if(game.celebration&&now-game.celebration.start>=2850)endCelebration()
   const gap=now-last
   if(!game.live&&!activePanel()&&!document.hidden)quality.sample(gap)
   const dt=clamp(gap/1000,0,.08)
@@ -774,6 +807,7 @@ $('#hard').onclick=()=>switchMode('Hard')
 $('#stopAuto').onclick=stopAuto
 $('#exitDrill').onclick=exitDrill
 $('#exitSituation').onclick=exitSituation
+$('#seeRecap').onclick=endCelebration
 $('#situations').onclick=()=>open('situations')
 $('#situationBoard').onclick=$('#situationCard').onclick=()=>open('scorebook')
 $('#sound').onclick=()=>{
@@ -820,6 +854,11 @@ document.addEventListener('keydown',e=>{
   // Only explicit Tab navigation gives a HUD button the next activation.
   // A previous click on Hard or Mute must never eat the first Space.
   const activate=e.code==='Space'||e.code==='Enter'||e.code==='NumpadEnter'
+  if(game.celebration&&(activate||e.code==='Escape')){
+    e.preventDefault()
+    if(!e.repeat)endCelebration()
+    return
+  }
   if(activate&&tabFocus&&!game.live&&document.activeElement?.tagName==='BUTTON'&&document.activeElement!==action)return
   if(activate||e.code.startsWith('Arrow'))e.preventDefault()
   if(e.repeat)return
@@ -895,6 +934,7 @@ document.addEventListener('visibilitychange',()=>{
     audio.setVolume(0)
     if(game.live){
       if(situation){
+        if(game.celebration)return endCelebration()
         if(!replay&&game.result&&!game.resolved)complete()
         else{
           clearPlay({keepRetry:true})

@@ -52,8 +52,11 @@ export function swingPose(view, game, now) {
   const depth=aimScale/view.scale
   const idleLength=length*depth
   const idleX=center.x-hand*(spread-boxIn*view.scale)*depth
-  const idleY=(portrait?h*.94:center.y+idleLength*.51)-load*idleLength*.036
-  const idleAngle=hand*(clamp((spread-w*.21)/length,.23,.35)+Math.sin(now*.0022)*.005-load*.085)
+  // The open setup rests the hands lower. The upright setup raises the
+  // grip and eases the barrel away from the edge of the eye camera.
+  const setup=(settings.stance==='Open'?1:settings.stance==='High hands'?-1:0)*(1-load)
+  const idleY=(portrait?h*.94:center.y+idleLength*.51)+(setup*.057-load*.036)*idleLength
+  const idleAngle=hand*(clamp((spread-w*.21)/length,.23,.35)+Math.sin(now*.0022)*.005-load*.085-.088*setup)
   const ready={lens,x:idleX,y:idleY,a:idleAngle,len:idleLength,width:idleLength*.084,handScale:idleLength/(BAT*23)}
   if(!swing)return ready
 

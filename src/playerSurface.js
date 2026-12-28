@@ -29,3 +29,15 @@ export function playerSurface(size=128){
   }
   return out
 }
+
+// The pitcher's software renderer samples the same repeating surface
+// as the hitter. A continuous lookup avoids crawling across thread rows
+// during delivery close-ups. Coordinates are texels on the 128px map.
+export function surfaceSample(map,x,y,channel){
+  const a=Math.floor(x),b=Math.floor(y)
+  const top=(b&127)*512+channel,bottom=((b+1)&127)*512+channel
+  const left=(a&127)*4,right=((a+1)&127)*4
+  const dx=x-a,dy=y-b
+  return (1-dy)*((1-dx)*map[top+left]+dx*map[top+right])+
+    dy*((1-dx)*map[bottom+left]+dx*map[bottom+right])
+}

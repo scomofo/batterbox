@@ -117,7 +117,8 @@ export function createDome(){
       if(x%6&&x%19)rect(x,y+12+rand()*2,1,3,rand()>.52?'#ad643a':'#ffce79')
     }
   }
-  // Center-field video board and the blue fascia beneath it.
+  // Stage the frame here. The live display shares the other parks'
+  // scoreboard logic and can switch between practice and Game 7.
   rect(-183,242,366,123,'#071425')
   rect(-180,245,360,117,'#274464')
   rect(-177,248,354,111,'#030e20')
@@ -125,26 +126,12 @@ export function createDome(){
   for(let side of [-1,1]){
     rect(side*330-3,334,6,80,'#0a1624')
     rect(side*330-1,334,2,80,'#345272')
-    for(let i=0;i<3;i++){
-      const x=side*(166-i*14)
-      const color=['#64d1ff','#f4fafc','#49a7ef'][i]
-      line(x,258,x-side*25,303,6,color)
-      line(x,348,x-side*25,303,6,color)
-    }
     for(let j=0;j<7;j++){
       const x=side*(187+j*20)
       rect(x-9,332,18,45,'#142038')
       for(let k=0;k<4;k++)rect(x-8,334+k*11,16,7,rand()<.75?'#d197586b':'#8ab9d86b')
     }
   }
-  c.textAlign='center'
-  c.fillStyle='#bfe8ff'
-  c.font='bold 13px sans-serif'
-  c.fillText('G A M E   7',0,279)
-  c.font='italic 900 44px Barlow, sans-serif'
-  c.fillStyle='#fff'
-  c.fillText('TORONTO',0,326,220)
-  for(let y=254;y<353;y+=3)rect(-170,y,340,1,'#00061944')
   // Keep a dark background behind the release point.
   rect(-151,380,302,2,'#1d3b4d')
   rect(-151,382,302,22,shade(382,404,'#0c2337','#091525'))

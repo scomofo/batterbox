@@ -14,6 +14,7 @@ export class HittingDrill {
       ...settings,...boxPosition(pitch),
       mode:pitch.mode??settings.mode,
       batter:pitch.batter??swing?.batter??settings.batter,
+      stance:pitch.stance??'Balanced',
       camera:pitch.camera??settings.camera,
       speed:swingTiming(source).speed??1,
       windup:pitch.windup??settings.windup,

@@ -34,8 +34,17 @@ export function armRelief(t,x,y){
   const radialVein=hill((t-4.62)/3.16)*outside*hill((y-.51+.124*t-.1*Math.sin(t))/.164)
   const elbow=hill(t/1.92)*outside
   const relief=.056*ulna*hill((y-.047*t)/.34)-.064*groove+.026*radialVein
-  return {shape:upper+fore+relief,flex:.089*biceps*lobe(x)+.038*belly*ridge,
-    shade:1-.094*(valley*belly+split*biceps)-.049*hill(t/1.38)-.089*groove,
+  // The brachialis sits between the larger heads and broadens the arm
+  // just above the elbow. The pronator runs obliquely toward the radius.
+  const braid=hill((t+2.97)/2.64)*lobe(.15*x-.99*y)
+  const pronator=hill((t-2.32)/2.97)*lobe(.91*x-.41*y)
+  const tendonLine=hill((t-7.6)/2.45)*hill((y-.33)/.26)*Math.max(0,x)
+  const volume=.061*braid+.047*pronator+.032*tendonLine+.034*belly+.031*triceps
+  // Flexion shortens the biceps and flattens the stretched triceps.
+  // Balance both changes so the arm doesn't inflate at full tuck.
+  const flex=.13*biceps*lobe(x)-.052*triceps*lobe(-x)+.051*belly*ridge+.043*braid
+  return {shape:upper+fore+relief+volume,flex,
+    shade:1-.111*(valley*belly+split*biceps)-.055*hill(t/1.38)-.089*groove,
     skin:[1+.044*elbow-.068*radialVein,1-.132*elbow,1-.081*elbow+.044*radialVein]}
 }
 
@@ -59,5 +68,10 @@ export function kneeRelief(d,out,front,bend){
   const outside=hill((d+7.5)/5.7)*lobe(.84*out+.54*front)
   const inside=hill((d+3.4)/3.3)*lobe(.81*front-.58*out)
   const patella=hill(d/2.15)*Math.max(0,front)
-  return .3*outside+.21*inside+patella*(.21-.31*hill((Math.abs(out)-.53)/.26))*(.7+.8*bend)
+  // The side of a flexed thigh fills the pant leg. As the leg posts,
+  // the quadriceps tighten and the hamstring loses its rounded profile.
+  const rear=hill((d+6.1)/4.72)*lobe(-front)
+  const ridge=hill((d+7.1)/3.8)*lobe(front)
+  return .36*outside+.25*inside+(.13+.17*bend)*rear+.125*(1-bend)*ridge
+    +patella*(.21-.31*hill((Math.abs(out)-.53)/.26))*(.7+.8*bend)
 }

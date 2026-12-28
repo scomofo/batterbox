@@ -10,6 +10,8 @@ import { swingPose, plateScale } from './swing.js'
 import { drawDefense, drawFlight, drawFlightChart, fieldPan, trackedBall } from './flight.js'
 import { runnerInset } from './runnerInset.js'
 import { grip, gripPose } from './grip.js'
+import { venueSettings } from './presentation.js'
+import { fieldCut, drawTelecast, victory } from './telecast.js'
 
 const clamp = (n, a=0, b=1) => Math.max(a, Math.min(b,n))
 const mix = (a,b,t) => a+(b-a)*t
@@ -193,9 +195,17 @@ export class Scene extends PitchView {
     const {w,h,ctx:c}=this
     if(!w||!h)return
     this.resized=false
-    const {pitch,t,swing,result,settings,aim}=game
+    const settings=venueSettings(game.settings)
+    if(settings!==game.settings)game=Object.assign(Object.create(game),{settings})
+    const {pitch,t,swing,result,aim}=game
     this.configure(settings,pitch??game.pitchOptions)
     c.clearRect(0,0,w,h)
+    if(fieldCut(game)){
+      const angle=drawTelecast(c,this,game)
+      if(this.canvas.dataset.angle!==angle)this.canvas.dataset.angle=angle
+      return false
+    }
+    if(this.canvas.dataset?.angle)delete this.canvas.dataset.angle
     // Center the preview on the visible field without reallocating
     // the game canvas or clearing it as the controls open and close.
     if(settings.previewWidth){
@@ -210,6 +220,7 @@ export class Scene extends PitchView {
         this.park.style.setProperty('--park-pan',-pan+'px')
       }
     }
+    this.lighting?.update(game,now,pan)
     drawDefense(c,this,game,pan)
     drawPitcher(c,this,game,now,pan)
     const follow=result?.contact&&!game.resolved
@@ -332,6 +343,7 @@ export class Scene extends PitchView {
     if(game.runPlay?.endTime>0&&!game.resolved)runnerInset(c,this,game,game.runPlay,game.runTime)
     else if(follow)drawFlightChart(c,this,game)
     if(settings.previewWidth)c.restore()
+    if(game.celebration)victory(c,this,game.celebration,now,game.fast)
     return drewPitch
   }
 }

@@ -36,8 +36,17 @@ function castShadow(c,p){
     a.edge=(.5+.042*h)*a.k
     return a
   }
-  groundShadow(c,parts,flood,.54,'#24111a',.21)
+  groundShadow(c,parts,flood,.54,'#24111a',.21,p.fast)
   if(p.fast)return
+  // The opposite bank produces a much fainter cross-shadow under the roof.
+  if(p.night){
+    groundShadow(c,parts,q=>{
+      const h=Math.max(0,rearSpike.y-q.y)
+      const a=ground(q.x-dir*.64*h,q.z+.44*h)
+      a.edge=(.45+.09*h)*a.k
+      return a
+    },.5,'#08172a',.115)
+  }
   // The long sunset rays from the upper body pass behind the camera.
   // Stop the projection beyond the visible dirt, well before the lens.
   // Use the same foreshortening for the gradient as for the paths.

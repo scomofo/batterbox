@@ -17,6 +17,7 @@ import { momentIntro } from './momentView.js'
 import { SWING_LEAD, swingTiming, timingLabel } from './pitchTiming.js'
 import { runnerTime } from './infield.js'
 import { graphicsModes, lightModes } from './renderQuality.js'
+import { presentation, parkModes, weatherModes, stances, replayCameras, venueSettings } from './presentation.js'
 import { locations, pitchNames, profileSize, heights } from './practice.js'
 import baseball from './baseball.svg'
 import audioCredits from './audioCredits.html?raw'
@@ -241,7 +242,9 @@ export class Panels {
     switch(view){
       case 'lab':content=this.lab();break
       case 'seasons':content=rosterTabs(view)+gameLibrary(p.season);break
-      case 'box':content=boxMarkup(select('batter','Batting side',p.settings.batter,hands,'<kbd class="box-pad">Y / △</kbd>'));break
+      case 'box':content=boxMarkup(
+        select('batter','Batting side',p.settings.batter,hands,'<kbd class="box-pad">Y / △</kbd>')+
+        select('stance','Stance',p.settings.stance,stances,'<kbd class="box-pad">LB / RB</kbd>'));break
       case 'pitches':content=this.pitches();break
       case 'study':content=rosterTabs(view)+studyMarkup(p.profile??MAJORS.find(r=>r.id===p.season?.key),p.settings.windup);break
       case 'roster':case 'aa':content=this.roster(view);break
@@ -282,6 +285,7 @@ export class Panels {
     }
     if(view==='study')this.study=new DeliveryStudy(this.el,p.settings.windup,p.settings.delivery)
     if(view==='tune'&&!p.season)this.breaks()
+    if(view==='settings')this.venueControls()
     if(view==='lab')this.previewLens()
     if(this.pair)movePlane(this.el.querySelector('[data-key=tunnel]'),this.pair)
     if(view==='guide')return this.selectLesson(record?.pitch.id??p.id,false)
@@ -439,16 +443,30 @@ export class Panels {
       desc('Velocity, spin and command fade with workload. Relievers tire sooner. Calls and fatigue apply only in blind practice.')+
       action('restPitcher','Rest pitcher · Keep session stats')+action('fixedDrills','Return to repeat practice')
   }
+  venueControls(){
+    const s=venueSettings(this.p.settings)
+    const indoor=s.park==='Toronto'
+    for(const key of ['lights','weather']){
+      const input=this.el.querySelector('[data-key='+key+']')
+      input.value=s[key]
+      input.disabled=indoor
+    }
+    this.el.querySelector('.park-note').textContent=indoor?'The Toronto roof is closed. Outdoor settings return when you switch parks.':
+      'Weather changes visibility. Pitch movement and ball flight stay the same.'
+  }
   settings(){
     const s=this.p.settings
     return select('mode','Swing mode',s.mode,['Simple','Hard'])+
       contactToggle(s.contactPhysics,this.contactStatus)+
       select('batter','Batting side',s.batter,hands)+
-      link('box',icon('feet')+' Batter’s box <small>'+boxSummary(s)+'</small>')+
+      link('box',icon('feet')+' Batter’s box <small>'+s.stance+' · '+boxSummary(s)+'</small>')+
       select('camera','Camera',s.camera,cameras)+labLink()+
+      select('replayCamera','Replay camera',s.replayCamera,replayCameras)+
       select('graphics','Graphics',s.graphics,graphicsModes)+
+      desc('Detail adds finer shading and softer shadows. Auto adapts before release. Performance uses simpler lighting and cached poses.')+
+      select('park','Ballpark',s.park,parkModes)+
       select('lights','Stadium lights',s.lights,lightModes)+
-      desc('Auto adjusts before release. Performance reuses prepared poses and simplifies shadows. Detail keeps finer motion and shading. Pitch speed stays the same.')+
+      select('weather','Weather',s.weather,weatherModes)+'<p class="note park-note"></p>'+
       (this.p.tracked||this.p.season?'':select('hand','Pitching hand',this.p.hand,hands))+
       strategyLink()+
       select('windup','Windup to release',s.windup,[[1,'1.0 s'],[1.6,'1.6 s'],[2,'2.0 s'],[2.5,'2.5 s']])+
@@ -562,6 +580,7 @@ export class Panels {
       (p.savant?gameDetails(p):statGrid([['Spin rate',number(p.rpm)],['Arm slot',p.armSlot+'°'],['Horizontal',signed(p.breakX)+'″'],['Vertical',signed(p.breakY)+'″']]))+
       (compare?tunnelMarkup(previous,p,this.pair):'')+
       desc(pitchCue(p,r))+
+      (r.fair?select('replayCamera','Replay camera',this.p.settings.replayCamera,replayCameras):'')+
       action('replay',r.contact&&!r.fair?'Replay foul · ¼ speed off the bat':'Replay with slow-motion contact','primary')+
       (this.canRecord?.()?action('save','Record replay & save video'):'')+
       link('guide',icon('book')+' Read the '+pitchNames[p.id])+
@@ -592,7 +611,7 @@ export class Panels {
     if(!key)return
     if(this.box)return this.box.update({[key]:el.value})
     const p=this.p
-    const v=['hand','size','batter','mode','camera','delivery','calling','fatigue','graphics','lights'].includes(key)?el.value:Number(el.value)
+    const v=Object.hasOwn(presentation,key)||['hand','size','batter','mode','camera','delivery','calling','fatigue','graphics','lights'].includes(key)?el.value:Number(el.value)
     if(key in p.settings) p.settings[key]=v
     else if(key in p)p[key]=v
     else (p.tuning[p.id]??={})[key]=v
@@ -606,7 +625,8 @@ export class Panels {
     }
     if(this.view==='tune')this.breaks()
     if(this.view==='lab')this.previewLens()
-    if(!['volume','batMph','speed','windup','graphics','lights'].includes(key)){
+    if(key==='park')this.venueControls()
+    if(!Object.hasOwn(presentation,key)&&!['volume','batMph','speed','windup','graphics','lights'].includes(key)){
       const keepRetry=['screenWidth','eyeDistance','mode','camera'].includes(key)
       if(!keepRetry&&key!=='batter')p.prepare()
       this.clear({keepRetry})
@@ -729,7 +749,7 @@ export class Panels {
       if(code>=12&&code<=15&&this.navigateGuide(active,['Up','Down','Left','Right'][code-12]))return
     }
     if(code===1||code===9){this.close();return}
-    const all=[...this.el.querySelectorAll('button,select,input,[tabindex="0"]')].filter(item=>!item.closest('[hidden]'))
+    const all=[...this.el.querySelectorAll('button,select,input,[tabindex="0"]')].filter(item=>!item.disabled&&!item.closest('[hidden]'))
     let el=this.el.querySelector('.pad-focus')
     if(!el){
       el=all[1]||all[0];this.focus(el)

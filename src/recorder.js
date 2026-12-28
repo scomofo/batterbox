@@ -201,6 +201,7 @@ export class PitchRecorder {
     c.save()
     c.translate(x,y)
     c.drawImage(park,start,0,w,park.height,0,0,w,park.height)
+    this.lighting.recordLayer?.(c,w,park.height,w/park.height<.95,pan*w)
     wordmark(c,w,park.height)
     c.drawImage(field,0,0,w,park.height)
     c.restore()

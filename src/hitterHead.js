@@ -56,7 +56,7 @@ function ear(c,x,f){
   c.restore()
 }
 
-function shell(c,f,s,mirror){
+function shell(c,f,s,mirror,night,tilt){
   const width=39+4*f
   // A curved bill recedes behind the crown instead of reversing its slope.
   c.save()
@@ -69,25 +69,43 @@ function shell(c,f,s,mirror){
   c.save()
   c.scale(width/43,1)
   const edge=new Path2D('M-42 3C-52 -34 -23 -58 9 -52Q41 -48 43 -16L42 -12Q32 -11 26 -6L16 1L9 12Q-7 19 -36 16Q-42 15 -42 3Z')
-  const enamel=tint(c.createRadialGradient(-21,-41,1,-19,-42,66),
-    [[0,'#748fba'],[.22,'#435f94'],[.46,'#233c75'],[.68,'#162b57'],[.88,'#101c3d'],[1,'#090f27']])
+  const key=mirror?1:-1
+  const enamel=tint(c.createRadialGradient(21*key,-41,1,19*key,-42,66),
+    [[0,night?'#6da8f1':'#9faad0'],[.18,'#355a9b'],[.43,'#192e5d'],[.61,'#233971'],[.74,'#122147'],[.89,'#0b1633'],[1,'#040818']])
   draw(c,edge,enamel,'#070e20',1.5)
   c.clip(edge)
   draw(c,'M-49 -6C-36 -29 -10 -36 15 -30Q33 -26 43 -15L40 -10Q20 -20 9 -21C-11 -25 -36 -15 -44 2Z','#8eaeed24')
   draw(c,'M-42 9Q-14 -1 14 1L43 -14L45 18L-39 21Z','#07122d9c')
-  draw(c,'M-46 11Q-48 -38 -11 -51L2 -53C-30 -53 -52 -30 -46 11Z','#ffd6a9')
+  draw(c,'M-46 11Q-48 -38 -11 -51L2 -53C-30 -53 -52 -30 -46 11Z',night?'#9dddff':'#ffd6a9')
   draw(c,'M-41 -17Q-32 -45 -8 -48Q-28 -43 -41 -17Z','#edf1ff9c')
   draw(c,'M-26 -15Q-4 -23 19 -16L42 -11Q-3 -20 -26 -13Z','#0d1936')
   draw(c,'M-26 -15Q-4 -23 19 -16L42 -11',null,'#7196cd75',1.3)
   draw(c,'M-44 10Q-27 18 7 10Q13 9 16 3M-40 12Q-20 18 -10 15',null,'#5176a481',1.2)
-  // The two banks of stadium lights track the glossy shell.
-  for(let j=0;j<2;j++){
-    for(let i=0;i<5;i++){
-      const x=-35+i*2.7+j*58
-      const y=-24+i*(j?1:-1.5)+j*4
-      oval(c,x,y,1,2.4,j?'#c2ddfaa8':'#fff5d7db',j?-.5:.61)
+  // The reflected stadium and the banks of lights stay level when the
+  // head tilts. Rotate the reflection over the crown and under the vents.
+  c.save()
+  c.translate((s-.84)*9,-22)
+  c.rotate(-tilt*(.32+.68*f))
+  draw(c,'M-48 22Q-24 -1 7 2Q34 4 47 15Q34 8 8 6Q-25 3 -48 22Z','#84b9e52b')
+  draw(c,'M-44 19Q-17 -2 26 6',null,night?'#bbecff9a':'#ffbd8b9c',1.3)
+  c.setLineDash([3,3])
+  draw(c,'M-45 20Q-3 -8 44 16',null,'#ffffff9c',1.1)
+  c.setLineDash([])
+  for(const side of [-1,1]){
+    c.save()
+    c.translate(side*(27+4*f),-6+3*side*key)
+    c.rotate(.54*side)
+    const bright=key===side
+    const glow=tint(c.createRadialGradient(0,0,0,0,0,bright?16:11),[
+      [0,bright?'#f2fcffcc':'#c6ebffad'],[.42,'#accfff5a'],[1,'#72acff00']])
+    oval(c,0,0,17,15,glow)
+    c.fillStyle=night?'#f1fcffdf':bright?'#ffe7c1da':'#c6e4ffb3'
+    for(let i=-2;i<=2;i++){
+      for(const y of [-2,1])c.fillRect(2.67*i-1,y+i*i*.16,1.92,2.05)
     }
+    c.restore()
   }
+  c.restore()
   for(const d of [-1.03,-.40,.40,1.03]){
     const a=Math.acos(f)+d
     if(Math.abs(a)>=1.53)continue
@@ -141,6 +159,6 @@ export function head(c,p){
   draw(c,'M-35 -7Q-39 7 -32 24L-27 23L-22 28L-17 27L-13 30L9 30L21 24L28 20L33 -4Z','#120f1a')
   for(let i=0;i<12;i++)oval(c,-29+i*4.7,18+6*Math.sin(Math.PI*i/11),4,3+(i%3),'#21181b')
   face(c,f,s)
-  shell(c,f,s,mirror)
+  shell(c,f,s,mirror,p.night,tilt)
   c.restore()
 }

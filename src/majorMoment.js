@@ -3,6 +3,7 @@ import { momentMix } from './momentMix.js'
 import { Situation, situationPitch } from './situations.js'
 import { evaluateSwing } from './physics.js'
 import { boxPosition } from './box.js'
+import { venueSettings, stances } from './presentation.js'
 
 export const gameSevenScenario={
   id:'game7',name:'World Series · Game 7',inning:10,away:4,home:4,outs:0,bases:[false,false,false],
@@ -21,7 +22,7 @@ function matches(row,state){
 
 export class MajorMoment extends Situation {
   constructor(settings){
-    super(gameSevenScenario,{...settings,batter:sides[0],lights:'Floodlights'})
+    super(gameSevenScenario,{...venueSettings(settings,true),batter:sides[0]})
     this.state=this.initial={...this.initial,moment:'game7',hitter:1,batter:sides[0],source:'recorded'}
     // Use the same generic delivery rig between batters. No upcoming
     // pitch selection, location or velocity belongs in the idle view.
@@ -80,7 +81,7 @@ export class MajorMoment extends Situation {
 export function saveMoment(attempt,storage){
   try{
     const inputs=attempt.records.map(({pitch,swing})=>({
-      ...boxPosition(pitch),mode:pitch.mode,camera:pitch.camera,windup:pitch.windup,
+      ...boxPosition(pitch),mode:pitch.mode,camera:pitch.camera,windup:pitch.windup,stance:pitch.stance,
       delivery:pitch.delivery,display:pitch.display,source:pitch.source,swing,
     }))
     const target=storage??globalThis.localStorage
@@ -99,6 +100,7 @@ export function loadMoment(settings,storage){
       const {mode,camera,windup,delivery,display,swing}=input
       if(swing!=null&&!Number.isFinite(swing.time))return null
       const pitch=attempt.next({...boxPosition(input),windup,delivery})
+      if(stances.includes(input.stance))pitch.stance=input.stance
       Object.assign(pitch,{mode,camera,display})
       if(swing?.impact)pitch.hitTime=swing.impact.time
       const result=evaluateSwing(pitch,swing)

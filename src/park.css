@@ -1,0 +1,16 @@
+/* Separate the animated lower bowl from the much larger cached stadium.
+   Match the panorama's responsive crop and camera translation. */
+canvas.park-air {
+  --span:max(calc(100% - var(--box-width,0px)),158vh);
+  width:var(--span);
+  left:calc(50% - var(--box-width,0px) / 2 + var(--park-pan,0px));
+  transform:translateX(-50%);
+  pointer-events:none;
+  z-index:-3;
+}
+@media(max-aspect-ratio:19/20) {
+  canvas.park-air { --span:158vh; top:-9.4vh; }
+  @supports (height:100dvh) {
+    canvas.park-air { --span:158dvh; top:-9.4dvh; }
+  }
+}

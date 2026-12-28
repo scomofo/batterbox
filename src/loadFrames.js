@@ -4,7 +4,7 @@ import { makePitch } from './physics.js'
 import { impactTime } from './box.js'
 
 let worker, batch, sent, busy=false, disabled=false
-let previousTick,lateFrames=0,stalls=0,stance,idleFrame
+let previousTick,lateFrames=0,stalls=0,readyFrame,idleFrame
 const loadStart=-.4,ready=-.51
 
 export const slowHitter=()=>lateFrames>=5||slowRenderer()
@@ -33,16 +33,16 @@ function clear(){
 function stop(){
   disabled=true
   clear()
-  stance?.image.close()
-  stance=null
+  readyFrame?.image.close()
+  readyFrame=null
   worker?.terminate()
 }
 function request(t,idleTime){
-  const {duration,pitch,batter,boxIn,boxUp,scale,lights}=batch
+  const {duration,pitch,batter,boxIn,boxUp,scale,lights,stance}=batch
   sent=batch
   busy=true
   const sight=t>0?pitch.position(t):null
-  worker.postMessage({t,duration,sight,batter,boxIn,boxUp,scale,lights,idleTime})
+  worker.postMessage({t,duration,sight,batter,boxIn,boxUp,scale,lights,stance,idleTime})
 }
 function next(){
   if(!batch?.queue.length||batch.paused||busy||disabled)return
@@ -50,7 +50,7 @@ function next(){
   // owner may already have queued a replacement. Skip that duplicate.
   while(batch.queue.length){
     const t=batch.queue.shift()
-    if(t===ready?sameBox(stance,batch,batch.scale):batch.frames.has(t))continue
+    if(t===ready?sameBox(readyFrame,batch,batch.scale):batch.frames.has(t))continue
     request(t)
     return
   }
@@ -71,9 +71,9 @@ async function init(){
         idleFrame?.image.close()
         idleFrame=data
       }else if(usable&&data.t===ready){
-        stance?.image.close()
-        const {batter,boxIn,boxUp,scale,lights}=batch
-        stance={...data,batter,boxIn,boxUp,scale,lights}
+        readyFrame?.image.close()
+        const {batter,boxIn,boxUp,scale,lights,stance}=batch
+        readyFrame={...data,batter,boxIn,boxUp,scale,lights,stance}
       }else if(usable){
         batch.frames.get(data.t)?.image.close()
         batch.frames.set(data.t,data)
@@ -84,9 +84,9 @@ async function init(){
     next()
   }catch{stop()}
 }
-function sameBox(saved,{batter,boxIn,boxUp,lights},scale){
+function sameBox(saved,{batter,boxIn,boxUp,lights,stance='Balanced'},scale){
   return saved&&saved.scale===scale&&saved.lights===lights&&saved.batter===batter&&
-    saved.boxIn===boxIn&&saved.boxUp===boxUp
+    saved.boxIn===boxIn&&saved.boxUp===boxUp&&saved.stance===stance
 }
 function matches(pitch,settings,scale){
   if(!sameBox(batch,settings,scale))return false
@@ -124,7 +124,7 @@ function prepare(pitch,settings,scale){
   // With very slow software WebGL, each idle draw can leave several
   // hundred milliseconds of work queued at release. Share a single
   // neutral stance across pitches until the stride starts.
-  if(!sameBox(stance,settings,scale))queue.unshift(ready)
+  if(!sameBox(readyFrame,settings,scale))queue.unshift(ready)
   // Refine to the same 50 ms load grid and 16 stride intervals.
   const detail=[-.35,-.15,-.3,-.2,-.05]
   for(let n=4;n<=16;n*=2){
@@ -134,7 +134,7 @@ function prepare(pitch,settings,scale){
     }
   }
   const {batter,boxIn,boxUp,lights}=settings
-  batch={queue,frames,duration,pitch,batter,boxIn,boxUp,scale,lights}
+  batch={queue,frames,duration,pitch,batter,boxIn,boxUp,scale,lights,stance:settings.stance??'Balanced'}
   if(!worker)init()
   else next()
 }
@@ -159,21 +159,21 @@ export function drawLoad(c,game,scale,now){
     // Warm up the worker and shaders while waiting for the first input.
     // Use only the visible manual settings, never consume a hidden pitch.
     if(!sameBox(batch,settings,densityLimit))prepare(makePitch({...game.pitchOptions,seed:.5}),settings,densityLimit)
-    if(!sameBox(stance,settings,densityLimit))return drawStance(c,settings)
+    if(!sameBox(readyFrame,settings,densityLimit))return drawStance(c,settings)
     // When a slow GPU has finished preparing the stride, let the worker
     // refresh one idle image. Never queue a backlog behind a live pitch.
     if(!busy&&(!idleFrame||now-idleFrame.idleTime>=40))request(-1,now)
-    return composite(c,idleFrame??stance)
+    return composite(c,idleFrame??readyFrame)
   }
   if(result||swing&&t>=swing.time-.12)return false
   if(t<loadStart){
     prepare(pitch,settings,densityLimit)
-    if(sameBox(stance,settings,densityLimit)){
+    if(sameBox(readyFrame,settings,densityLimit)){
       if(t<ready&&idleFrame&&now-idleFrame.idleTime<500){
         if(!busy&&now-idleFrame.idleTime>=40)request(t,now)
         return composite(c,idleFrame)
       }
-      return composite(c,stance)
+      return composite(c,readyFrame)
     }
     return drawStance(c,settings)
   }
@@ -182,7 +182,7 @@ export function drawLoad(c,game,scale,now){
   // A previous pitch's tracking poses would follow the wrong ball.
   if(!matches(pitch,settings,densityLimit)){
     if(batch)batch.paused=true
-    return sameBox(stance,settings,densityLimit)?composite(c,stance):drawStance(c,settings)
+    return sameBox(readyFrame,settings,densityLimit)?composite(c,readyFrame):drawStance(c,settings)
   }
   // Don't compete for GPU time during delivery. Finish any remaining
   // frames on the next windup if the pitch settings stay the same.
@@ -200,5 +200,5 @@ export function drawLoad(c,game,scale,now){
     if(!chosen||Math.abs(entry.t-t)<Math.abs(chosen.t-t))chosen=entry
   }
   if(chosen)return composite(c,chosen)
-  return sameBox(stance,settings,densityLimit)?composite(c,stance):drawStance(c,settings)
+  return sameBox(readyFrame,settings,densityLimit)?composite(c,readyFrame):drawStance(c,settings)
 }

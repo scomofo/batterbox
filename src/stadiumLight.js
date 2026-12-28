@@ -51,21 +51,30 @@ uniform sampler2D barrel;
 uniform sampler2D detail;
 uniform sampler2DShadow depth;
 uniform float exposure;
-uniform vec3 head,chest,waist,elbowA,elbowB,grip;
+uniform vec3 head,chest,waist,elbowA,elbowB,grip,kneeA,kneeB;
+uniform bool finePass;
 in vec3 world,n,base;
 in vec2 uv;
 flat in int mat;
 out vec4 color;
 
 float visibility(vec3 normal,bool sunPass){
-  vec3 coord=shadowPoint(world+normal*.19,sunPass)*.5+.5;
+  vec3 coord=shadowPoint(world+normal*(finePass?.13:.19),sunPass)*.5+.5;
   if(any(greaterThan(abs(coord-.5),vec3(.49))))return 1.;
   coord.x=coord.x*.5+(sunPass?.5:0.);
-  vec2 d=vec2(.00136,.00067);
+  vec2 d=vec2(.00152,.00076);
   vec3 u=vec3(d.x*.5,d.y,0.),v=vec3(-d.y*.5,d.x,0.);
-  coord.z-=.0019;
-  return .25*(texture(depth,coord+u)+texture(depth,coord-u)+
-              texture(depth,coord+v)+texture(depth,coord-v));
+  coord.z-=finePass?.0015:.0019;
+  float light=texture(depth,coord+u)+texture(depth,coord-u)+
+              texture(depth,coord+v)+texture(depth,coord-v);
+  if(!finePass)return .25*light;
+  // Approximate the two broad stadium banks with a second rotated
+  // ring of taps. The physical penumbra stays constant through a zoom.
+  u*=2.05;v*=2.05;
+  vec3 a=(u+v)*.7071,b=(u-v)*.7071;
+  return .125*light+.0625*(texture(depth,coord+u)+texture(depth,coord-u)+
+         texture(depth,coord+v)+texture(depth,coord-v)+texture(depth,coord+a)+
+         texture(depth,coord-a)+texture(depth,coord+b)+texture(depth,coord-b));
 }
 float occlusion(vec3 p,float r,vec3 normal){
   vec3 delta=p-world;
@@ -95,7 +104,7 @@ vec3 fibres(vec3 N,vec2 coord,vec2 slopes){
 }
 // Broad fixed banks of floodlights and the sunset reflected across the
 // helmet. The lit tier wraps round the dome as the batter tracks the ball.
-vec3 park(vec3 ray) {
+vec3 park(vec3 ray,float blur) {
   float y=-ray.y;
   float az=atan(ray.z,ray.x*side);
   float rim=.11+.035*cos(4.*az);
@@ -112,13 +121,18 @@ vec3 park(vec3 ray) {
     env+=vec3(.37,.44,.88)*pow(max(0.,y),1.7);
     env+=vec3(1.,.42,.21)*exp(-9.*abs(y-rim))*warm;
   }
-  float tier=exp(-47.*abs(y-rim));
-  float bulbs=.38+.62*smoothstep(.0,.42,cos(az*59.));
-  float rig=smoothstep(.77,.923,cos(az*4.+.36))*(1.-smoothstep(.06,.128,abs(y-.48)));
+  // As the shell turns away the footprint covers many bulbs. Integrate
+  // the row into a ribbon before individual specular points can alias.
+  float tier=exp(-36.*abs(y-rim));
+  float bulbs=.68+.32*cos(az*59.)*(1.-smoothstep(.016,.060,blur));
+  float rig=smoothstep(.71,.93,cos(az*4.+.36))*(1.-smoothstep(.04,.135,abs(y-.48)));
+  float rows=.82+.18*cos((y-.48)*88.)*(1.-smoothstep(.013,.058,blur));
+  float ribs=.76+.24*cos(az*42.)*(1.-smoothstep(.022,.08,blur));
   float strip=exp(-24.*abs(y-.28))*smoothstep(.36,.92,cos(az*6.));
   vec3 seats=night?vec3(.55,.91,1.62):vec3(1.2,.68,.36);
   vec3 lamps=night?vec3(1.25,1.47,1.85):vec3(1.14,1.19,1.36);
-  return env+seats*(tier*bulbs)+lamps*(rig*(2.7+bulbs)+strip*1.5);
+  vec3 field=vec3(.038,.081,.057)*exp(-6.*abs(y+.23));
+  return env+field+seats*(tier*bulbs)+lamps*(rig*rows*ribs*5.+strip*1.6);
 }
 void main(){
   vec3 eye=normalize(vec3(0,-16,-112)-world);
@@ -138,7 +152,14 @@ void main(){
   // Narrow occlusion where the glove meets the forearm and along the
   // underside of each sleeve. Keep the far arm out of the direct light.
   occ+=occlusion(mix(elbowA,grip,.48),2.05,N)+occlusion(mix(elbowB,grip,.48),2.05,N);
-  float ao=clamp(1.-.71*occ,.21,1.)*(1.-smoothstep(19.,26.2,world.y)*.39);
+  // Occlusion at the inside of a flexed knee and between the thighs.
+  // The joints stay in 3D even when one leg crosses behind the other.
+  if(world.y>waist.y-5.){
+    float lower=occlusion(mix(waist,kneeA,.63),3.72,N)+occlusion(mix(waist,kneeB,.63),3.72,N)
+      +occlusion(kneeA,2.81,N)+occlusion(kneeB,2.81,N);
+    occ+=.8*lower*smoothstep(-5.,5.,world.y-waist.y);
+  }
+  float ao=clamp(1.-.69*occ,.22,1.)*(1.-smoothstep(19.,26.2,world.y)*.39);
   vec3 fabric=base;
   vec2 local=uv;
   if(side<0.)local.x=1.-local.x;
@@ -147,7 +168,7 @@ void main(){
     // The upper 4/5 of the map holds the jersey, the rest is the badge.
     local.y=min(local.y,1.)*.8+max(0.,local.y-1.)*.2;
     vec4 mark=texture(jersey,local);
-    fabric=mix(fabric,mark.rgb,mark.a);
+    fabric=fabric*(1.-mark.a)+mark.rgb;
     thread=uv*(uv.y>1.?vec2(4.5,5.):vec2(24.,41.));
   }else if(mat==0&&uv.x< -1.5){
     thread=vec2(uv.x*5.5,uv.y);
@@ -166,30 +187,32 @@ void main(){
   if(mat==0&&uv.x< -20.){
     fabric*=1.+.48*grain;
   }else if(mat==0){
-    fabric*=1.+knit*(.05*map.b+.012*grain);
+    fabric*=1.+knit*(.034*map.b+.005*grain);
   }else if(mat==1||mat==2){
     fabric*=1.+.086*grain;
   }
   // A thread can change a highlight, but should never shift the edge
   // of a cast shadow. Offset the shadow lookup from the actual surface.
   vec3 surfaceN=N;
-  float relief=uv.x< -20.?.155:.09*knit;
-  vec2 slopes=mat==0?map.rg*relief:mat==1?map.ar*.074:vec2(0.);
+  float relief=uv.x< -20.?.155:.068*knit;
+  vec2 slopes=mat==0?map.rg*relief:mat==1?map.ar*.074:mat==2?map.ar*.103:vec2(0.);
   N=fibres(N,thread,slopes);
   if(mat==6){
     // Long grain, varnish and two dark burn rings above the taper.
     float ax=uv.y;
     float grain=uv.x*128.+sin(uv.x*17.+ax*4.)*1.9+.54*sin(ax*16.+uv.x*15.);
-    fabric*=1.+.054*sin(grain)+.034*sin(2.74*grain+ax*7.);
+    float grains=fwidth(grain);
+    fabric*=1.+.054*sin(grain)*(1.-smoothstep(1.3,3.,grains))
+      +.034*sin(2.74*grain+ax*7.)*(1.-smoothstep(.4,1.12,grains));
     float rings=min(abs(ax-.535),abs(ax-.552));
     fabric*=mix(.14,1.,smoothstep(.003,.006,rings));
     // Tinted lacquer on the handle gives way to exposed maple.
     fabric*=mix(vec3(.20,.16,.23),vec3(1.),smoothstep(.489,.496,ax));
     vec4 stamp=texture(barrel,local);
-    fabric=mix(fabric,stamp.rgb,stamp.a);
+    fabric=fabric*(1.-stamp.a)+stamp.rgb;
   }
   float nv=clamp(dot(eye,N),.001,1.);
-  float alpha=mat==3?.09:mat==4?.17:mat==6?.25:mat==1?.32:mat==2?.42:mat==0?.73:.49;
+  float alpha=mat==3?.103:mat==4?.17:mat==6?.20:mat==1?.32:mat==2?.33:mat==0?.73:.49;
   float f0=mat==4?.36:mat==0?.014:mat==1?.019:.046;
   if(mat==1||mat==2)alpha+=grain*.1;
   if(mat==1)alpha+=.074;
@@ -199,12 +222,19 @@ void main(){
   // Reflected dirt and the warm light transmitted through skin remain.
   vec3 ambient=night?vec3(.055,.063,.089)+sky*vec3(.067,.111,.181)+clay*vec3(.14,.07,.045)
     :vec3(.058,.064,.088)+sky*vec3(.135,.232,.409)+clay*vec3(.145,.056,.029);
-  float shadow=visibility(surfaceN,false)*(.52+.48*ao);
+  float shadow=visibility(surfaceN,false)*(.48+.52*ao);
   float direct=.11+.89*visibility(surfaceN,true);
   float key=max(0.,dot(light,N)),fill=max(0.,dot(N,stands)),rear=max(0.,dot(N,back));
   vec3 white=(night?vec3(1.24,1.25,1.29):vec3(1.11,.97,.90))*shadow;
   vec3 blue=(night?vec3(.43,.59,.87):vec3(.31,.49,.86))*ao;
   vec3 edge=(night?vec3(.66,1.06,1.85):vec3(2.16,.84,.27))*ao*direct;
+  // A woven surface scatters across the terminator. This gives the
+  // folded shirt a rounder shoulder and retains detail in white cloth.
+  if(mat==0){
+    float wrap=max(0.,dot(light,N)+.19);
+    key=.815*wrap*wrap/(wrap+.045);
+    ambient+=night?vec3(.021,.036,.054):vec3(.037,.037,.046);
+  }
   vec3 diffuse=ambient*ao+white*key+edge*rear*rear+blue*fill;
   vec3 lit=fabric*fabric*diffuse*(1.-.44*f0);
   vec3 spec=white*reflection(eye,light,N,nv,alpha,f0)+
@@ -214,11 +244,22 @@ void main(){
   // Soft light scattered by short fibres, especially at grazing angles.
   float rim=pow(1.-nv,2.);
   if(mat==0){
-    lit+=rim*ao*(.014+.008*grain*knit)+rim*(rear*edge*.48+fill*blue*.44);
+    float nap=pow(1.-nv,2.6);
+    lit+=nap*ao*(.021+.005*grain*knit)+rim*(rear*edge*.36+fill*blue*.39);
+    lit+=fabric*ao*pow(1.-nv,1.6)*vec3(.044,.073,.139);
   }
+  vec3 ray=reflect(-eye,N);
+  float footprint=length(fwidth(ray));
   if(mat==3||mat==4){
-    float coat=.075+.63*rim*rim;
-    lit+=ao*coat*park(reflect(-eye,N));
+    float coat=.113+.55*rim*rim;
+    lit+=ao*coat*park(ray,footprint);
+  }
+  if(mat==2||mat==6){
+    // Broad grazing sheen on glove leather, a tighter highlight in the
+    // varnish of the barrel. Keep the dark recesses between the fingers.
+    float bank=smoothstep(.65,1.,abs(ray.x))*(1.-smoothstep(.0,.36,abs(.57+ray.y)));
+    float sheen=(mat==2?.087:.154)*bank+.075*rim;
+    lit+=ao*sheen*(night?vec3(.62,.79,1.):vec3(1.,.79,.62));
   }
   if(mat==1){
     // The red wavelengths penetrate farther, softening the terminator.

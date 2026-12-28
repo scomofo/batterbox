@@ -76,14 +76,26 @@ try{
     settings.lights='Floodlights'
     const staleLighting=draw(.02,3620)
     delete settings.lights
+    settings.stance='Open'
+    const staleStance=draw(.02,3625)
+    delete settings.stance
     settings.batter='L'
     const mirrored=draw(.02,3632)
-    return {late,swing,mirrored,staleLighting,stance,before,paused,maxError:Math.max(...samples),next,
+    settings.batter='R'
+    settings.stance='High hands'
+    draw(-1,3700)
+    const requestedStance=worker.job.stance
+    worker.finish()
+    const newStance=draw(-.9,3740)
+    return {late,swing,mirrored,staleLighting,staleStance,requestedStance,newStance,stance,before,paused,maxError:Math.max(...samples),next,
       total:new Set([...before.filter(t=>t<0&&t>-.51),...next]).size}
   })
   assert.ok(result.stance&&result.late)
   assert.equal(result.swing,false)
   assert.equal(result.staleLighting,false)
+  assert.equal(result.staleStance,false)
+  assert.equal(result.requestedStance,'High hands')
+  assert.equal(result.newStance,true)
   assert.equal(result.mirrored,false)
   assert.equal(result.before.filter(t=>t===-.51).length,1)
   assert.ok(result.maxError<=.08,'fresh load should stay within the renderer’s 80 ms tolerance')

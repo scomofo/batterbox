@@ -77,9 +77,11 @@ function finish(){
       const phase=cut*.475+.84*Math.sin(cut*.15+y*.002)
       const band=.5+.5*Math.cos(phase)
       const fibre=x*.92+z*.31+drift+.8*Math.sin(cut*.032+y*.007)
-      const pulp=fibres[Math.floor(fibre*.97)&1023]*18+fibres[Math.floor(fibre*.31)&1023]*10
-      const pore=random()<.018?24:0
-      tones[at]=pulp-23*band**6+6*Math.sin(phase)+5*Math.cos(cut*.12)+12*(random()-.5)-pore+5
+      // Let broad annual rings carry the colour once the bat shrinks
+      // to game size. Coarse pores sparkle at small viewing angles.
+      const pulp=fibres[Math.floor(fibre*.97)&1023]*9+fibres[Math.floor(fibre*.31)&1023]*6
+      const pore=random()<.018?13:0
+      tones[at]=pulp-17*band**6+5*Math.sin(phase)+7*Math.cos(cut*.12)+5*(random()-.5)-pore+4
       if(stripe) print[at]=255
       else if(y>=95&&y<775&&side.letter>=0&&side.letter<260)
         print[at]=logo[((y-95)*260+side.letter)*4+3]
@@ -156,9 +158,9 @@ function raster(c, pixels, w, h, tip, handle, length, facing, roll) {
         }
         const lacquer=diffuse*(1-ink*.95)
         const glint=(1-ink*.68)*(.88+tone*.003)*slopeLight[y]
-        data[at]=(241+tone)*lacquer+n.red*glint+13
-        data[at+1]=(169+tone)*lacquer+n.green*glint+9
-        data[at+2]=(94+tone*.82)*lacquer+n.blue*glint+8
+        data[at]=(224+tone)*lacquer+n.red*glint+13
+        data[at+1]=(157+tone)*lacquer+n.green*glint+9
+        data[at+2]=(92+tone*.82)*lacquer+n.blue*glint+8
       }
       data[at+3]=255*Math.min(1,edge)
     }

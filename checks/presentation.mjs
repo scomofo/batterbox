@@ -1,0 +1,137 @@
+// Run on the single-file release, with no server or game data requests.
+import { chromium } from 'playwright'
+import { readFile } from 'node:fs/promises'
+import assert from 'node:assert/strict'
+import { gameSeven } from '../src/gameSeven.js'
+import { situationPitch } from '../src/situations.js'
+
+const url='http://localhost/batterbox/'
+const html=await readFile(new URL('../dist/index.html',import.meta.url))
+const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined})
+try{
+  const page=await browser.newPage({offline:true,viewport:{width:1366,height:768},hasTouch:true})
+  await page.route(url,r=>r.fulfill({contentType:'text/html',body:html}))
+  const errors=[]
+  page.on('pageerror',e=>{errors.push(e.message);console.error(e.message)})
+  await page.clock.install()
+  await page.addInitScript(()=>{
+    if(!localStorage['batterbox.options'])localStorage.setItem('batterbox.options',JSON.stringify({windup:1,volume:0}))
+    // A centered outfield distance marker must not shift the replay captions.
+    const draw=CanvasRenderingContext2D.prototype.fillText
+    window.replayLabels={}
+    CanvasRenderingContext2D.prototype.fillText=function(text,x,y,...rest){
+      if(this.canvas.id==='field'&&(text==='REPLAY'||text==='EXIT VELOCITY')){
+        const left=this.getTransform().transformPoint({x,y}).x
+        window.replayLabels[text]=this.textAlign==='left'&&left>0
+      }
+      return draw.call(this,text,x,y,...rest)
+    }
+  })
+  const press=k=>page.keyboard.press(k)
+  const jump=t=>page.clock.fastForward(t)
+  const open=async selector=>{await page.focus('#panel[open] '+selector);await press('Enter');await jump(32)}
+  const visible=sel=>page.locator(sel).count()
+  const setting=key=>page.locator('#panel[open] select[data-key='+key+']')
+  const choose=(key,value)=>setting(key).selectOption(value)
+  const saved=()=>page.evaluate(()=>localStorage['batterbox.game7.v1'])
+  const options=()=>page.evaluate(()=>JSON.parse(localStorage['batterbox.options']))
+  const shot=async name=>{
+    if(process.env.GFX_OUT)await page.screenshot({path:process.env.GFX_OUT+'/'+name+'.png',animations:'disabled'})
+  }
+  async function finish(){
+    for(let i=0;i<64&&await visible('#game.live');i++)await jump(500)
+    assert.deepEqual(errors,[])
+    assert.equal(await visible('#game.live'),0)
+  }
+  await page.goto(url,{timeout:45000})
+  await page.waitForSelector('#game')
+  await page.clock.pauseAt(new Date(Date.now()+60000))
+  await press('o')
+  await choose('graphics','Detail')
+  await choose('park','Harbor')
+  await choose('weather','Rain')
+  await choose('park','Toronto')
+  assert.equal(await setting('lights').inputValue(),'Floodlights')
+  assert.equal(await setting('weather').isDisabled(),true)
+  await choose('park','Harbor')
+  assert.equal(await setting('weather').inputValue(),'Rain')
+  await choose('weather','Clear')
+  await press('Escape')
+  await press('j')
+  await choose('stance','Open')
+  await jump(100)
+  await shot('open-stance')
+  await press('Escape')
+  await jump(100)
+  await shot('harbor')
+  await page.reload({timeout:45000})
+  await page.waitForSelector('#game')
+  assert.equal((await options()).stance,'Open')
+  assert.equal((await options()).park,'Harbor')
+  await press('o')
+  await choose('weather','Rain')
+  await choose('lights','Floodlights')
+  await choose('replayCamera','First base')
+  await press('Escape')
+  await jump(500)
+  await shot('harbor-rain')
+  await press('7')
+  await open('[data-action=playMoment]')
+  const first=Math.round(situationPitch(gameSeven[0]).duration*1000)
+  await press('Enter')
+  await jump(1120)
+  await shot('series')
+  await jump(first-120+17-120)
+  await press('Space')
+  await jump(300)
+  for(let i=0;i<50&&!await visible('#game.walkoff');i++)await jump(250)
+  assert.deepEqual(errors,[])
+  assert.equal(await visible('#game.walkoff'),1)
+  const win=await saved()
+  assert.equal(JSON.parse(win)[0].stance,'Open')
+  await jump(953)
+  await shot('champions')
+  await press('Enter')
+  assert.equal(await visible('#panel[open] .moment-compare'),1)
+  await open('[data-index="0"]')
+  await jump(1000+first*2+20)
+  await jump(280)
+  await jump(640)
+  assert.deepEqual(errors,[])
+  assert.equal(await page.getAttribute('#field','data-angle'),'First base')
+  assert.deepEqual(await page.evaluate(()=>window.replayLabels),{'REPLAY':true,'EXIT VELOCITY':true})
+  await shot('first-base')
+  await jump(1420)
+  await shot('flight')
+  await jump(2240)
+  await shot('fence')
+  await jump(3210)
+  await shot('trot')
+  await finish()
+  assert.equal(await saved(),win)
+  await press('Escape')
+  await press('Escape')
+  await press('o')
+  await choose('replayCamera','Third base')
+  await press('Escape')
+  await press('7')
+  await open('[data-action=resumeMoment]')
+  await open('[data-index="0"]')
+  await jump(1000+first*2+35)
+  await jump(205)
+  await jump(810)
+  assert.equal(await page.getAttribute('#field','data-angle'),'Third base')
+  await shot('third-base')
+  await page.setViewportSize({width:390,height:844})
+  await jump(300)
+  await shot('angle-phone')
+  await finish()
+  assert.equal(await saved(),win)
+  await press('Escape')
+  await press('Escape')
+  await jump(50)
+  await shot('harbor-phone')
+  assert.equal(await page.isVisible('.stadium .dome'),false)
+  assert.deepEqual(errors,[])
+  console.log('Stances, weather, roof, two replay angles, walk-off, persistence and mobile resize passed.')
+}finally{await browser.close()}

@@ -49,7 +49,7 @@ function castShadow(c,p,lens){
       return a
     }
   }
-  groundShadow(c,parts,cast(.60,.70,-.38),.36,'#281221',.31)
+  groundShadow(c,parts,cast(.60,.70,-.38),.36,'#281221',.31,lens.fast)
   if(lens.fast)return
   if(lens.night)return groundShadow(c,parts,cast(.60,.58,.55),.36,'#0b1831',.29)
   const fadeAt=lens.x+125*lens.scale

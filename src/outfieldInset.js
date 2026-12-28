@@ -3,6 +3,7 @@ import { playPosition } from './battedFlight.js'
 import { base } from './infield.js'
 import { outfielders, fielderAt, runnerAt, throwAt } from './outfield.js'
 import { fenceRadius } from './outfieldPath.js'
+import { insetLayout } from './presentation.js'
 
 const lime='#c0fa37', blue='#81d6ff', amber='#ffc16d', ink='#091521'
 const clock=t=>t.toFixed(2)+' s'
@@ -156,13 +157,9 @@ export function outfieldInset(c,view,game,seconds,opacity){
   const defender=fielderAt(r,seconds), runner=r.catchTime==null?runnerAt(r,seconds):null
   const run=Math.hypot(defender.x-start.x,defender.z-start.z)
   const fielded=seconds>=time
-  const beside=w/h>=1.2
-  const margin=Math.min(w,h)*.035
-  const width=beside?Math.min(690,w*.44,h*.99):Math.min(540,w-2*margin)
-  const k=width/448
-  const left=beside?(settings.batter==='L'?margin:w-margin-width):(w-width)/2
+  const {left,top,k}=insetLayout(view,settings.batter)
   c.save()
-  c.translate(left,h-margin-k*176)
+  c.translate(left,top)
   c.scale(k,k)
   c.globalAlpha=opacity
   c.lineJoin=c.lineCap='round'

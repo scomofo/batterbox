@@ -78,6 +78,40 @@ function tension(x,y,z){
   return smooth((z-2.45)/.9)*(brow+lips)
 }
 
+// Build the bony planes and overlying muscle into the shared portrait.
+// The bridge and sockets keep their fit to the moving lids and eyes.
+// Return the displacement along the original normal in inches.
+function contour(x,y,z){
+  const side=Math.abs(x)
+  const jaw=bell((y-2.45+.26*(z-1))/.79)*smooth((side-1.4)/.86)*bell((z-.94)/2.1)
+  const chin=bell((y-3.27)/.43)*bell(side/1.01)*smooth((z-3)/.7)
+  const cheek=smooth((y-.43)/.65)*smooth((z-1.67)/1.15)*bell((side-1.74)/.88)
+  const neck=smooth((y-1.64)/1.38)*smooth((4.96-y)/1.17)
+  // Paired muscles run from just behind the ears toward the clavicle.
+  const cord=bell((z+.61-.68*(y-2))/.54)*smooth((side-1.22)/.7)
+  const nape=bell((side-1.12)/.58)*smooth((-z-1.44)/1.04)
+  return .17*jaw+.095*chin+cheek*(.091*bell((y-.98)/.52)-.073*bell((y-1.86)/.54))
+    +neck*(.143*cord+.122*nape)
+}
+
+function sculptProfile(v,i){
+  const x=v[i],y=v[i+1],z=v[i+2],nx=v[i+3],ny=v[i+4],nz=v[i+5]
+  const d=contour(x,y,z)
+  v[i]+=nx*d
+  v[i+1]+=ny*d
+  v[i+2]+=nz*d
+  // Project the relief gradient into the tangent plane to preserve a
+  // smooth highlight across the jaw, independent of triangle density.
+  const dx=(contour(x+.03,y,z)-contour(x-.03,y,z))/.06
+  const dy=(contour(x,y+.03,z)-contour(x,y-.03,z))/.06
+  const dz=(contour(x,y,z+.03)-contour(x,y,z-.03))/.06
+  const k=1+nx*dx+ny*dy+nz*dz
+  const inv=1/Math.hypot(k*nx-dx,k*ny-dy,k*nz-dz)
+  v[i+3]=(k*nx-dx)*inv
+  v[i+4]=(k*ny-dy)*inv
+  v[i+5]=(k*nz-dz)*inv
+}
+
 // Small changes in blood flow around the cheeks and mouth break up
 // the broad skin tone. Bake only once, preserving the painted creases.
 function complexion(v,k){
@@ -92,8 +126,14 @@ function complexion(v,k){
   const corner=bell((x-.9)/.18)*bell((y-2.29)/.14)
   const mouth=bell((y-2.245-.065*x*x)/.054)*bell(x/.97)
   const highlight=bell((y-2.415)/.087)*bell(x/.49)
+  const duct=bell((x-.728)/.153)*bell((y+.059)/.088)
+  const nostril=bell((y-1.42-.1*x)/.092)*bell((x-.355)/.215)
+  const cheekFold=bell((x-.62-.51*(y-1.5))/.081)*bell((y-1.83)/.41)
+  const underLip=bell((y-2.72)/.143)*bell(x/.7)
+  const beard=smooth((y-2.68+.6*x)/.78)*smooth((z-.07)/1.85)*smooth((4.35-y)/.86)
   const shade=1+smooth((z-2.79)/.49)*(.11*lower-.35*brow-.47*lashes
-    -.23*corner-.37*mouth+.18*highlight)
+    -.23*corner-.37*mouth+.18*highlight-.17*duct-.38*nostril-.107*cheekFold-.19*underLip)
+    -.145*beard
   v[k+6]*=shade+.66*warmth
   v[k+7]*=shade-.41*warmth
   v[k+8]*=shade-.16*warmth
@@ -114,6 +154,7 @@ function unpack(){
       bind[k+6+d]=bytes[j+9+d]/255
     }
     bind[k+9]=bytes[j+12]/255
+    sculptProfile(bind,k)
     complexion(bind,k)
     lids[i]=lidTravel(bind[k],bind[k+1],bind[k+2])
     focus[i]=tension(bind[k],bind[k+1],bind[k+2])

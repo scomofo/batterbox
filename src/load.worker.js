@@ -15,8 +15,8 @@ self.onmessage=({data})=>{
     data.maps.forEach(image=>image.close())
     return
   }
-  const {t,duration,sight,batter,boxIn,boxUp,scale,idleTime}=data
-  const pose=hitterPose({pitch:{duration},sight,settings:{batter,boxIn,boxUp},t},idleTime)
+  const {t,duration,sight,batter,boxIn,boxUp,scale,stance,idleTime}=data
+  const pose=hitterPose({pitch:{duration},sight,settings:{batter,boxIn,boxUp,stance},t},idleTime)
   pose.night=data.lights==='Floodlights'
   const frame=render(null,pose,scale)
   if(!frame)throw Error('Stride renderer unavailable')

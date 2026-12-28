@@ -179,24 +179,28 @@ function rearFoot(pivot){
 // The lead toe points down in the gather, opens on the way forward and
 // touches dirt before the heel. Solve the ankle from that contact point
 // so the spikes don't skate as the hitter braces against the front leg.
-function strideFoot(t,plant,stepBack){
+function strideFoot(t,plant,stepBack,stance){
   const rise=phase(t,-.31,.032)
   const returning=Math.sin(Math.PI*stepBack)
   const air=rise*(1-phase(plant,.04,.88))
   const travel=phase(plant,0,.88)*(1-stepBack)
+  // The open hitter steps back toward the plate as the front knee
+  // gathers. Only swing the cleat while it is clear of the clay.
+  const open=stance==='Open'?stepBack+(1-stepBack)*(1-rise)*(1-phase(plant,0,.88)):0
+  const compact=stance==='High hands'
   const pitch=rise*(.32-.15*phase(plant,.05,.72))*(1-phase(plant,.84,1))+.11*returning
-  const yaw=.27+.34*travel-.2*air
+  const yaw=.27+.34*travel-.2*air+.31*open
   const c=Math.cos(pitch),s=Math.sin(pitch)
   const roll=sole.front*(1-c)+sole.depth*s
-  const height=6.28*air+1.12*returning+sole.front*s+sole.depth*(c-1)
-  const ankle=pt(-34.2+1.7*air-.5*travel+roll*Math.cos(yaw),
-    23-height,4-3.6*air+10.5*travel+roll*Math.sin(yaw))
+  const height=(compact?3.5:6.28)*air+1.12*returning+sole.front*s+sole.depth*(c-1)
+  const ankle=pt(-34.2+1.7*air-.5*travel+roll*Math.cos(yaw)-6.4*open,
+    23-height,4-(compact?1.2:3.6)*air+10.5*travel+roll*Math.sin(yaw)+2*open)
   return {ankle,yaw,pitch,lift:height/8.5}
 }
 
 export function hitterPose(game,now=0){
   const {swing,pitch,t,settings,result}=game
-  const {boxIn=0,boxUp=0}=settings
+  const {boxIn=0,boxUp=0,stance='Balanced'}=settings
   const mirror=settings.batter==='L'
   const sign=mirror?-1:1
   const connects=!!swing&&!swing.swept&&(result?.contact??game.connects)
@@ -226,20 +230,28 @@ export function hitterPose(game,now=0){
   const plant=Math.max(phase(t,-.01,duration*.69),phase(tau,-.12,-.042))
   const stepBack=swing?phase(tau,.74,1.04):take
   const stride=plant*(1-stepBack)
-  const {ankle:leadAnkle,lift,yaw:frontYaw,pitch:frontPitch}=strideFoot(t,plant,stepBack)
+  const {ankle:leadAnkle,lift,yaw:frontYaw,pitch:frontPitch}=strideFoot(t,plant,stepBack,stance)
   // Be still before the load starts. The worker can now prepare the
   // entire stride without knowing the wall clock of the live game.
   const waiting=Math.max(1-phase(t,-.95,-.51),settle)*(1-drive)
   const {sway,waggle,breath,blink,drop:lowerHands,dip,tuck,rock,glance,eyes}=batterRoutine(now/1000,waiting)
+  // Bring different starting positions into the same slot before the
+  // barrel accelerates. Use the player's swing clock for an early whiff.
+  const setup=Math.max(1-phase(t,-.43,.2),settle)*(1-drive)
+  const open=stance==='Open'?setup:0
+  const high=stance==='High hands'?setup:0
   const bounce=-.19*breath+.22*lowerHands
-  const weight=coil*(1-stride)
+  // A short gather over the rear instep precedes the stride. Let the
+  // pelvis move downhill before the hands release from the back shoulder.
+  const gather=phase(t,-.37,-.105)*(1-phase(t,-.105,.08))*(1-stride)*(1-settle)
+  const weight=coil*(1-stride)+gather*.22
   // Set the hands off the rear shoulder, cock the barrel behind the
   // helmet and load into the back hip as the front knee comes up.
-  const ready=pt(-19.8+.1*coil+.32*waggle+.45*lowerHands-.42*tuck,
-    -25.15-.75*coil+bounce+1.48*lowerHands-.41*tuck,
-    -15.9-4.05*coil+.56*waggle+.48*lowerHands-1.18*tuck)
-  const startYaw=-98+5*coil+3.7*waggle+7.4*dip-3.6*tuck
-  const startRise=21.4-3.9*coil+.64*waggle-5.9*dip-1.16*tuck
+  const ready=pt(-19.8+.1*coil+.32*waggle+.45*lowerHands-.42*tuck+.55*open-.87*high,
+    -25.15-.75*coil+bounce+1.48*lowerHands-.41*tuck+2.35*open-3.15*high,
+    -15.9-4.05*coil+.56*waggle+.48*lowerHands-1.18*tuck+1.9*open-1.2*high)
+  const startYaw=-98+5*coil+3.7*waggle+7.4*dip-3.6*tuck-13*open+14*high
+  const startRise=21.4-3.9*coil+.64*waggle-5.9*dip-1.16*tuck+4*open-8.3*high
   // Work in the hitter's frame until all the joints are solved. Both
   // the pitch and the chosen swing point are measured from the plate.
   const aim=(connects?target:swing)??{x:boxIn*sign,y:0}
@@ -281,11 +293,15 @@ export function hitterPose(game,now=0){
   // About 40 mph of that is rotation around the hands at the 27" mark.
   const handTime=tau*(1+snap*(speed-49)/40)
   const loaded=[-.12,ready.x,ready.y,ready.z,startYaw,startRise]
+  // After extension a steep attack carries the hands higher around the
+  // lead shoulder. The bat coasts beyond the hands, then drops as the
+  // wrists relax. Keep the impact window common to every finish.
+  const carry=clamp((attack-.48*y)/22,-1,1)
   const wrap=[
-    [.153,-42,-26,12.8,174,44],
-    [.222,-49,-32,5.4,240,27],
-    [.318,-48.3,-31.4,.45,269,6],
-    [.515,-47.1,-30.2,1.5,261,8],
+    [.153,-42,-26-1.5*carry,12.8,174,44+4*carry],
+    [.222,-49,-32-2*carry,5.4,240,27+3*carry],
+    [.318,-48.3,-31.4-1.2*carry,.45,269+4*carry,6-3*carry],
+    [.515,-47.1,-29.45-.7*carry,1.5,261,8],
     [.61,-41,-23,9,237,64],
     [.685,-32,-15,12,181,74],
     [.805,-18,-15.5,5,120,76],
@@ -345,7 +361,7 @@ export function hitterPose(game,now=0){
 
   // The pelvis starts opening at foot strike. The shoulders stay closed
   // for another beat, then catch up and turn past the hips in the finish.
-  const hips=.26+.035*sway-.34*weight-.06*stride+(1-settle)*(
+  const hips=.26+.035*sway-.34*weight-.06*stride+.25*open-.08*high+(1-settle)*(
     1.34*phase(tau,-.119,.024)+.17*phase(tau,-.016,.145)-.07*phase(tau,.145,.37))
   // The legs take longer to rise than the hands take to turn over.
   const through=phase(tau,-.118,-.023)*(1-phase(tau,.045,.27))
@@ -354,16 +370,23 @@ export function hitterPose(game,now=0){
     // The pelvis brakes first. Let the shoulders catch up and carry
     // the hands around the front shoulder before relaxing into the finish.
     const wrap=phase(time,.042,.175)-.72*phase(time,.175,.43)
-    const turn=mix(.54+.058*sway-.69*coil+.062*lowerHands-.046*tuck,1.95+.26*wrap,phase(time,-.094,.062)*(1-reset))
+    const turn=mix(.54+.058*sway-.69*coil+.062*lowerHands-.046*tuck+.19*open-.11*high,
+      1.95+.26*wrap,phase(time,-.094,.062)*(1-reset))
     const reach=phase(time,-.09,-.005)*(1-phase(time,.012,.096))
     const low=clamp(-y/14)*through
     // Sit deeper on a low inside pitch so the bottom elbow can clear the belt.
     const jam=batAt?phase(x,0,-12)*phase(y,-3,-17)*through:0
-    const hip=pt(-38.3-1.1*weight+2.4*drive,-8.2+weight*1.65+low*3.8-drive*.85+.18*sway,
-      -7.1-4.4*weight+stride*1.9+drive*3.4+.88*sway)
+    const hip=pt(-38.3-1.1*weight+2.4*drive-1.7*open,
+      -8.2+weight*1.65+low*3.8-drive*.85+.18*sway+1.38*open-.84*high,
+      -7.1-4.4*weight+stride*1.9+drive*3.4+.88*sway+.82*open)
     const settleLegs=phase(time,.073,.24)*(1-reset)
     hip.y+=.5*settleLegs+jam*5.4+.48*rock+.24*lowerHands
     hip.z-=.65*settleLegs+jam*3.6
+    // Briefly accept the remaining torque on the posted leg, then
+    // recover over the instep without moving the planted toe.
+    const brace=phase(time,.077,.154)*(1-phase(time,.154,.315))
+    hip.y-=.35*brace
+    hip.z+=.52*brace
     const lean=5.2+.38*lowerHands-.26*rock+1.7*coil+weight*.85+low*2.8+through*clamp(x*.19,-1.4,2.6)-finish*2.7
     const clear=swing?.swept?phase(y,-5,16)*through:0
     // The swept swing squares up deeper than the assisted animation.
@@ -460,7 +483,7 @@ export function hitterPose(game,now=0){
   const world={hip,leadHip,trailHip,leadAnkle,trailAnkle,leadKnee,trailKnee,trailHeel,pivotKnee,chest,neck,head,
     leadShoulder,trailShoulder,leadElbow,trailElbow,leadWrist,trailWrist,leadHand,trailHand,
     knob,tip,sweet:add(knob,dir,swing?.swept?swing.impact?.along??27:sweetAt)}
-  const pose={mirror,boxIn,boxUp,turn,hips,look,tilt:nod,eyeX,eyeY,breath,blink,stride,pivot,lift,frontYaw,frontPitch,
+  const pose={mirror,boxIn,boxUp,stance,turn,hips,look,tilt:nod,eyeX,eyeY,breath,blink,stride,pivot,lift,frontYaw,frontPitch,
     drive,tau,sinceImpact,sincePlant,sincePivot,batRoll:grip.batRoll,leadPalm,trailPalm,world}
   // Move every joint in inches before projection. Mirroring at draw time
   // keeps a positive move toward the plate for either batting side.

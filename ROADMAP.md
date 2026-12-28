@@ -1,6 +1,6 @@
 # BatterBox roadmap
 
-These phases build toward a chance to win the World Series in one half-inning.
+The first six phases build toward a chance to win the World Series in one half-inning. Phases 7–12 refine how the players, ballparks and replays look in motion.
 
 ## Phase 3 · Fielding · Complete
 
@@ -50,3 +50,27 @@ The count is shown before each pitch. Keep this sequence hidden during play.
 | 2 | 13 | 1–1 | Four-seam fastball | 97.1 | Flyout |
 
 </details>
+
+## Phase 7 · Uniforms and equipment · Complete
+
+Both player renderers use cleaner fabric shading, moving folds, leather and helmet highlights. WebGL filters stitching and bat lettering as the player turns. [Material tests](tests/materials.test.js) cover sampling and surface detail.
+
+## Phase 8 · Player models · Complete
+
+The generic players have more detailed facial contours, a shaped neck and jaw, and changes in forearm and leg muscle definition as they move.
+
+## Phase 9 · Lighting and shadows · Complete
+
+The ground shadows soften with height. The WebGL hitter picks up light from the park on the helmet and equipment, with deeper shadows near overlapping joints. **O → Graphics → Detail** adds extra samples. Auto and Performance keep a lower rendering cost.
+
+## Phase 10 · Player movement · Complete
+
+Press **J** to try the three [batting stances](README.md#batting-stance-and-camera). The hitter gathers over the back leg and steps through the swing. The pitcher settles over the rubber and follows the throw down the slope. [Stance tests](tests/battingStances.test.js) check the poses and contact point.
+
+## Phase 11 · Ballparks · Complete
+
+Switch between Classic, Harbor and Toronto in **O → Ballpark**. Outdoor weather, reacting crowds and live boards are covered by the [ballpark check](checks/ballparks.mjs).
+
+## Phase 12 · Broadcast presentation · Complete
+
+[Replay cameras](README.md#replay-cameras) track a fair ball from either baseline. A walk-off celebration leads into the recap. The [browser check](checks/presentation.mjs) verifies the win is saved before the celebration and repeated viewings leave the score intact.

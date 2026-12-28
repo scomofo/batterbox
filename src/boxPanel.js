@@ -1,5 +1,6 @@
 import { boxLimits, boxPosition } from './box.js'
 import { icon } from './icons.js'
+import { stances } from './presentation.js'
 import './boxPanel.css'
 
 const axes={
@@ -52,7 +53,7 @@ function diagram(){
         <rect x="-62.5" y="-27.5" width="48" height="72" fill="url(#box-grid)"/>
         <g data-feet>
           <path d="M1-10L-1 10" stroke="currentColor" stroke-width=".55" stroke-dasharray="1.2 1" fill="none"/>
-          <use href="#box-shoe" transform="translate(2.8 -11.25) rotate(-17)"/>
+          <use href="#box-shoe" data-lead transform="translate(2.8 -11.25) rotate(-17)"/>
           <use href="#box-shoe" transform="translate(-2.7 11.25) scale(1 -1)"/>
           <circle r="6.1" fill="#122131" stroke="currentColor" stroke-width=".65"/>
           <path d="M0-4V4M-4 0H4M-1.4-2.5L0-4l1.4 1.5M-1.4 2.5L0 4l1.4-1.5M-2.5-1.4L-4 0l1.5 1.4M2.5-1.4L4 0 2.5 1.4"
@@ -96,6 +97,9 @@ export class BoxPanel {
     const {boxIn,boxUp,batter}=this.settings
     const side=this.el.querySelector('[data-key=batter]')
     side.value=batter
+    this.el.querySelector('[data-key=stance]').value=this.settings.stance
+    this.field.querySelector('[data-lead]').setAttribute('transform',
+      this.settings.stance==='Open'?'translate(-3.6 -13.25) rotate(-33)':'translate(2.8 -11.25) rotate(-15.5)')
     this.field.querySelector('[data-facing]').setAttribute('transform',batter==='L'?'scale(-1 1)':'')
     this.field.querySelector('[data-feet]').setAttribute('transform',`translate(${-37+boxIn} ${7.25-boxUp})`)
     this.field.setAttribute('aria-label','Batter’s position from above · '+boxSummary(this.settings))
@@ -109,12 +113,12 @@ export class BoxPanel {
     }
     this.el.querySelector('[data-action=centerBox]').disabled=!boxIn&&!boxUp
   }
-  update({boxIn,boxUp,batter}){
+  update({boxIn,boxUp,batter,stance=this.settings.stance}){
     const s=this.settings
     const {boxIn:x,boxUp:z}=boxPosition({boxIn:Number(boxIn??s.boxIn),boxUp:Number(boxUp??s.boxUp)})
     const side=batter??s.batter
-    if(s.boxIn===x&&s.boxUp===z&&s.batter===side)return
-    Object.assign(s,{boxIn:x,boxUp:z,batter:side})
+    if(s.boxIn===x&&s.boxUp===z&&s.batter===side&&s.stance===stance)return
+    Object.assign(s,{boxIn:x,boxUp:z,batter:side,stance})
     this.render()
     this.change()
   }
@@ -163,5 +167,6 @@ export class BoxPanel {
     if(code>=12&&code<=15)this.move(['Up','Down','Left','Right'][code-12])
     if(code===2)this.reset()
     if(code===3)this.update({batter:this.settings.batter==='L'?'R':'L'})
+    if(code===4||code===5)this.update({stance:stances[(stances.indexOf(this.settings.stance)+(code===5?1:-1)+stances.length)%stances.length]})
   }
 }

@@ -13,7 +13,7 @@ function joint(a,b,pole,length){
 
 // One local foot per unit. Pose from distance and the throw clock so the
 // same foot is planted at pickup in real time and in slow motion.
-export function drawOutfielder(c,{x,y,scale,run=0,speed=0,side=1,reach=0,high=0,throwing=null,night=false}){
+export function drawOutfielder(c,{x,y,scale,run=0,speed=0,side=1,reach=0,high=0,throwing=null,night=false,runner=false}){
   const t=throwing??-1
   const load=ease((t+.6)/.32),whip=ease((t+.24)/.39),finish=ease((t-.1)/.42)
   const throwWeight=load*(1-finish)
@@ -78,22 +78,29 @@ export function drawOutfielder(c,{x,y,scale,run=0,speed=0,side=1,reach=0,high=0,
     }
     const elbow=joint(shoulder,hand,local(sign*.48,-1,-.85),1.16)
     stroke(shoulder,elbow,.42,navy)
-    stroke(shoulder,lerp(shoulder,elbow,.61),.54,sign>0?shade:white)
+    stroke(shoulder,lerp(shoulder,elbow,.61),.54,runner?'#164b9c':sign>0?shade:white)
     stroke(elbow,hand,.32,skin)
-    if(sign>0){
+    if(sign>0&&!runner){
       const tip=add(hand,pt(.25,high>3?.29:-.15,0))
       stroke(hand,tip,.78,'#50271b')
       stroke(hand,tip,.46,'#ba7645')
     }
   }
   arm(-1)
-  stroke(hip,chest,1.23,shade)
-  stroke(hip,add(chest,pt(-.12*side,0,0)),.94,white)
+  stroke(hip,chest,1.23,runner?'#092a5f':shade)
+  stroke(hip,add(chest,pt(-.12*side,0,0)),.94,runner?'#2162be':white)
   stroke(add(hip,pt(-.51,0,0)),add(hip,pt(.51,0,0)),.2,navy)
   stroke(chest,head,.72,skin)
   const cap=add(head,pt(0,.22,0))
   stroke(cap,add(cap,pt(.16,0,0)),.79,navy)
   stroke(cap,add(cap,pt(.74,-.05,0)),.22,navy)
+  if(scale>3){
+    stroke(add(cap,pt(-.14,.23,0)),add(cap,pt(.14,.23,0)),.12,'#486597')
+    stroke(lerp(hip,chest,.81),lerp(hip,chest,.65),.29,runner?'#bedaff':'#204585')
+    if(runner){
+      stroke(add(cap,pt(-.29,0,0)),add(cap,pt(-.23,-.42,0)),.28,navy)
+    }
+  }
   arm(1)
   c.restore()
 }
