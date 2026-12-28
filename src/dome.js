@@ -6,7 +6,9 @@ export function createDome(){
   roof.width=1672
   roof.height=470
   roof.setAttribute('aria-hidden','true')
-  const c=roof.getContext('2d')
+  // Rasterize this static layer once. Thousands of tiny seat draws are
+  // expensive on a software GPU, and the recorder reads back the panorama.
+  const c=roof.getContext('2d',{willReadFrequently:true})
   c.translate(836,0)
   let seed=813024
   const rand=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)
@@ -35,24 +37,6 @@ export function createDome(){
     rect(x-r,y-r,2*r,2*r,g)
   }
 
-  // Retain the field, the lower bowl and the dark batter's eye.
-  c.beginPath()
-  c.moveTo(-836,0)
-  c.lineTo(836,0)
-  c.lineTo(836,201)
-  c.quadraticCurveTo(590,301,355,337)
-  c.lineTo(348,401)
-  c.lineTo(325,419)
-  c.lineTo(151,450)
-  c.lineTo(151,402)
-  c.lineTo(-151,402)
-  c.lineTo(-151,450)
-  c.lineTo(-325,419)
-  c.lineTo(-348,401)
-  c.lineTo(-355,337)
-  c.quadraticCurveTo(-590,301,-836,201)
-  c.closePath()
-  c.clip()
   rect(-836,0,1672,470,shade(0,280,'#17283f','#345475','#304867','#0a1527'))
 
   // Corrugated panels, radial girders and concentric steel trusses.
@@ -154,5 +138,26 @@ export function createDome(){
     glow(0,3,30,'#d4eeff80')
     c.restore()
   }
+  // Cut out the field, lower bowl and batter's eye in one pass after
+  // painting the entire deck. This avoids clipping every individual seat.
+  c.globalCompositeOperation='destination-in'
+  c.fillStyle='#fff'
+  c.beginPath()
+  c.moveTo(-836,0)
+  c.lineTo(836,0)
+  c.lineTo(836,201)
+  c.quadraticCurveTo(590,301,355,337)
+  c.lineTo(348,401)
+  c.lineTo(325,419)
+  c.lineTo(151,450)
+  c.lineTo(151,402)
+  c.lineTo(-151,402)
+  c.lineTo(-151,450)
+  c.lineTo(-325,419)
+  c.lineTo(-348,401)
+  c.lineTo(-355,337)
+  c.quadraticCurveTo(-590,301,-836,201)
+  c.closePath()
+  c.fill()
   return roof
 }

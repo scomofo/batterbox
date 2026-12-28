@@ -77,6 +77,12 @@ try{
   assert.ok(await weather.isDisabled()&&await lights.isDisabled())
   await close()
   assert.ok(await page.isVisible('.stadium canvas.dome'))
+  const mask=await page.locator('.stadium canvas.dome').evaluate(roof=>{
+    const c=roof.getContext('2d')
+    const alpha=(x,y)=>c.getImageData(x,y,1,1).data[3]
+    return [alpha(836,145),alpha(836,428),alpha(32,440)]
+  })
+  assert.deepEqual(mask,[255,0,0],'The roof should leave the batter’s eye and field clear')
   await alignment()
   await press('o')
   await park.selectOption('Harbor')
