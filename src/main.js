@@ -2,7 +2,8 @@ import { drawLoad, slowHitter } from './loadFrames.js'
 import { drawFollow } from './followFrames.js'
 import { RenderQuality } from './renderQuality.js'
 import { ParkLighting } from './parkLight.js'
-import { venueSettings } from './presentation.js'
+import { Career, loadCareer, saveCareer, clearCareer } from './career.js'
+import { moments, momentById } from './momentCatalog.js'
 import { playerSettings } from './playerStyle.js'
 import { showFlyover,skipFlyover,flyoverActive } from './flyover.js'
 import { approach,departure,broadcast } from './broadcast.js'
@@ -84,7 +85,34 @@ panels.flyover=()=>{
 }
 panels.startDrill=startDrill
 panels.startSituation=startSituation
-panels.lastMoment=loadMoment(settings)
+panels.momentId='game7'
+panels.momentSaves=new Map()
+panels.momentWins=new Set()
+for(const {id} of moments){
+  const last=loadMoment(settings,undefined,id)
+  if(last)panels.momentSaves.set(id,last)
+  if(last?.state.status==='won')panels.momentWins.add(id)
+  try{if(localStorage.getItem('batterbox.'+id+'.won'))panels.momentWins.add(id)}catch{}
+}
+// Restore the season on first access so an entire pitch log never delays
+// the practice field. Before the debut, reflect changes from the locker.
+let career
+panels.getCareer=()=>{
+  if(!career)career=loadCareer(settings)??new Career(settings)
+  else if(career.season===1&&!career.games.length)career=new Career(settings)
+  return career
+}
+panels.playCareer=playCareer
+panels.changeCareer=nextSeason=>{
+  if(nextSeason&&!career.nextSeason())return
+  if(situation?.state.career)exitSituation()
+  if(nextSeason)persistCareer()
+  else{
+    career=new Career(settings)
+    if(!clearCareer())notify('Career cleared only in this tab')
+  }
+  panels.show('career')
+}
 panels.canRecord=()=>recorder.supported
 let replay=null, replayUntil=0, playedSwing=false
 let impactAt,flightStarted,landedAt,fieldedAt
@@ -262,12 +290,12 @@ function setPhase(live) {
     situation&&!situation.records.length?'Play ball':drill||situation||session.totals.pitches?'Next Pitch':'Start Pitch'
   action.disabled=false
 }
-function clearPlay({keepRetry=false}={}){
+function clearPlay({keepRetry=false,keepAnnouncement=false}={}){
   if(!keepRetry)pendingPitch=null
   cancelAuto()
   game.highlight=false
   root.classList.remove('highlight')
-  audio.stopAnnouncement()
+  if(!keepAnnouncement)audio.stopAnnouncement()
   replay=null
   game.settings=situation?.settings??drill?.settings??settings
   game.runPlay=null
@@ -292,7 +320,7 @@ function open(view){
   if(game.live||drill)return
   if(situation){
     if(['stats','log','record'].includes(view))view='scorebook'
-    if(!['scorebook','situations','moments'].includes(view))return
+    if(!['scorebook','situations','moments','career'].includes(view))return
   }
   cancelAuto()
   keys.clear()
@@ -328,25 +356,46 @@ function switchMode(to=settings.mode==='Simple'?'Hard':'Simple'){
   refresh()
   notify(to==='Simple'?'Auto aim · Time your swing':lastInput==='pad'?'Left stick to aim · Right stick for path':lastInput==='touch'?'Drag to aim':'Arrows to aim · W / S for path · X to center')
 }
+function persistCareer(){
+  if(!saveCareer(career)&&!career.storageWarning){
+    career.storageWarning=true
+    notify('Career progress saved in this tab only')
+  }
+}
+function playCareer(index){
+  if(game.live||drill)return
+  const book=index!=null
+  const season=panels.getCareer()
+  const attempt=book?season.games[index]:season.start(settings)
+  if(!attempt)return
+  if(!book)persistCareer()
+  enterGame(attempt,book||!!attempt.records.length)
+  if(book&&!attempt.done)open('scorebook')
+}
 function startSituation(id,resume=false){
   if(game.live||drill)return
-  const major=id==='game7'
   let attempt
-  if(major){
-    attempt=resume?panels.lastMoment:new MajorMoment(settings)
+  if(momentById(id)){
+    panels.momentId=id
+    const fresh=new MajorMoment(settings,id)
+    attempt=resume?panels.momentSaves.get(id):fresh
     if(!attempt)return
-    if(resume)attempt.settings={...venueSettings(settings,true),batter:attempt.state.batter,auto:false}
+    if(resume)attempt.settings={...fresh.settings,batter:attempt.state.batter}
   }else{
     const scenario=situations.find(s=>s.id===id)
     if(!scenario)return
     attempt=new Situation(scenario,settings)
   }
+  enterGame(attempt,resume)
+}
+function enterGame(attempt,resume){
   const paused=situation?situation.pausedPitch:pendingPitch
   situation=panels.situation=attempt
   situation.pausedPitch=paused
   root.classList.add('situational')
-  root.classList.toggle('major',major)
-  lighting.set(situation.settings.lights,major,situation.settings.park,situation.settings.weather)
+  root.classList.toggle('major',!!(attempt.state.moment||attempt.state.career))
+  const {lights,park,weather}=attempt.settings
+  lighting.set(lights,park==='Toronto',park,weather,attempt.state.moment)
   keys.clear()
   game.path=0
   clearPlay()
@@ -354,7 +403,7 @@ function startSituation(id,resume=false){
   prepareContact()
   displaySituation(situation)
   audio.setParkMix(settings,situation.state)
-  if(!resume)audio.announce(major?'tenth':'ninth')
+  if(!resume)audio.announce(attempt.state.career?'play':attempt.state.inning===10?'tenth':'ninth')
   if(situation.done)open('scorebook')
 }
 function exitSituation(){
@@ -374,18 +423,23 @@ function finishSituation(){
   const ruling=umpireCall({...record,call:record.play.title})
   if(ruling&&settings.umpire)audio.umpire(ruling,game.pitch.seed,game.result.swung)
   if(replay){
-    displaySituation(situation,record)
+    displaySituation(situation,record,true)
     replayUntil=performance.now()+1500
     return
   }
   const {before,after}=record.play
   if(after.moment){
-    panels.lastMoment=situation
+    panels.momentSaves.set(after.moment,situation)
+    if(after.status==='won'){
+      panels.momentWins.add(after.moment)
+      try{localStorage.setItem('batterbox.'+after.moment+'.won','1')}catch{}
+    }
     if(!saveMoment(situation)&&!situation.storageWarning){
       situation.storageWarning=true
-      notify('Game 7 saved in this tab only')
+      notify('Moment saved in this tab only')
     }
   }
+  if(after.career)persistCareer()
   if(after.status==='won'){
     // The score and save are final before the celebration begins. A skip,
     // hidden tab or delayed frame cannot score this play a second time.
@@ -396,9 +450,9 @@ function finishSituation(){
       return
     }
   }
-  if(before.hitter!==after.hitter){
+  if(before.hitter!==after.hitter||record.play.between){
     // Retire the old swing before showing the next hitter on the other side.
-    clearPlay()
+    clearPlay({keepAnnouncement:true})
     showCamera()
   }else setPhase(false)
   displaySituation(situation,record)
@@ -479,6 +533,7 @@ function beginDelivery(pitch,retries){
   game.opened=true
   pendingPitch=replay=null
   const config=game.settings
+  game.battingLine=situation?.state.career?situation.career.stats:null
   game.playbackSpeed=config.speed
   banner.hidden=read.hidden=true
   game.pitch=pitch
@@ -967,6 +1022,8 @@ document.addEventListener('keydown',e=>{
     case 'KeyK': open('lab');break
     case 'Digit7':
     case 'Numpad7': open('moments');break
+    case 'Digit8':
+    case 'Numpad8': open('career');break
     case 'Digit9':
     case 'Numpad9': open('situations');break
     case 'Digit5':
@@ -1045,5 +1102,9 @@ refresh()
 setPhase(false)
 if(location.hash==='#pitch-lab')open('lab')
 if(location.hash==='#situations')open('situations')
-if(location.hash==='#moments')open('moments')
+if(location.hash==='#career')open('career')
+if(location.hash==='#moments'||location.hash.startsWith('#moments/')){
+  panels.momentId=momentById(location.hash.split('/')[1])?.id??'game7'
+  open('moments')
+}
 requestAnimationFrame(frame)

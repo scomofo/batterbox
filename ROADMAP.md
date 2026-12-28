@@ -91,10 +91,10 @@ Press **L** to visit the [locker room](README.md#locker-room). Preview your buil
 
 Press **I** after contact for a slow-motion highlight. Matchup graphics, crowd reactions and stadium calls follow the play. The [broadcast check](checks/broadcast.mjs) replays a walk-off and the [recording check](checks/highlightRecording.mjs) saves a video with sound and verifies the score.
 
-## Phase 17 · Historical Moments · Planned
+## Phase 17 · Historical Moments · Complete
 
-Expand the Game 7 format with more playable turning points and compare each alternate result with the historical outcome.
+Press **7** for [four World Series moments](README.md#major-moments). The 2024 and 2020 challenges add five recorded pitches. The 1993 challenge uses simulated deliveries with the historical count. Each matchup has a separate save and an end-of-inning comparison. The [browser check](checks/history.mjs) plays the new endings and verifies their scorebooks after reload and replay.
 
-## Phase 18 · Career mode · Planned
+## Phase 18 · Career mode · Complete
 
-Carry a custom hitter and their progress across a series of games.
+Press **8** to start [Career](README.md#career). Play nine games with three plate appearances each. Meet tougher pitching with every promotion and collect eight badges. [Season tests](tests/career.test.js) cover scoring, saves and progression. The [browser check](checks/career.mjs) follows a custom hitter from the locker room through the end of the season and into the next.

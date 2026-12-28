@@ -1,6 +1,7 @@
 import { skyAndShade } from './parkSky.js'
 import { randomStream } from './harbor.js'
 import { parkNames } from './presentation.js'
+import { gameHeading, matchup } from './matchup.js'
 
 const boards={
   Canyon:[[702,266,268,84]],
@@ -14,28 +15,32 @@ const boards={
 export function boardInfo(game,venue){
   const {scoreState:score,count,result,celebration,replay}=game
   const {balls=0,strikes=0,outs=0}=score??count??{}
-  const heading=score?.moment?'GAME 7   /   TORONTO':venue==='Classic'?'BATTERBOX':parkNames[venue].toUpperCase()
+  const heading=gameHeading(score)||(venue==='Classic'?'BATTERBOX':parkNames[venue].toUpperCase())
   const title=replay?'REPLAY':heading
   const line=balls+'–'+strikes+'   •   '+outs+' OUT'+(outs===1?'':'S')
   if(celebration||score?.status==='won'){
-    return [title,score?.moment?'SERIES WON':'WALK-OFF',score?score.home+' – '+score.away:'']
+    const decision=matchup(score).clincher?'SERIES WON':score?.career&&!celebration?'WIN':'WALK-OFF'
+    return [title,decision,score?score.home+' – '+score.away:'']
   }
   if(result?.contact&&Number.isFinite(result.exitMph)){
     const name=game.resolved?game.record?.play?.title??result.outcome:null
     return [title,name?.toUpperCase()??'EXIT VELOCITY',result.exitMph+' MPH']
   }
   if(score){
-    const sides=score.moment?['LAD','TOR']:['AWAY','HOME']
-    return [title,sides[0]+' '+score.away+'–'+score.home+' '+sides[1],line]
+    const {awayCode,homeCode}=matchup(score)
+    return [title,awayCode.toUpperCase()+' '+score.away+'–'+score.home+' '+homeCode.toUpperCase(),line]
   }
   return [title,balls+' – '+strikes,outs+' OUT'+(outs===1?'':'S')]
 }
 
-function videoBoard(c,venue,lines){
+function videoBoard(c,venue,lines,moment){
+  const vintage=moment==='toronto1993'
   const palette={
     Canyon:['#80332e','#ffc591','#ffeac7'],Harbor:['#08424d','#72fadb','#fdd076'],Classic:['#073837','#adffb1','#ffe097'],Toronto:['#164e9c','#8bdaff','#ffffff']
   }[venue]
-  const [dark,light,accent]=palette
+  const [dark,light,accent]=vintage?['#391b0b','#ffbb57','#ffdca4']:
+    moment==='la2024'?['#0b2760','#79caff','#fff']:
+    moment==='tampa2020'?['#041e42','#90d8ff','#ffdb66']:palette
   for(const [x,y,w,h] of boards[venue]){
     c.save()
     c.translate(x,y)
@@ -70,7 +75,7 @@ function videoBoard(c,venue,lines){
     const classic=venue==='Classic'
     const g=c.createLinearGradient(0,0,0,100)
     g.addColorStop(0,dark)
-    g.addColorStop(1,'#071731')
+    g.addColorStop(1,vintage?'#180e0b':'#071731')
     c.fillStyle=g
     c.fillRect(0,0,300,100)
     for(const side of [-1,1]){
@@ -89,14 +94,18 @@ function videoBoard(c,venue,lines){
     c.fillStyle=light
     c.font='bold '+(classic?20:17)+'px sans-serif'
     c.fillText(lines[0],150,22,190)
-    c.fillStyle='#fff'
-    c.font='italic 900 '+(classic?48:44)+'px Barlow,sans-serif'
+    c.fillStyle=vintage?'#ffce71':'#fff'
+    c.font=vintage?'bold 40px monospace':'italic 900 '+(classic?48:44)+'px Barlow,sans-serif'
     c.fillText(lines[1],150,65,184)
     c.fillStyle=accent
     c.font='bold 20px sans-serif'
     c.fillText(lines[2],150,92,190)
     c.fillStyle='#00061935'
     for(let v=0;v<100;v+=3)c.fillRect(0,v,300,1)
+    if(vintage){
+      c.fillStyle='#17090044'
+      for(let x=0;x<300;x+=3)c.fillRect(x,0,1,100)
+    }
     c.restore()
   }
 }
@@ -239,7 +248,7 @@ export class Atmosphere {
     if(this.signature!==signature){
       this.signature=signature
       this.board.clearRect(512,240,648,192)
-      videoBoard(this.board,this.venue,lines)
+      videoBoard(this.board,this.venue,lines,game.scoreState?.moment)
     }
     const c=this.ctx
     c.clearRect(0,0,1672,this.canvas.height)

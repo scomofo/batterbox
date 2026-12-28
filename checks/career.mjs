@@ -1,0 +1,185 @@
+// Drive a complete debut in the offline release, then finish a saved season.
+// Use the real pitch clock, UI controls and input log for both paths.
+import assert from 'node:assert/strict'
+import { chromium } from 'playwright'
+import { readFile } from 'node:fs/promises'
+import { loadCareer, saveCareer } from '../src/career.js'
+import { defaults, barrel } from '../src/practice.js'
+import { crossingTime } from '../src/box.js'
+import { evaluateSwing } from '../src/physics.js'
+
+const url='http://localhost/batterbox/'
+const html=await readFile(new URL('../dist/index.html',import.meta.url))
+const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined})
+const options={...defaults,windup:1,volume:0,graphics:'Performance'}
+try{
+  const page=await browser.newPage({viewport:{width:1366,height:800},offline:true})
+  const errors=[]
+  page.on('pageerror',e=>{console.error(e.message);errors.push(e.message)})
+  page.setDefaultTimeout(12000)
+  await page.route(url,r=>r.fulfill({body:html,contentType:'text/html'}))
+  await page.clock.install()
+  await page.addInitScript(settings=>{
+    if(!localStorage['batterbox.options'])localStorage['batterbox.options']=JSON.stringify(settings)
+  },options)
+  const tick=async ms=>{await page.clock.fastForward(ms);assert.deepEqual(errors,[])}
+  const press=k=>page.keyboard.press(k)
+  const button=async(name,extra='')=>{
+    await page.focus('[open] [data-action='+name+']'+extra)
+    await press('Enter')
+    await tick(42)
+  }
+  const view=async name=>assert.ok(await page.isVisible('#panel[open][data-view='+name+']'),name)
+  const text=sel=>page.textContent(sel)
+  const saved=()=>page.evaluate(()=>localStorage['batterbox.career.v1'])
+  const season=async()=>{
+    const log=await saved()
+    return loadCareer(options,{getItem:()=>log})
+  }
+  const shot=async name=>{
+    if(process.env.CAREER_OUT)await page.screenshot({path:process.env.CAREER_OUT+'/career-'+name+'.png',animations:'disabled'})
+  }
+  const resize=async(width,height)=>{
+    await page.setViewportSize({width,height})
+    await tick(100)
+    assert.ok(await page.locator('#panel .panel-body').evaluate(el=>el.scrollWidth<=el.clientWidth))
+  }
+  const settle=async()=>{
+    for(let i=0;i<66&&await page.isVisible('#game.live');i++)await tick(400)
+    assert.ok(!await page.isVisible('#game.live'))
+  }
+  const swing=async late=>{
+    const pitch=(await season()).active.next()
+    await press('Enter')
+    await tick(1000+Math.round(crossingTime(pitch)*1000)-120+late)
+    await press('Space')
+    await tick(140)
+    await settle()
+  }
+  await page.goto(url,{timeout:75000})
+  await page.waitForSelector('#simple')
+  await page.clock.pauseAt(new Date(Date.now()+60000))
+  const practice=()=>page.evaluate(()=>localStorage['batterbox.session.v1'])
+  const original=await practice()
+  await press('9')
+  await tick(50)
+  await shot('modes')
+  await button('career')
+  await view('career')
+  await shot('start')
+  await resize(390,844)
+  await shot('phone')
+  await resize(320,640)
+  await resize(1366,800)
+  await button('locker')
+  await page.selectOption('[open] [data-key=jerseyNumber]','38')
+  await page.selectOption('[open] [data-key=gear]','Crimson')
+  await button('close')
+  await view('career')
+  assert.match(await text('.cr-strip'),/#38/)
+  await button('startCareer')
+  await shot('field')
+  await swing(18)
+  const debut=await season()
+  assert.equal(debut.stats.hr,1)
+  assert.equal(debut.active.state.inning,5)
+  assert.equal(debut.active.state.career.pa,2)
+  assert.equal(debut.player.gear,'Crimson')
+  assert.equal(debut.player.jerseyNumber,'38')
+  await shot('next')
+  await swing(-150)
+  const before=await saved()
+  const board=()=>text('#situationBoard .sb-spoken')
+  const count=await board()
+  assert.match(count,/0–1 count/)
+  await page.reload({timeout:75000})
+  await page.waitForSelector('#simple')
+  await press('8')
+  await tick(50)
+  await view('career')
+  await shot('resume')
+  await button('playCareer')
+  assert.equal(await board(),count)
+  assert.equal(await saved(),before)
+  for(let i=0;i<5;i++)await swing(-150)
+  await view('scorebook')
+  const game1=await saved()
+  const {stats}=await season()
+  assert.equal(stats.games,1)
+  assert.equal(stats.pa,3)
+  assert.equal(stats.hr,1)
+  assert.equal(stats.strikeouts,2)
+  await shot('recap')
+  await button('highlight')
+  await tick(1300)
+  assert.ok(await page.isVisible('#game.highlight'))
+  await press('Escape')
+  await tick(32)
+  await view('scorebook')
+  assert.equal(await saved(),game1)
+  await button('career')
+  await shot('schedule')
+  await button('careerBook','[data-index="0"]')
+  await view('scorebook')
+  await button('playCareer')
+  assert.equal((await season()).active.state.career.game,2)
+  await press('Escape')
+  await tick(36)
+  assert.equal(await practice(),original)
+  // Continue this same player's save up to the last PA in the Majors.
+  // Use only real swings and the regular game engine to set up the fixture.
+  const late=await season()
+  for(let n=0;n<180;n++){
+    const game=late.start(options)
+    if(game.state.career.game===9&&game.state.career.pa===3)break
+    const pitch=game.next()
+    const swing={time:crossingTime(pitch)+.015,...barrel(pitch,'Simple'),batter:pitch.batter,batMph:74}
+    const r=evaluateSwing(pitch,swing)
+    game.commit(pitch,r,swing,game.plan(pitch,r))
+  }
+  assert.equal(late.stats.games,8)
+  assert.equal(late.stats.pa,26)
+  let fixture
+  assert.ok(saveCareer(late,{setItem:(key,value)=>{fixture=value}}))
+  await page.evaluate(value=>{localStorage['batterbox.career.v1']=value},fixture)
+  await page.reload({timeout:75000})
+  await page.waitForSelector('#simple')
+  await press('8')
+  await tick(45)
+  await shot('majors')
+  await button('careerBook','[data-index="2"]')
+  assert.match(await text('.cr-recap'),/Promoted to Triple-A/)
+  await button('situationReplay','[data-index="0"]')
+  await settle()
+  await view('scorebook')
+  assert.equal(await saved(),fixture)
+  await button('career')
+  await button('playCareer')
+  assert.match(await text('#momentStatus'),/Majors.*Game 9.*PA 3/)
+  for(let i=0;i<3;i++)await swing(-150)
+  await view('scorebook')
+  await button('career')
+  assert.match(await text('.cr-hero'),/Season complete/)
+  await shot('final')
+  const finished=await season()
+  assert.equal(finished.stats.pa,27)
+  assert.ok(finished.seasonComplete)
+  await button('newSeason')
+  await button('confirmSeason')
+  await view('career')
+  assert.equal((await season()).season,2)
+  assert.deepEqual((await season()).lifetime,finished.lifetime)
+  assert.equal((await season()).stats.games,0)
+  await shot('year2')
+  const retained=await saved()
+  await button('resetCareer')
+  await button('career')
+  assert.equal(await saved(),retained)
+  await button('resetCareer')
+  await button('confirmReset')
+  assert.equal(await saved(),undefined)
+  assert.ok(await page.isVisible('[data-action=startCareer]'))
+  assert.equal(await practice(),original)
+  assert.deepEqual(errors,[])
+  console.log('Career debut, mid-count reload, archived replays, promotions, season rollover and separate reset passed.')
+}finally{await browser.close()}

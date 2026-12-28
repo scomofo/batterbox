@@ -34,3 +34,5 @@
   #game.major .play { left:0; transform:none; }
   #game.major[data-hitter=L] .play { left:auto; right:0; }
 }
+#game.major #momentStatus[data-source=career] { color:var(--accent); border-color:#c0fa3766; }
+#game.major #result .career-between { color:#a5ddff; font-weight:570; }

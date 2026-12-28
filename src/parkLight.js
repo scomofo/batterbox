@@ -1,4 +1,5 @@
 import { paintCanyon } from './canyon.js'
+import { arlingtonRoof } from './seriesPark.js'
 import { createDome } from './dome.js'
 import { paintHarbor } from './harbor.js'
 import { Atmosphere, paintWeather } from './parkAtmosphere.js'
@@ -71,16 +72,17 @@ export class ParkLighting {
     this.park=new Image()
     const image=getComputedStyle(stadium).backgroundImage
     const url=image.match(/^url\(["']?(.*?)["']?\)$/)?.[1]
-    this.park.onload=()=>this.set(this.mode,this.indoor,this.venue,this.weather)
+    this.park.onload=()=>this.set(this.mode,this.indoor,this.venue,this.weather,this.moment)
     if(url)this.park.src=url
   }
-  set(mode,indoor=false,venue='Classic',weather='Clear'){
+  set(mode,indoor=false,venue='Classic',weather='Clear',moment){
+    this.moment=moment
     this.indoor=indoor||venue==='Toronto'
     this.mode=this.indoor?'Floodlights':mode
     this.venue=this.indoor?'Toronto':venue
     this.weather=this.indoor?'Clear':weather
     if(!this.park.naturalWidth)return
-    const key=[this.mode,this.venue,this.weather].join()
+    const key=[this.mode,this.venue,this.weather,moment].join()
     if(key===this.key)return
     this.key=key
     this.air.set(this.venue,this.weather)
@@ -107,7 +109,8 @@ export class ParkLighting {
     const c=this.layer.getContext('2d',{alpha:false})
     c.drawImage(night?this.night:this.park,0,0)
     if(this.venue==='Harbor')paintHarbor(c,night)
-    if(this.venue==='Canyon')paintCanyon(c,night)
+    if(this.venue==='Canyon')paintCanyon(c,night,moment==='la2024')
+    if(moment==='tampa2020')arlingtonRoof(c)
     paintWeather(c,this.weather,night)
   }
   update(game,now,pan){

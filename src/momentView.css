@@ -67,3 +67,74 @@
   .moment-compare div { padding:.65rem; }
   .moment-compare b { font-size:.79rem; }
 }
+
+/* Keep the selected ticket and its primary action visible on a phone. */
+#panel[data-view=moments] { width:min(55rem,95vw); }
+.moment-archive {
+  display:grid; grid-template-columns:16rem minmax(0,1fr); gap:1.6rem; padding-top:1.15rem;
+}
+.moment-progress {
+  display:flex; justify-content:space-between; align-items:baseline; text-transform:uppercase;
+  color:#b4cbe1; font-size:.75rem; font-weight:700; letter-spacing:.09em; margin:.36rem 0 .83rem;
+}
+.moment-progress b { color:var(--accent); letter-spacing:.04em; }
+.moment-years { display:grid; gap:.58rem; }
+.moment-year {
+  position:relative; border:1px solid #a5c7ef25; background:#1a2739; border-radius:.86rem;
+  min-height:5.55rem; padding:.8rem .97rem; display:flex; text-align:left; gap:.9rem; justify-content:start;
+}
+.moment-year:hover { background:#223654; }
+.moment-year[aria-pressed=true] {
+  border-color:var(--accent); background:linear-gradient(112deg,#beff3224,#b6fa2d0a);
+}
+.moment-year b { font:italic 900 2.02rem/1 Barlow,sans-serif; letter-spacing:-.042em; }
+.moment-year[aria-pressed=true] b { color:var(--accent); }
+.moment-year strong { display:block; font-weight:680; font-size:.85rem; }
+.moment-year i { color:#afc0d3; font-weight:480; font-style:normal; }
+.moment-year small { display:block; color:#bbccdc; font-size:.79rem; margin-top:.28rem; font-weight:490; }
+.moment-year em { position:absolute; top:.4rem; right:.52rem; color:var(--accent); font-style:normal; }
+.moment-details { display:flex; gap:.5rem; flex-wrap:wrap; margin-top:.78rem; }
+.moment-details span {
+  background:#9ddfff12; padding:.31rem .6rem; border-radius:.45rem;
+  font-size:.79rem; font-weight:650; color:#a7dcfb;
+}
+.moment-details span+span { color:#fbd497; background:#ffa65b17; }
+.moment-archive .moment-ticket { margin:0; }
+.moment-intro[data-host=la2024] .moment-cover {
+  background:linear-gradient(160deg,#180f35,#67354f 38%,#e17558 66%,#ffaf5f);
+}
+.moment-intro[data-host=tampa2020] .moment-cover {
+  background:linear-gradient(150deg,#071a38,#0b5065 55%,#78bfa4);
+}
+.moment-intro[data-host=toronto1993] .moment-cover {
+  background:repeating-linear-gradient(#33114714 0 2px,transparent 2px 4px),
+    linear-gradient(165deg,#1b153b,#863958 51%,#f19767 70%,#ffbd66);
+}
+.moment-intro[data-host=toronto1993] .moment-skyline { filter:sepia(.35) hue-rotate(55deg); }
+.moment-intro[data-host=toronto1993] .moment-cover small,
+.moment-intro[data-host=la2024] .moment-cover small { color:#ffdcaf; }
+#panel[data-view=moments] .panel-bottom { justify-content:flex-end; }
+#panel[data-view=moments] .panel-bottom button { max-width:17rem; }
+@media(max-width:765px){
+  #panel[data-view=moments] { width:min(36rem,95vw); }
+  #panel[data-view=moments] .panel-bottom button:only-child { max-width:none; }
+  .moment-archive { display:block; padding-top:.48rem; }
+  .moment-years { grid-template-columns:repeat(4,minmax(0,1fr)); gap:.38rem; margin-bottom:.84rem; }
+  .moment-progress { margin-bottom:.56rem; }
+  .moment-year { display:block; text-align:center; padding:.57rem 0; min-height:0; }
+  .moment-year b { font-size:1.6rem; }
+  .moment-year em { top:.28rem; right:.32rem; font-size:.65rem; }
+  .moment-year strong { display:none; }
+  .moment-year small { font-size:.7rem; }
+  .moment-archive .moment-cover { padding:1.12rem 1rem; }
+  .moment-archive .moment-cover strong { font-size:3.3rem; }
+  .moment-archive .moment-intro h3 { margin-top:.9rem; }
+  .moment-intro p { font-size:.94rem; line-height:1.43; }
+  .moment-intro p:last-child { font-size:.85rem; }
+  .moment-score { gap:.38rem; grid-template-columns:1fr auto 4.25rem auto 1fr; font-size:.88rem; padding:.55rem; }
+  .moment-archive .moment-venue { font-size:.76rem; }
+}
+@media(max-width:360px){
+  .moment-score { font-size:.79rem; }
+  .moment-score strong { font-size:.66rem; }
+}

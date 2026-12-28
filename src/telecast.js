@@ -6,6 +6,7 @@ import { distanceLabel, playDistance } from './flight.js'
 import { runnerInset } from './runnerInset.js'
 import { outfieldInset } from './outfieldInset.js'
 import { rain } from './parkAtmosphere.js'
+import { gameHeading, matchup } from './matchup.js'
 
 const lime='#c0fa37',sky='#9ddbff'
 const clamp=t=>Math.max(0,Math.min(1,t))
@@ -143,7 +144,8 @@ const confetti=Array.from({length:270},(_,i)=>{
 
 export function victory(c,{w,h},{play,start},now,fast){
   const t=(now-start)*.001,enter=1-(1-clamp(t/.38))**3
-  const major=play.after.moment==='game7'
+  const team=matchup(play.after)
+  const major=team.clincher
   const ink='#07182e',gold='#ffda7c',blue='#54a6ff'
   const k=Math.min(w/675,h/390,2)
   c.save()
@@ -174,16 +176,18 @@ export function victory(c,{w,h},{play,start},now,fast){
     c.fillStyle=blue;c.fillRect(side*260-32,-82,64,2)
   }
   c.fillStyle=accent;c.font='bold 19px Inter, sans-serif'
-  c.fillText(major?'2025  /  WORLD SERIES':'BOTTOM OF THE NINTH',0,-79)
+  const heading=play.after.moment?team.year+'  /  '+team.series.toUpperCase():
+    play.after.career?gameHeading(play.after):'BOTTOM OF THE NINTH'
+  c.fillText(heading,0,-79,330)
   c.shadowColor='#00102f';c.shadowBlur=18
   c.fillStyle='#fff';c.font='italic 900 86px Barlow, sans-serif'
-  c.fillText(major?'TORONTO':'WALK-OFF',0,-3,580)
+  c.fillText(major?team.homeName.toUpperCase():'WALK-OFF',0,-3,580)
   c.fillStyle=accent;c.font='italic 900 76px Barlow, sans-serif'
   c.fillText(major?'CHAMPIONS':'WIN',0,63,605)
   c.shadowBlur=0
   c.fillStyle=ink;c.fillRect(-206,84,412,49)
   c.fillStyle=accent;c.fillRect(-206,84,412,2)
   c.fillStyle='#fff';c.font='bold 19px Inter, sans-serif'
-  c.fillText((major?'TOR':'HOME')+'  '+play.after.home+'   –   '+play.after.away+'  '+(major?'LAD':'AWAY')+'     /     '+play.title.toUpperCase(),0,116,385)
+  c.fillText(team.homeCode.toUpperCase()+'  '+play.after.home+'   –   '+play.after.away+'  '+team.awayCode.toUpperCase()+'     /     '+play.title.toUpperCase(),0,116,385)
   c.restore()
 }

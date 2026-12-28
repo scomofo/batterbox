@@ -22,6 +22,7 @@
 .sb-home { background:#c0fa3717; }
 .sb-home b,.sb-away b { font-size:1.78rem; }
 .sb-home b { color:var(--accent); }
+.sb-strip.sb-final { grid-template-columns:1fr 4.3rem 1fr; }
 .sb-away b { color:#8bd9ff; }
 .sb-inning b,.sb-count b { margin-top:.12rem; }
 .sb-inning b::before {

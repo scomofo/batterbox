@@ -21,7 +21,7 @@ function onHit(before,r){
   // A game-ending hit is credited only for the bases needed to bring
   // the winning runner home, except on a home run over the fence.
   const needed=before.away-before.home+1
-  const crossing=moves.filter(m=>m.to===4)[needed-1]
+  const crossing=before.inning<9?null:moves.filter(m=>m.to===4)[needed-1]
   const bases=homer||!crossing?r.bases:Math.min(r.bases,4-crossing.from)
   if(crossing&&!homer){
     for(const m of moves){
@@ -34,7 +34,7 @@ function onHit(before,r){
   const throws=homer||crossing?[]:r.outfield?.throws??[]
   const detail=homer?'Everyone scores on a home run over the fence.':
     crossing?'The runner from '+baseNames[crossing.from]+' scored the winning run.':
-    moves.some(m=>m.to===4)?'The hit brought the tying run home.':
+    moves.some(m=>m.to===4)?'The hit brought a runner home.':
     moves.length===1?'The batter reached '+baseNames[bases]+'.':'The runners advanced on the hit.'
   return {title:hits[bases],detail,moves,throws}
 }
@@ -87,13 +87,15 @@ export function settlePlay(before,action,count={balls:0,strikes:0}){
   const force=third&&third.out!=='tag'
   const across=moves.filter(m=>m.to===4&&!m.out).sort((a,b)=>a.end-b.end)
   const valid=across.filter(m=>!third||(!force&&m.end<third.end))
-  const winner=valid[before.away-before.home]
+  // In early career innings the home side may lead and keep batting.
+  // Count every valid run and let the game advance after out three.
+  const winner=before.inning<9?null:valid[before.away-before.home]
   const homer=action.title==='Home run'
   const runs=winner&&!homer?before.away-before.home+1:valid.length
   const home=before.home+runs
   const recorded=winner?outs.filter(m=>m.end<winner.end):outs
   const outCount=Math.min(3,before.outs+recorded.length)
-  const status=winner?'won':outCount<3?'live':home===before.away?'tied':'lost'
+  const status=winner?'won':outCount<3||before.inning<9?'live':home===before.away?'tied':'lost'
   if(third&&across.length>valid.length){
     const why=third.out==='first'?'the batter was out before reaching first':
       third.out==='force'?'a force made the third out':third.out==='catch'?'the catch ended the inning':

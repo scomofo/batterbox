@@ -3,6 +3,7 @@ import { distanceLabel,playDistance } from './flight.js'
 import { swingTiming } from './pitchTiming.js'
 import { playerStyle } from './playerStyle.js'
 import { parkNames as parks } from './presentation.js'
+import { gameHeading, matchup as teams } from './matchup.js'
 
 // Integrate playback rate in seconds so a dropped frame never changes
 // where the pitch, hands, and barrel meet. Windup uses the normal clock.
@@ -45,7 +46,8 @@ function matchup(c,w,h,game,now){
   c.globalAlpha=enter*clamp((left-.09)/.16)
   c.translate(0,14*(1-enter)**3)
   const park=parks[s.park]??parks.Classic
-  const title=state?.moment?'GAME 7   /   BOT 10':state?'BOTTOM 9':park.toUpperCase()
+  const title=state?.moment?'GAME '+teams(state).game+'   /   BOT '+state.inning:
+    state?.career?state.career.tier.toUpperCase()+'   /   BOT '+state.inning:state?'BOTTOM 9':park.toUpperCase()
   const role=pitch.hand==='L'?'LHP':'RHP'
   const player=playerStyle(s)
   block(c,navy,0,-81,width,81)
@@ -57,7 +59,9 @@ function matchup(c,w,h,game,now){
   block(c,player.kit.accent,0,-58,66,58)
   text(c,player.jerseyNumber,white,bold(37),33,-16,52,'center')
   text(c,(s.batter==='L'?'LEFT':'RIGHT')+'-HANDED',white,bold(19),80,-32,211)
-  text(c,s.stance+'   /   '+s.batFinish+' bat',ice,info(12),80,-12,211)
+  const line=game.battingLine
+  const caption=state?.career&&line?line.avg+' AVG    '+line.hr+' HR    '+line.rbi+' RBI':s.stance+'   /   '+s.batFinish+' bat'
+  text(c,caption,ice,info(12),80,-12,211)
 }
 
 function tag(c,game,w,h){
@@ -86,15 +90,16 @@ function finish(c,w,h,game){
   const ink=won?gold:lime
   const k=Math.min(w/540,h/385,1.85)
   const title=won?'WALK-OFF '+record.play.title:record.play?.title??record.call??r.outcome
+  const {awayCode,homeCode}=teams(score)
   const footer=score?
-    (score.moment?'LAD  ':'AWAY  ')+score.away+'    /    '+(score.moment?'TOR  ':'HOME  ')+score.home:
+    awayCode.toUpperCase()+'  '+score.away+'    /    '+homeCode.toUpperCase()+'  '+score.home:
     (parks[s.park]??parks.Classic).toUpperCase()+'    /    #'+s.jerseyNumber
   block(c,'#03112991',0,0,w,h)
   c.translate(w/2,h*.48)
   c.scale(k,k)
   block(c,'#08162df5',-240,-115,480,230)
   block(c,ink,-240,-115,480,4)
-  text(c,score?.moment?'GAME 7    /    TORONTO':'BATTERBOX    /    HIGHLIGHT',ink,info(13),0,-83,435,'center')
+  text(c,gameHeading(score)||'BATTERBOX    /    HIGHLIGHT',ink,info(13),0,-83,435,'center')
   text(c,title.toUpperCase(),white,bold(48),0,-30,430,'center')
   text(c,footer,ice,info(14),0,-3,400,'center')
   block(c,'#253c57',-213,13,426,1)

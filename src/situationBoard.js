@@ -2,6 +2,7 @@ import { esc } from './icons.js'
 import { pitchNames } from './practice.js'
 import { swingTiming } from './pitchTiming.js'
 import { momentComparison } from './momentView.js'
+import { matchup, ordinal } from './matchup.js'
 
 const plural=(value,unit)=>esc(value)+' '+unit+(value===1?'':'s')
 const bases=['first','second','third']
@@ -28,12 +29,20 @@ function diamond(runners){
 export function situationBoard(state){
   const {home,away,inning,balls,strikes,outs,bases:runners}=state
   const count=esc(balls)+'–'+esc(strikes)
-  const teams=state.moment?['Los Angeles','Toronto','LAD','TOR']:['Away','Home','Away','Home']
-  return `<span class="sb-spoken">${teams[0]} ${esc(away)}, ${teams[1]} ${esc(home)}. Bottom of inning ${esc(inning)}.
+  const {homeName,awayName,homeCode,awayCode}=matchup(state)
+  if(state.career&&state.status!=='live'){
+    return `<span class="sb-spoken">Final. ${esc(awayName)} ${esc(away)}, ${esc(homeName)} ${esc(home)}.</span>
+      <span class="sb-strip sb-final" aria-hidden="true">
+        <span class="sb-away">${esc(awayName)} <b>${esc(away)}</b></span>
+        <span>Final</span>
+        <span class="sb-home"><b>${esc(home)}</b> ${esc(homeName)}</span>
+      </span>`
+  }
+  return `<span class="sb-spoken">${esc(awayName)} ${esc(away)}, ${esc(homeName)} ${esc(home)}. Bottom of inning ${esc(inning)}.
     ${count} count, ${plural(outs,'out')}. ${occupied(runners)}.</span>
     <span class="sb-strip" aria-hidden="true">
-      <span class="sb-away">${teams[2]} <b>${esc(away)}</b></span>
-      <span class="sb-home">${teams[3]} <b>${esc(home)}</b></span>
+      <span class="sb-away">${esc(awayCode)} <b>${esc(away)}</b></span>
+      <span class="sb-home">${esc(homeCode)} <b>${esc(home)}</b></span>
       <span class="sb-inning">Bot <b>${esc(inning)}</b></span>
       ${diamond(runners)}
       <span class="sb-count">Count <b>${count}</b></span>
@@ -51,7 +60,8 @@ function pitchRow({play,pitch,swing},index){
   const label=esc(pitchNames[pitch.id]??pitch.name??'Pitch')+' · '+esc(pitch.mph)+' mph'
   const count=esc(before.balls)+'–'+esc(before.strikes)
   const timing=swing?' · '+swingTiming({pitch,swing}).label:' · Take'
-  const origin=before.moment?`<small class="sb-origin">${pitch.source==='recorded'?'Recorded':'Simulated'} · Hitter ${esc(before.hitter)} · ${esc(before.batter)}HB</small>`:''
+  const origin=before.moment?`<small class="sb-origin">${pitch.source==='recorded'?'Recorded':'Simulated'} · Hitter ${esc(before.hitter)} · ${esc(before.batter)}HB</small>`:
+    before.career?`<small class="sb-origin">PA ${esc(before.career.pa)} · Bottom ${ordinal(before.inning)} · ${esc(before.career.awayCode)} ${esc(before.away)}–${esc(before.home)} ${esc(before.career.homeCode)}</small>`:''
   const change=(runs?`<b>${plural(runs,'run')}</b>`:'')+(outs?`<span>${plural(outs,'out')}</span>`:'')
   return `<button type="button" data-action="situationReplay" data-index="${index}" class="sb-replay">
     <span class="sb-spoken">Replay pitch</span>
@@ -69,20 +79,21 @@ export function highlightButtons(save){
   </div>`
 }
 
-export function situationRecap(attempt,save=false){
+export function situationRecap(attempt,save=false,summary=''){
   const {name,state,records}=attempt
   const last=records.at(-1)?.play
-  const verdict=state.moment?{won:'Series won',tied:'To the 11th'}[state.status]:
-    {won:'Walk-off win',lost:'Loss',tied:'Still tied'}[state.status]
+  const verdict=state.moment?{won:matchup(state).clincher?'Series won':'Walk-off win',tied:'To the '+ordinal(state.inning+1),lost:'Loss'}[state.status]:
+    {won:state.career?'Win':'Walk-off win',lost:'Loss',tied:state.career?'Tie':'Still tied'}[state.status]
   return `<section class="sb-recap">
     <div class="sb-heading"><b>${esc(name)}</b>${verdict?`<strong class="sb-${state.status}">${verdict}</strong>`:''}</div>
     <div class="sb-summary">${situationBoard(state)}</div>
+    ${summary}
     ${last?`<div class="sb-decision"><b>${esc(last.title)}</b>
       ${last.detail?`<p>${esc(last.detail)}</p>`:''}</div>
       ${state.moment?momentComparison(attempt):''}
       ${records.some(r=>r.result?.contact)?highlightButtons(save):''}
       <div class="sb-heading"><b>Pitch log</b><small>Select a pitch to replay</small></div>
       ${records.map(pitchRow).reverse().join('')}`
-      :`<p class="note">${occupied(state.bases)} · ${plural(state.outs,'out')}. Score ${plural(state.away-state.home+1,'run')} to win.</p>`}
+      :state.career?'':`<p class="note">${occupied(state.bases)} · ${plural(state.outs,'out')}. Score ${plural(state.away-state.home+1,'run')} to win.</p>`}
   </section>`
 }

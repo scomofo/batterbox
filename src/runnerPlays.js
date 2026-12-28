@@ -49,7 +49,7 @@ function tagUp(before,r){
   const gap=tag-arrival
   // Take a close chance for the tying or winning run. With no run at
   // stake, only send the lead runner if there is room to spare.
-  const urgent=bag===4&&before.home+1>=before.away
+  const urgent=bag===4&&before.inning>=9&&before.home+1>=before.away
   if(gap<(urgent?-.18:.18)){
     return hold('The runner held at '+name[runner]+'. The throw to '+name[bag]+' was too short to risk a tag-up.')
   }
@@ -73,7 +73,7 @@ function groundBall(before,r){
   const forced=one&&two&&three
   const plate=home.arrival+(forced?0:.25)
   const gap=plate-advanceTime[3]
-  const urgent=before.home+1>=before.away
+  const urgent=before.inning>=9&&before.home+1>=before.away
   const forceSecond=one&&second.arrival<advanceTime[1]
   const canTurn=forceSecond&&turn.arrival<runnerTime
   const send=three&&(forced||before.outs===2||gap>=(urgent?-.22:.15))

@@ -166,6 +166,10 @@ try{
   await tap(12)
   assert.ok(await page.isVisible('.pad-focus[data-action=moments]'))
   await tap(0)
+  // A live save defaults to resume. Explicitly choose a fresh attempt.
+  assert.ok(await page.isVisible('.pad-focus[data-action=resumeMoment]'))
+  await tap(13)
+  assert.ok(await page.isVisible('.pad-focus[data-action=playMoment]'))
   await tap(0)
   assert.match(await board(),/Toronto 4.*inning 10/s)
   await tap(0)

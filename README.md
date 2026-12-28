@@ -4,7 +4,7 @@
 
 Practice batting in a desktop browser with a controller or keyboard. Time your swing against a BP coach, learn to pick up a slider, or face **26,248 pitches from real MLB games**. Review the ball’s path, your timing and the result of each swing. No installation or account required.
 
-Try a [five-swing drill](#five-swing-drill) after a miss, step in with the winning run on third in [Situational play](#situational-play), or bat for Toronto in Game 7 of the 2025 World Series in [Major Moments](#major-moments).
+Press **7** to change the outcome of four World Series games in [Major Moments](#major-moments) or **8** to take your hitter from the Rookie league to the Majors in [Career](#career). Press **9** for [Situational play](#situational-play) or **5** after a miss for a [five-swing drill](#five-swing-drill).
 
 Press **L** to outfit your hitter, then **J** to try the three batting stances. For a sunset game in the desert, press **O**, select **Canyon** under **Ballpark** and choose **Stadium flyover**. After making contact, press **I** to watch the swing in slow motion.
 
@@ -48,6 +48,7 @@ Connect a standard controller and press a button with the game tab active. A gre
 | Exit drill | B | ○ | Esc or **Exit drill** |
 | Situational play | Y → Situational play | △ → Situational play | 9 or the trophy |
 | Major Moments | Y → Situational play → Major Moments | △ → Situational play → Major Moments | 7 or trophy → Major Moments |
+| Career | Y → Situational play → Career | △ → Situational play → Career | 8 or trophy → Career |
 | Situation pitch log | Y | △ | T or the scoreboard |
 | Exit situation | B | ○ | Esc or **Exit** |
 | Pitch history | Y → Pitch history | △ → Pitch history | H |
@@ -62,16 +63,38 @@ Your choices persist in this browser. Each saved pitch keeps the look you wore f
 
 ## Major Moments
 
-Press **7** or select **Trophy → Major Moments → Play Game 7**. Add `#moments` to the game URL to open the challenge directly.
+Press **7** or choose **Trophy → Major Moments**. Select a year with the arrow keys or tap a ticket. Add the corresponding fragment to the game URL to open a specific matchup. You bat for the home team. Take the lead before the third out. A tie at the end of the inning ends your attempt.
 
-Bat for Toronto in the bottom of the 10th on November 1, 2025. The Series is tied 3–3 and the score is 4–4. There’s nobody out and no automatic runner in postseason extras. **Score one run to win the World Series.** Three outs end the attempt and send the game to the 11th.
+| World Series | Where you start | URL fragment |
+| --- | --- | --- |
+| [2025 Game 7](https://statsapi.mlb.com/api/v1/game/813024/playByPlay) | Toronto and Los Angeles are tied 4–4 in the 10th. Bases empty, no outs. One run wins the Series. | `#moments` |
+| [2024 Game 1](https://statsapi.mlb.com/api/v1/game/775300/playByPlay) | Los Angeles trails New York 3–2 in the 10th. Bases loaded, two outs. A walk ties it. | `#moments/la2024` |
+| [2020 Game 4](https://statsapi.mlb.com/api/v1/game/635897/playByPlay) | Tampa Bay trails Los Angeles 7–6 in the ninth in Arlington. Two on, two out. | `#moments/tampa2020` |
+| [1993 Game 6](https://statsapi.mlb.com/api/v1/game/67998/playByPlay) | Toronto trails Philadelphia 6–5 in the ninth. Runners on first and second, one out. Two runs secure the title. | `#moments/toronto1993` |
 
-- **Recorded** means you’re facing one of the 13 pitches from that half-inning. Toronto leads off left-handed against a right-hander. The batting side changes with the lineup. Pitch types stay hidden until review.
-- **Simulated** appears if your count, outs or runners differ from the next recorded pitch. The rest of that attempt uses the opposing pitcher’s Game 7 repertoire, taking the count and your swing decisions into account. Repeating the same decisions produces the same sequence.
-- **T** opens the pitch log. Replay any pitch or compare your finished inning with the 2025 result. **Retry** starts the 10th again. **Exit** restores practice.
-- **Resume inning** or **Last result** reopens your latest Game 7 attempt, even after reloading if browser storage is available. A new attempt replaces the previous save when you finish its first pitch. Practice stats stay separate.
+**Recorded** means the incoming pitch follows MLB tracking data. BatterBox includes 13 pitches from 2025, the first pitch of the featured 2024 at-bat and four pitches from 2020. Batting sides change with the lineup. Pitch types stay hidden until review.
 
-The game bundles tracking data from the [MLB play-by-play](https://statsapi.mlb.com/api/v1/game/813024/playByPlay). The [game feed](https://statsapi.mlb.com/api/v1.1/game/813024/feed/live) supplies the game context. The closed-roof Toronto backdrop and generic players are original artwork. Hits, fielding and baserunning use BatterBox’s usual field dimensions and physics. See the [roadmap](ROADMAP.md) for the recorded sequence and outcomes.
+**Simulated** means the pitcher adapts to the count and your swings once the recorded sequence ends or your play changes the situation. The game applies its own strike zone, so a borderline take can change the count. In 1993, the opening sequence follows the documented count with simulated deliveries because tracking data is unavailable. All four moments use original generic athletes, illustrated parks and BatterBox field dimensions. Hits, fielding and baserunning depend on the play.
+
+Press **T** to replay pitches. After the inning, compare your result with the historical finish. **Resume inning** or **Last result** reopens the latest attempt for each year. Playing the first pitch of a new attempt replaces that year's log. A win stays marked on the ticket even after a retry. **Exit** returns to practice.
+
+## Career
+
+Press **8**, open **Trophy → Career**, or add `#career` to the URL. Set your side and stance in **J** and open the **Locker room** before your debut. **Start career** keeps this hitter’s side, stance, number, build, routine and equipment across seasons. You can still change your camera, timing and batting controls in practice between games.
+
+You bat three times each game. Take your first turn in the first inning, your second in the fifth and your last in the eighth or ninth. Teammates and opponents play between turns. Watch the score and base runners change after each appearance. Games tied after nine stay tied.
+
+| Games | Club | Level |
+| --- | --- | --- |
+| 1–3 | Foxes | Rookie |
+| 4–6 | Comets | Triple-A |
+| 7–9 | Stars | Majors |
+
+Complete three games to move up a level. Each opponent brings a different pitch mix, and later pitchers throw harder with better control. Try to win five of nine games for a winning season and collect all eight career badges. The dashboard tracks season stats, lifetime stats and badge progress.
+
+Press **T** for the scorebook or **I** for the latest contact highlight. Select a finished game in the schedule to replay an earlier pitch. The game saves each completed pitch in this browser separately from practice and Major Moments. **Resume game** continues from the count you left.
+
+Starting another season keeps your hitter, totals and badges. Save any videos you want before confirming, since only the current season keeps individual scorebooks. **Reset career** has its own confirmation and leaves your locker, practice and Major Moments intact.
 
 ## Situational play
 
@@ -438,6 +461,8 @@ node checks/drill.mjs
 node checks/drillControls.mjs
 node checks/situations.mjs
 node checks/moments.mjs
+node checks/history.mjs
+node checks/career.mjs
 node checks/ballparks.mjs
 node checks/presentation.mjs
 node checks/graphicsBudget.mjs
@@ -455,6 +480,8 @@ The drill checks use a recorded sequence and an archived 3D swing. They verify t
 The situations check plays all four ninth-inning challenges, retries a close play at home, replays a bases-loaded walk after a grand slam and returns to a pending practice pitch with a simulated controller. Set `SITUATIONS_OUT` to an existing folder to capture the scoreboard, runner inset and pitch log.
 
 The moments check plays all 13 recorded pitches and a walk-off, then reloads and resumes a simulated inning. Set `MOMENTS_OUT` to an existing folder for desktop and phone screenshots. Run `python3 scripts/game_seven.py` to regenerate the pitch data from MLB, or pass a local play-by-play JSON file as the first argument.
+
+The history check plays the other three World Series endings and reopens the independent saves. Run `python3 scripts/series_moments.py` to regenerate the 2024 and 2020 tracking data. The career check plays a debut, reloads during a count, reviews an earlier promotion and starts a second season. Set `HISTORY_OUT` or `CAREER_OUT` to an existing directory for screenshots.
 
 The ballpark check covers animated and static crowds, weather, changing venues and mobile alignment. The presentation check changes stance, scores a walk-off, replays both camera angles and rotates to portrait. Set `GFX_OUT` to an existing folder to save screenshots.
 
